@@ -206,7 +206,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [showOnlyPriceChanged, setShowOnlyPriceChanged] = useState<boolean>(false);
   const [showPriceChangesModal, setShowPriceChangesModal] = useState<boolean>(false);
   const [acknowledgingPriceId, setAcknowledgingPriceId] = useState<string | null>(null);
-  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+  const [failedImageUrls, setFailedImageUrls] = useState<Record<string, string>>({});
 
   // Unique sanitized key for current user (persisted across sessions)
   const userKey = useMemo(() => {
@@ -543,19 +543,21 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [pendingImageFiles, setPendingImageFiles] = useState<Record<string, { file: File; previewUrl: string }>>({});
   const [uploadingImageIds, setUploadingImageIds] = useState<Record<string, boolean>>({});
 
+  const [isStandaloneUploading, setIsStandaloneUploading] = useState(false);
+
   const updateProductImage = async (productId: string, file: File) => {
     try {
       setUploadingImageIds(prev => ({ ...prev, [productId]: true }));
       const prod = productsList.find(p => p.id === productId);
       const downloadUrl = await uploadProductImage(productId, file, prod?.imageUrl);
       if (downloadUrl) {
-        setUserMessage('تم حذف الصورة القديمة وحفظ وتحديث صورة المنتج بنجاح 🖼️✅');
+        setUserMessage('تم حفظ وتحديث صورة المنتج في Firebase بنجاح 🖼️✅');
         setPendingImageFiles(prev => {
           const next = { ...prev };
           delete next[productId];
           return next;
         });
-        setFailedImageIds(prev => {
+        setFailedImageUrls(prev => {
           const next = { ...prev };
           delete next[productId];
           return next;
@@ -916,8 +918,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   };
 
   const handleStandaloneImageSubmit = async () => {
+    if (isStandaloneUploading) return;
     setImageUploadError('');
-    if (!imageUploadCode.trim()) {
+    const targetCode = imageUploadCode.trim().toLowerCase();
+    if (!targetCode) {
       setImageUploadError('يرجى إدخال كود المنتج');
       return;
     }
@@ -926,19 +930,33 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       return;
     }
 
-    const prod = productsList.find(p => p.productCode === imageUploadCode.trim());
+    const prod = productsList.find(
+      p => String(p.productCode || '').trim().toLowerCase() === targetCode
+    );
     if (!prod) {
       setImageUploadError('لم يتم العثور على منتج بهذا الكود');
       return;
     }
 
-    const downloadURL = await uploadProductImage(prod.id, imageUploadFile, prod.imageUrl);
-    if (downloadURL) {
-      setShowImageUploadModal(false);
-      setImageUploadCode('');
-      setImageUploadBase64('');
-      setImageUploadFile(null);
-      setUserMessage('تم ربط الصورة بالمنتج بنجاح ✅');
+    try {
+      setIsStandaloneUploading(true);
+      const downloadURL = await uploadProductImage(prod.id, imageUploadFile, prod.imageUrl);
+      if (downloadURL) {
+        setFailedImageUrls(prev => {
+          const next = { ...prev };
+          delete next[prod.id];
+          return next;
+        });
+        setShowImageUploadModal(false);
+        setImageUploadCode('');
+        setImageUploadBase64('');
+        setImageUploadFile(null);
+        setUserMessage('تم حفظ صورة المنتج في Firebase وربطها بنجاح ✅');
+      } else {
+        setImageUploadError('تعذر حفظ الصورة في Firebase، يرجى المحاولة مرة أخرى');
+      }
+    } finally {
+      setIsStandaloneUploading(false);
     }
   };
 
@@ -1107,6 +1125,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     const items: {
       prodId: string;
       productName: string;
+      imageUrl: string;
       entryUnit: 'piece' | 'carton';
       enteredQty: number;
       totalPieces: number;
@@ -1140,6 +1159,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         items.push({
           prodId,
           productName: snap?.productName || 'منتج غير متوفر بالجرد',
+          imageUrl: snap?.imageUrl || '',
           entryUnit,
           enteredQty: q,
           totalPieces,
@@ -1167,6 +1187,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       items.push({
         prodId,
         productName: prod.productName,
+        imageUrl: prod.imageUrl || snap?.imageUrl || '',
         entryUnit,
         enteredQty: q,
         totalPieces,
@@ -2533,10 +2554,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   <h3 className="font-black leading-tight text-rose-800 dark:text-rose-200 text-center text-xs sm:text-sm">
                     {issue.productName}
                   </h3>
-                  {issue.imageUrl ? (
+                  {issue.imageUrl && failedImageUrls[issue.prodId] !== issue.imageUrl ? (
                     <img
                       src={issue.imageUrl}
                       alt={issue.productName}
+                      onError={() => setFailedImageUrls(prev => ({ ...prev, [issue.prodId]: issue.imageUrl || '' }))}
                       className="w-[120px] h-[130px] object-contain rounded-md border border-rose-300 dark:border-rose-700 bg-white p-1 opacity-75"
                     />
                   ) : (
@@ -2884,15 +2906,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             alt={prod.productName} 
                             className={`${mobileGridCols === '1' ? 'w-[285px] h-[323px]' : 'w-[150px] h-[170px]'} object-contain rounded-md shadow-sm border-2 border-amber-500 bg-white p-1`}
                           />
-                        ) : prod.imageUrl && !failedImageIds[prod.id] ? (
+                        ) : prod.imageUrl && failedImageUrls[prod.id] !== prod.imageUrl ? (
                           <img 
-                            key={prod.imageUpdatedAt || prod.id}
+                            key={`${prod.id}-${prod.imageUpdatedAt || prod.imageUrl.slice(-24)}`}
                             src={prod.imageUrl} 
                             alt={prod.productName} 
                             loading="lazy"
                             decoding="async"
                             className={`${mobileGridCols === '1' ? 'w-[285px] h-[323px]' : 'w-[150px] h-[170px]'} object-contain rounded-md shadow-sm border border-slate-200 dark:border-slate-700 bg-white p-1`}
-                            onError={() => setFailedImageIds(prev => ({ ...prev, [prod.id]: true }))}
+                            onError={() => setFailedImageUrls(prev => ({ ...prev, [prod.id]: prod.imageUrl || '' }))}
                           />
                         ) : (
                           <div className={`${mobileGridCols === '1' ? 'w-[285px] h-[323px]' : 'w-[150px] h-[170px]'} flex flex-col items-center justify-center rounded-md shadow-sm border border-slate-200 dark:border-slate-700 text-white ${getAvatarProps(prod.productName).colorClass} p-3 text-center select-none`}>
@@ -3384,9 +3406,17 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
               <button
                 onClick={handleStandaloneImageSubmit}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm shadow-lg shadow-emerald-900/20 transition-all active:scale-[0.98]"
+                disabled={isStandaloneUploading}
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white rounded-xl font-black text-sm shadow-lg shadow-emerald-900/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
               >
-                حفظ الصورة
+                {isStandaloneUploading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>جاري الحفظ في Firebase...</span>
+                  </>
+                ) : (
+                  <span>حفظ الصورة</span>
+                )}
               </button>
             </div>
           </div>
@@ -3458,55 +3488,72 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                     return (
                       <div
                         key={item.prodId}
-                        className={`px-2.5 py-1.5 transition-colors ${
+                        className={`px-2.5 py-2 transition-colors flex items-center gap-2.5 ${
                           item.isOversold ? (isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50/70') : ''
                         }`}
                       >
-                        {/* Top row: Product Name + Unit on right, Trash button on left */}
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="min-w-0 flex-1 text-right truncate">
-                            <span className="text-xs font-black text-slate-900 dark:text-white">
-                              {item.productName}
-                            </span>
-                            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 mr-1">
-                              · {item.entryUnit === 'carton' ? 'كارتون' : 'قطعة'}
-                            </span>
-                            {item.entryUnit === 'piece' && item.totalPieces >= item.cartonQuantity && item.cartonQuantity > 1 && (
-                              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mr-1">
-                                ({Math.floor(item.totalPieces / item.cartonQuantity)} ك
-                                {item.totalPieces % item.cartonQuantity > 0 ? `+ ${item.totalPieces % item.cartonQuantity} ق` : ''})
-                              </span>
-                            )}
-                            {item.entryUnit === 'carton' && (
-                              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mr-1">
-                                ({item.totalPieces} ق)
-                              </span>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateQuantity(item.prodId, '')}
-                            className="p-0.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer shrink-0"
-                            title="حذف من الفاتورة"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Warning badge if oversold / removed from inventory */}
-                        {item.isOversold && (
-                          <div className="mt-0.5 text-[10px] font-black text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                            <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span className="truncate">
-                              {!item.existsInInventory
-                                ? 'اختفى من الجرد — يرجى حذفه'
-                                : item.isUnavailable
-                                ? 'غير متوفر حالياً بالمخزن'
-                                : `يتجاوز المتوفر (المتاح: ${maxInUnit} ${item.entryUnit === 'carton' ? 'كارتون' : 'قطعة'})`}
-                            </span>
+                        {/* Product Thumbnail in Invoice Cart */}
+                        {item.imageUrl && failedImageUrls[item.prodId] !== item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.productName}
+                            loading="lazy"
+                            decoding="async"
+                            onError={() => setFailedImageUrls(prev => ({ ...prev, [item.prodId]: item.imageUrl }))}
+                            className="w-11 h-11 rounded-lg object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0 shadow-2xs"
+                          />
+                        ) : (
+                          <div className={`w-11 h-11 rounded-lg flex items-center justify-center text-white font-black text-base shrink-0 border border-slate-200/40 dark:border-slate-700 select-none ${getAvatarProps(item.productName).colorClass}`}>
+                            {getAvatarProps(item.productName).initial}
                           </div>
                         )}
+
+                        <div className="min-w-0 flex-1">
+                          {/* Top row: Product Name + Unit on right, Trash button on left */}
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="min-w-0 flex-1 text-right truncate">
+                              <span className="text-xs font-black text-slate-900 dark:text-white">
+                                {item.productName}
+                              </span>
+                              <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 mr-1">
+                                · {item.entryUnit === 'carton' ? 'كارتون' : 'قطعة'}
+                              </span>
+                              {item.entryUnit === 'piece' && item.totalPieces >= item.cartonQuantity && item.cartonQuantity > 1 && (
+                                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mr-1">
+                                  ({Math.floor(item.totalPieces / item.cartonQuantity)} ك
+                                  {item.totalPieces % item.cartonQuantity > 0 ? `+ ${item.totalPieces % item.cartonQuantity} ق` : ''})
+                                </span>
+                              )}
+                              {item.entryUnit === 'carton' && (
+                                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mr-1">
+                                  ({item.totalPieces} ق)
+                                </span>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateQuantity(item.prodId, '')}
+                              className="p-0.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer shrink-0"
+                              title="حذف من الفاتورة"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {/* Warning badge if oversold / removed from inventory */}
+                          {item.isOversold && (
+                            <div className="mt-0.5 text-[10px] font-black text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              <span className="truncate">
+                                {!item.existsInInventory
+                                  ? 'اختفى من الجرد — يرجى حذفه'
+                                  : item.isUnavailable
+                                  ? 'غير متوفر حالياً بالمخزن'
+                                  : `يتجاوز المتوفر (المتاح: ${maxInUnit} ${item.entryUnit === 'carton' ? 'كارتون' : 'قطعة'})`}
+                              </span>
+                            </div>
+                          )}
 
                         {/* Bottom row: [-] [qty] [+]  |  Unit Price Pill  |  Line Total */}
                         <div className="mt-1 flex items-center justify-between gap-1.5">
@@ -3602,6 +3649,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           <div className="text-xs font-black text-slate-900 dark:text-white whitespace-nowrap mr-auto">
                             {item.lineTotal.toLocaleString()} د.ع
                           </div>
+                        </div>
                         </div>
                       </div>
                     );

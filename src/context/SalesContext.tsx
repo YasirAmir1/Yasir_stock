@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { collection, doc, setDoc, deleteDoc, writeBatch, query, where, getDocs, getDoc, runTransaction, increment, orderBy, limit } from 'firebase/firestore';
-import { db, storage } from '../lib/firebase';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db } from '../lib/firebase';
 import { isQuotaExceededError, cleanFirestoreData, setGlobalQuotaExceeded, isGlobalQuotaExceeded, safeOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
 import localData from '../../data.json';
 import * as XLSX from 'xlsx';
@@ -27,12 +26,10 @@ import {
   PowerSavingSyncConfig
 } from '../types';
 import {
-  uploadProductImageToSupabaseStorage,
   uploadExcelToSupabaseStorage,
   uploadInvoiceImageToSupabaseStorage,
   fetchProductsFromSupabase,
   syncProductsToSupabase,
-  upsertSupabaseProduct,
   SupabaseUploadResult
 } from '../lib/supabaseService';
 
@@ -178,7 +175,7 @@ export const FIXED_DELEGATE_PHONES: Record<string, string> = {
   'bkrkala': '07722209322',
 
   'صباح فرحان': '07759228689',
-  '60041445': '07759228689',
+  '60040892': '07759228689',
   'sbhkala': '07759228689',
 
   'ناجي خلف': '07748172333',
@@ -261,8 +258,7 @@ export const DEFAULT_DELEGATE_ACCOUNTS_ENTITIES: DelegateAccount[] = [
   { username: 'mohkala', password: '2222', delegateName: 'محمد جاسم', delegateCode: '60037329', phone: '07748172328', monthlyTargetKg: 1000, isAdmin: false },
   { username: 'bkrkala', password: '3333', delegateName: 'بكر بدران', delegateCode: '60042244', phone: '07722209322', monthlyTargetKg: 1000, isAdmin: false },
   { username: 'fslkala', password: '4444', delegateName: 'فيصل فؤاد', delegateCode: '60042245', phone: '07729268559', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'sbhkala', password: '6666', delegateName: 'صباح فرحان', delegateCode: '60041445', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'sbhkala', password: '6666', delegateName: 'صباح فرحان', delegateCode: '60041445', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'sbhkala', password: '6666', delegateName: 'صباح فرحان', delegateCode: '60040892', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
   { username: 'rafatdata', password: '10001', delegateName: 'رأفت جمال', monthlyTargetKg: 0, isAdmin: true, role: 'dataEntry' },
   { username: 'mohammedsauce', password: 'm12343', delegateName: 'محمد الصلصات', monthlyTargetKg: 0, isAdmin: false, role: 'sauceOnly' },
 ];
@@ -484,11 +480,23 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-
-        return {
+        const mappedName = mapDelegateName(parsed.name);
+        const normalizedCode =
+          String(parsed.username || '').trim().toLowerCase() === 'sbhkala' ||
+          mappedName === 'صباح فرحان'
+            ? '60040892'
+            : parsed.delegateCode;
+        const normalizedUser = {
           ...parsed,
-          name: mapDelegateName(parsed.name),
+          name: mappedName,
+          ...(normalizedCode !== undefined ? { delegateCode: normalizedCode } : {}),
         };
+        if (normalizedCode !== parsed.delegateCode || mappedName !== parsed.name) {
+          try {
+            localStorage.setItem('app_current_user', JSON.stringify(normalizedUser));
+          } catch {}
+        }
+        return normalizedUser;
       } catch (e) {
         console.error('Error restoring current user:', e);
       }
@@ -624,7 +632,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const cached = localStorage.getItem('cache_routes');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((r: any) =>
+            normalizeArabicText(r?.delegateName) === 'صباح فرحان'
+              ? { ...r, delegateCode: '60040892' }
+              : r
+          );
+        }
       }
     } catch {}
     return [];
@@ -721,6 +735,132 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isImportingInventoryRef = useRef<boolean>(false);
 
+  const firebaseProductImagesRef = useRef<{
+    byCode: Map<string, string>;
+    byId: Map<string, string>;
+    byName: Map<string, string>;
+    byNorm: Map<string, string>;
+  }>({
+    byCode: new globalThis.Map(),
+    byId: new globalThis.Map(),
+    byName: new globalThis.Map(),
+    byNorm: new globalThis.Map(),
+  });
+
+  const isLegacyBrokenSupabaseUrl = (url?: string): boolean => {
+    const clean = String(url || '').trim().toLowerCase();
+    return clean.includes('supabase.co/storage/');
+  };
+
+  const getFirebaseProductImageDocId = (prod: { id?: string; productCode?: string }): string => {
+    const codeStr = String(prod.productCode || '').trim();
+    if (codeStr && !/^prd-\d+$/i.test(codeStr)) {
+      const safeCode = normalizeCodeKey(codeStr).replace(/[^a-z0-9_-]/gi, '_');
+      if (safeCode) return `code_${safeCode}`;
+    }
+    const safeId = String(prod.id || '').trim().replace(/[^a-z0-9_-]/gi, '_');
+    return `id_${safeId || Date.now()}`;
+  };
+
+  const resolveFirebaseImageForProduct = useCallback((prod: Partial<ProductItem>): string => {
+    const maps = firebaseProductImagesRef.current;
+    const codeStr = String(prod.productCode || '').trim();
+    const isAutoCode = /^prd-\d+$/i.test(codeStr);
+    const firebaseImg =
+      (!isAutoCode && codeStr ? maps.byCode.get(normalizeCodeKey(codeStr)) : undefined) ||
+      (prod.id ? maps.byId.get(String(prod.id)) : undefined) ||
+      (prod.productName ? maps.byName.get(prod.productName.trim().toLowerCase()) : undefined) ||
+      (prod.productName ? maps.byNorm.get(normalizeNameKey(prod.productName)) : undefined) ||
+      '';
+
+    if (firebaseImg) return firebaseImg;
+    return String(prod.imageUrl || '').trim();
+  }, []);
+
+  const compressProductImageFile = async (file: File): Promise<string> => {
+    if (typeof document === 'undefined' || typeof Image === 'undefined') {
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const rawDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+    return await new Promise<string>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const encode = (maxSide: number, quality: number): string => {
+          let w = img.width || 400;
+          let h = img.height || 400;
+          if (w > h && w > maxSide) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else if (h >= w && h > maxSide) {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return rawDataUrl;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL('image/jpeg', quality);
+        };
+
+        let result = encode(420, 0.78);
+        if (result.length > 160000) {
+          result = encode(320, 0.65);
+        }
+        if (result.length > 260000) {
+          result = encode(260, 0.55);
+        }
+        resolve(result);
+      };
+      img.onerror = () => reject(new Error('تعذر قراءة ملف الصورة'));
+      img.src = rawDataUrl;
+    });
+  };
+
+  const upsertFirebaseProductImageRecord = async (
+    prod: { id: string; productCode?: string; productName?: string },
+    imageUrl: string
+  ): Promise<void> => {
+    const docId = getFirebaseProductImageDocId(prod);
+    const trimmedUrl = String(imageUrl || '').trim();
+    try {
+      if (!trimmedUrl) {
+        await deleteDoc(doc(db, 'product_images', docId)).catch(() => {});
+        return;
+      }
+      if (isLegacyBrokenSupabaseUrl(trimmedUrl)) return;
+      await setDoc(
+        doc(db, 'product_images', docId),
+        cleanFirestoreData({
+          imageKey: docId,
+          productId: prod.id,
+          productCode: String(prod.productCode || '').trim(),
+          productName: String(prod.productName || '').trim(),
+          imageUrl: trimmedUrl,
+          updatedAt: Date.now(),
+        }),
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn('Notice saving product_images to Firestore:', err);
+    }
+  };
+
   const parseProductDoc = useCallback((docSnap: any): ProductItem | null => {
     const data = typeof docSnap?.data === 'function' ? docSnap.data() : docSnap;
     if (!data) return null;
@@ -736,7 +876,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ? Number(data.totalCartons)
       : Math.floor(totalUnits / unitsPerCarton);
 
-    return {
+    const parsed: ProductItem = {
       ...data,
       id: docSnap.id || data.id,
       productName: String(data.productName || '').trim(),
@@ -752,7 +892,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       retailPrice: Number(data.retailPrice) || 0,
       wholesalePrice: Number(data.wholesalePrice) || 0,
     } as ProductItem;
-  }, []);
+
+    const resolvedImg = resolveFirebaseImageForProduct(parsed);
+    if (resolvedImg) {
+      parsed.imageUrl = resolvedImg;
+    }
+    return parsed;
+  }, [resolveFirebaseImageForProduct]);
 
   const [report11Targets, setReport11Targets] = useState<Report11CategoryTarget[]>(() => {
     try {
@@ -775,7 +921,51 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Sequential & Staged loading mechanism to prevent startup freezing and sluggishness
   useEffect(() => {
-    if (isPowerSavingMode) return;
+    if (isPowerSavingMode) {
+      if (isFirestoreQuotaExceeded || isGlobalQuotaExceeded()) return;
+      let cancelled = false;
+      (async () => {
+        try {
+          const [imgSnap, prodsSnap] = await Promise.all([
+            getDocs(collection(db, 'product_images')),
+            getDocs(collection(db, 'products_catalog')),
+          ]);
+          if (cancelled) return;
+          const byCode = new globalThis.Map<string, string>();
+          const byId = new globalThis.Map<string, string>();
+          const byName = new globalThis.Map<string, string>();
+          const byNorm = new globalThis.Map<string, string>();
+          imgSnap.forEach((d: any) => {
+            const data = d.data();
+            const imgUrl = String(data?.imageUrl || '').trim();
+            if (!imgUrl) return;
+            const codeStr = String(data?.productCode || '').trim();
+            if (codeStr && !/^prd-\d+$/i.test(codeStr)) {
+              byCode.set(normalizeCodeKey(codeStr), imgUrl);
+            }
+            if (data?.productId) byId.set(String(data.productId), imgUrl);
+            if (data?.productName) {
+              byName.set(String(data.productName).trim().toLowerCase(), imgUrl);
+              byNorm.set(normalizeNameKey(data.productName), imgUrl);
+            }
+          });
+          firebaseProductImagesRef.current = { byCode, byId, byName, byNorm };
+          const products: ProductItem[] = [];
+          prodsSnap.forEach((d: any) => {
+            const item = parseProductDoc(d);
+            if (item) products.push(item);
+          });
+          if (products.length > 0 && !cancelled) {
+            setProductsList(products);
+            saveImagesBackupMap(products);
+            try { localStorage.setItem('app_products_catalog', JSON.stringify(products)); } catch {}
+          }
+        } catch (err) {
+          handleFirestoreError(err, 'power_save_products_fetch');
+        }
+      })();
+      return () => { cancelled = true; };
+    }
 
     let isCancelled = false;
     const unsubList: (() => void)[] = [];
@@ -856,6 +1046,58 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         'products_catalog'
       );
       unsubList.push(unsubProducts);
+
+      const unsubProductImages = safeOnSnapshot(
+        collection(db, 'product_images'),
+        (imgSnap: any) => {
+          if (isCancelled) return;
+          const byCode = new globalThis.Map<string, string>();
+          const byId = new globalThis.Map<string, string>();
+          const byName = new globalThis.Map<string, string>();
+          const byNorm = new globalThis.Map<string, string>();
+
+          (imgSnap.docs || []).forEach((d: any) => {
+            const data = d.data();
+            const imgUrl = String(data?.imageUrl || '').trim();
+            if (!imgUrl) return;
+            const codeStr = String(data?.productCode || '').trim();
+            if (codeStr && !/^prd-\d+$/i.test(codeStr)) {
+              byCode.set(normalizeCodeKey(codeStr), imgUrl);
+            }
+            if (data?.productId) {
+              byId.set(String(data.productId), imgUrl);
+            }
+            if (data?.productName) {
+              byName.set(String(data.productName).trim().toLowerCase(), imgUrl);
+              byNorm.set(normalizeNameKey(data.productName), imgUrl);
+            }
+          });
+
+          firebaseProductImagesRef.current = { byCode, byId, byName, byNorm };
+
+          if (byCode.size > 0 || byId.size > 0 || byName.size > 0) {
+            setProductsList((prev) => {
+              let changed = false;
+              const next = prev.map((p) => {
+                const resolved = resolveFirebaseImageForProduct(p);
+                if (resolved && resolved !== p.imageUrl) {
+                  changed = true;
+                  return { ...p, imageUrl: resolved, imageUpdatedAt: Date.now() };
+                }
+                return p;
+              });
+              if (changed) {
+                try { localStorage.setItem('app_products_catalog', JSON.stringify(next)); } catch {}
+                return next;
+              }
+              return prev;
+            });
+          }
+        },
+        (err: any) => handleFirestoreError(err, 'product_images'),
+        'product_images'
+      );
+      unsubList.push(unsubProductImages);
     }, 100);
     timers.push(tProducts);
 
@@ -1277,9 +1519,12 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       };
 
-      // Register both local state and Firestore snapshot (Firestore overwrites if it has images)
+      // Register both local state, Firestore snapshot, and Firebase product_images collection
       productsList.forEach(registerExistingProduct);
       firestoreProducts.forEach(registerExistingProduct);
+      firebaseProductImagesRef.current.byCode.forEach((url, k) => existingImagesByCode.set(k, url));
+      firebaseProductImagesRef.current.byName.forEach((url, k) => existingImagesByName.set(k, url));
+      firebaseProductImagesRef.current.byNorm.forEach((url, k) => existingImagesByNormName.set(k, url));
 
       const rawParsedProducts: ProductItem[] = jsonData.map((row, index) => {
         const rowKeys = Object.keys(row);
@@ -1480,7 +1725,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const imageCell = findCell(['صورة', 'صورة المنتج', 'رابط الصورة', 'Image', 'imageUrl']);
         let imageUrl = imageCell.found ? String(imageCell.value).trim() : '';
         if (!imageUrl) {
+          const fbImage =
+            (!isAutoCode ? firebaseProductImagesRef.current.byCode.get(codeKey) : undefined) ||
+            (matchedExisting?.id ? firebaseProductImagesRef.current.byId.get(matchedExisting.id) : undefined) ||
+            (exactNameKey ? firebaseProductImagesRef.current.byName.get(exactNameKey) : undefined) ||
+            (normNameKey ? firebaseProductImagesRef.current.byNorm.get(normNameKey) : undefined);
           imageUrl =
+            fbImage ||
             matchedExisting?.imageUrl ||
             (!isAutoCode ? existingImagesByCode.get(codeKey) : undefined) ||
             (exactNameKey ? existingImagesByName.get(exactNameKey) : undefined) ||
@@ -2248,6 +2499,14 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const docRef = doc(db, 'products_catalog', id);
       await setDoc(docRef, cleaned, { merge: true });
+      if (dataToUpdate.imageUrl !== undefined) {
+        const mergedMeta = {
+          id,
+          productCode: dataToUpdate.productCode ?? existing?.productCode ?? '',
+          productName: dataToUpdate.productName ?? existing?.productName ?? '',
+        };
+        await upsertFirebaseProductImageRecord(mergedMeta, String(dataToUpdate.imageUrl || ''));
+      }
     } catch (err) {
       console.error('Error updating product in Firestore:', err);
     }
@@ -2312,83 +2571,31 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const uploadProductImage = async (
     id: string,
     file: File,
-    oldImageUrl?: string
+    _oldImageUrl?: string
   ): Promise<string | null> => {
     try {
       const existingProduct = productsList.find((p) => p.id === id);
-      const targetOldUrl = oldImageUrl || existingProduct?.imageUrl;
+      const compressedDataUrl = await compressProductImageFile(file);
+      if (!compressedDataUrl) {
+        setUserMessage('تعذر معالجة ملف الصورة');
+        return null;
+      }
 
-      // 1. Upload to Supabase Storage ('product-images' bucket) with automatic old image deletion
-      let supabaseUrl: string | null = null;
-      try {
-        const supaRes = await uploadProductImageToSupabaseStorage(
-          file,
+      // Save compressed image directly in Firebase Firestore (product_images + products_catalog)
+      await upsertFirebaseProductImageRecord(
+        {
           id,
-          existingProduct?.productName,
-          targetOldUrl
-        );
-        if (supaRes.success && supaRes.publicUrl) {
-          supabaseUrl = supaRes.publicUrl;
-        }
-      } catch (sErr) {
-        console.warn('Supabase product image upload notice:', sErr);
-      }
+          productCode: existingProduct?.productCode || '',
+          productName: existingProduct?.productName || '',
+        },
+        compressedDataUrl
+      );
 
-      // 2. Non-blocking Firebase Storage backup with timeout so UI never hangs
-      if (supabaseUrl) {
-        // Run in background without blocking return or sticking UI
-        (async () => {
-          try {
-            const storageRef = ref(storage, `products/${id}/${Date.now()}`);
-            await uploadBytes(storageRef, file);
-          } catch {}
-        })();
-      } else {
-        try {
-          const uploadPromise = (async () => {
-            const storageRef = ref(storage, `products/${id}/${Date.now()}`);
-            const snapshot = await uploadBytes(storageRef, file);
-            return await getDownloadURL(snapshot.ref);
-          })();
-
-          const timeoutPromise = new Promise<null>((resolve) =>
-            setTimeout(() => resolve(null), 4000)
-          );
-
-          const downloadURL = await Promise.race([uploadPromise, timeoutPromise]);
-          if (downloadURL) {
-            supabaseUrl = downloadURL;
-          }
-        } catch (fErr) {
-          console.warn('Firebase storage notice:', fErr);
-        }
-      }
-
-      if (supabaseUrl) {
-        // 3. Update local state, localStorage, and Firestore
-        await updateProduct(id, { imageUrl: supabaseUrl });
-
-        // 4. Also upsert in Supabase DB products table
-        if (existingProduct) {
-          try {
-            await upsertSupabaseProduct({
-              id,
-              name: existingProduct.productName,
-              price: existingProduct.retailPrice || 0,
-              category: existingProduct.categoryName,
-              image_url: supabaseUrl,
-            });
-          } catch (e) {
-            console.warn('Notice upserting product to Supabase DB:', e);
-          }
-        }
-
-        return supabaseUrl;
-      }
-      return null;
+      await updateProduct(id, { imageUrl: compressedDataUrl, imageUpdatedAt: Date.now() });
+      return compressedDataUrl;
     } catch (err) {
-      console.error('Error uploading image to Storage:', err);
-      setUserMessage('حدث خطأ أثناء رفع الصورة');
+      console.error('Error saving product image to Firebase:', err);
+      setUserMessage('حدث خطأ أثناء حفظ الصورة في Firebase');
       return null;
     }
   };
@@ -3482,6 +3689,22 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (mergedAccs.length > 0) {
           setDelegateAccounts(mergedAccs);
+          setCurrentUser((prev) => {
+            if (!prev || prev.isAdmin) return prev;
+            const matchedAcc = mergedAccs.find(
+              (a) =>
+                (prev.username && a.username?.toLowerCase() === prev.username.toLowerCase()) ||
+                (prev.name && a.delegateName === prev.name)
+            );
+            if (matchedAcc && matchedAcc.delegateCode && matchedAcc.delegateCode !== prev.delegateCode) {
+              const updated = { ...prev, delegateCode: matchedAcc.delegateCode };
+              try {
+                localStorage.setItem('app_current_user', JSON.stringify(updated));
+              } catch {}
+              return updated;
+            }
+            return prev;
+          });
         }
       },
       (err: any) => {
@@ -4629,8 +4852,31 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setDelegateAccounts(merged);
       }
 
-      // 5. Fetch products catalog
-      const prodsSnap = await getDocs(collection(db, 'products_catalog'));
+      // 5. Fetch product images & products catalog
+      const [imgSnap, prodsSnap] = await Promise.all([
+        getDocs(collection(db, 'product_images')),
+        getDocs(collection(db, 'products_catalog')),
+      ]);
+      const byCode = new globalThis.Map<string, string>();
+      const byId = new globalThis.Map<string, string>();
+      const byName = new globalThis.Map<string, string>();
+      const byNorm = new globalThis.Map<string, string>();
+      imgSnap.forEach((d: any) => {
+        const data = d.data();
+        const imgUrl = String(data?.imageUrl || '').trim();
+        if (!imgUrl) return;
+        const codeStr = String(data?.productCode || '').trim();
+        if (codeStr && !/^prd-\d+$/i.test(codeStr)) {
+          byCode.set(normalizeCodeKey(codeStr), imgUrl);
+        }
+        if (data?.productId) byId.set(String(data.productId), imgUrl);
+        if (data?.productName) {
+          byName.set(String(data.productName).trim().toLowerCase(), imgUrl);
+          byNorm.set(normalizeNameKey(data.productName), imgUrl);
+        }
+      });
+      firebaseProductImagesRef.current = { byCode, byId, byName, byNorm };
+
       const prods: ProductItem[] = [];
       prodsSnap.forEach((docSnap) => {
         const parsed = parseProductDoc(docSnap);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sales-target-delegate-v2';
+const CACHE_NAME = 'sales-target-delegate-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -44,6 +44,22 @@ self.addEventListener('fetch', (event) => {
     url.search.includes('t=')
   ) {
     return; // Bypass service worker completely
+  }
+
+  // Network-first for HTML page navigations so users always receive new updates
+  if (event.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request).then((res) => res || caches.match('/index.html')))
+    );
+    return;
   }
 
   event.respondWith(

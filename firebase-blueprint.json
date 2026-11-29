@@ -351,6 +351,22 @@
         "timestamp": { "type": "number" }
       },
       "required": ["id", "dateString", "routeDay", "shops", "timestamp"]
+    },
+    "product_image": {
+      "title": "Product Image",
+      "description": "Compressed product thumbnail stored in Firebase Firestore and matched across Excel re-imports",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "productCode": { "type": "string" },
+        "productName": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "imageUpdatedAt": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "imageUrl", "imageUpdatedAt"]
     }
   },
   "firestore": {
@@ -509,6 +525,14 @@
     "/daily_unvisited_shops/{dateId}": {
       "schema": "daily_unvisited_snapshot",
       "description": "End-of-day snapshots of unvisited red shops per date for admin review",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/product_images/{imageId}": {
+      "schema": "product_image",
+      "description": "Product images stored in Firestore for display in product list and invoice cart",
       "allow": {
         "read": "true",
         "write": "true"

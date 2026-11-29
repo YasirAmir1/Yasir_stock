@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useSales, getFixedDelegatePhone } from '../context/SalesContext';
+import { useSales, getFixedDelegatePhone, DEFAULT_DELEGATE_ACCOUNTS_ENTITIES } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, cleanFirestoreData } from '../lib/firestoreUtils';
 import { collection, query, where, updateDoc, doc, writeBatch, getDocs, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
@@ -1245,6 +1245,28 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     };
   }, [debts]);
 
+  const resolveDebtDelegateName = useMemo(() => {
+    const allKnownAccounts = [...delegateAccounts, ...DEFAULT_DELEGATE_ACCOUNTS_ENTITIES];
+    return (debt?: { delegateCode?: string; delegateName?: string } | null): string => {
+      if (!debt) return '';
+      const rawCode = String(debt.delegateCode || '').trim();
+      const rawName = String(debt.delegateName || '').trim();
+      const normCode = normalizeArabic(rawCode);
+      const normName = normalizeArabic(rawName);
+      const matched = allKnownAccounts.find((acc) => {
+        const accCode = String(acc.delegateCode || '').trim();
+        const accUser = normalizeArabic(acc.username);
+        const accName = normalizeArabic(acc.delegateName);
+        return (
+          (rawCode !== '' && accCode === rawCode) ||
+          (normCode !== '' && (accUser === normCode || accName === normCode)) ||
+          (normName !== '' && (accName === normName || accUser === normName))
+        );
+      });
+      return matched?.delegateName || rawName || rawCode;
+    };
+  }, [delegateAccounts]);
+
   const filteredDebts = useMemo(() => {
       let result = debts;
       if (selectedDelegateFilter) {
@@ -1269,7 +1291,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       const q = normalizeArabic(debtSearch);
       if (q) {
         result = result.filter(d => {
-            const delegateName = delegateAccounts.find(acc => acc.delegateCode === d.delegateCode)?.delegateName || d.delegateCode || '';
+            const delegateName = resolveDebtDelegateName(d);
             const searchable = [
               normalizeArabic(d.customerName),
               normalizeArabic(d.customerCode),
@@ -1286,7 +1308,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         const payB = parseDateToMidnight(b.paymentDueDate)?.getTime() || 0;
         return payA - payB;
       });
-  }, [debts, debtSearch, selectedDelegateFilter, delegateAccounts]);
+  }, [debts, debtSearch, selectedDelegateFilter, delegateAccounts, resolveDebtDelegateName]);
 
   const visibleDebtsTotal = useMemo(
     () => filteredDebts.reduce((sum, d) => sum + (Number(d.amountDue) || 0), 0),
@@ -1318,7 +1340,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               'كود الزبون': d.customerCode,
               'المبلغ': d.amountDue,
               'كود المندوب': d.delegateCode,
-              'اسم المندوب': delegateAccounts.find(acc => acc.delegateCode === d.delegateCode)?.delegateName || '',
+              'اسم المندوب': resolveDebtDelegateName(d),
               'تاريخ الفاتورة': d.invoiceDate,
               'تاريخ السداد': d.paymentDueDate,
               'مستحقة': mustahaqaVal,
@@ -1540,7 +1562,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                   <tr key={d.id} className={`${rowBgClass} transition-colors cursor-pointer font-bold`} onClick={() => setSelectedDebt(d)}>
                     {(currentUser?.isAdmin || isDataEntry) && (
                         <td className="px-2 py-1.5 font-extrabold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                            <span>{delegateAccounts.find(acc => acc.delegateCode === d.delegateCode)?.delegateName || d.delegateName || d.delegateCode}</span>
+                            <span>{resolveDebtDelegateName(d)}</span>
                         </td>
                     )}
                     <td className="px-2 py-1.5 font-black text-slate-900 dark:text-white">
@@ -1604,7 +1626,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                             type="button"
                             onClick={async (e) => {
                               e.stopPropagation();
-                              const delName = delegateAccounts.find(acc => acc.delegateCode === d.delegateCode)?.delegateName || d.delegateName || d.delegateCode;
+                              const delName = resolveDebtDelegateName(d);
                               if (delName && setSelectedDelegate) {
                                 setSelectedDelegate(delName);
                               }
@@ -1735,14 +1757,16 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             return serial; // Assume it's already a string
         };
 
+        const delCodeStr = String(row[3] || '').trim();
+        const resolvedDelName = resolveDebtDelegateName({ delegateCode: delCodeStr, delegateName: '' });
         const newDebt = {
           customerName: row[0] || '',
           customerCode: row[1] || '',
           amountDue: Math.round(parseFloat(row[2] || 0) || 0),
-          delegateCode: String(row[3] || '').trim(),
+          delegateCode: delCodeStr,
           invoiceDate: excelDateToJSDate(row[4]),
           paymentDueDate: excelDateToJSDate(row[5]),
-          delegateName: '', // Name might be unknown at this point
+          delegateName: resolvedDelName !== delCodeStr ? resolvedDelName : '',
         };
         
         const debtRef = doc(collection(db, 'debts'));
@@ -5605,13 +5629,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               <div className="flex justify-between items-center">
                 <span className="text-slate-500 dark:text-slate-400">المندوب المسؤول:</span>
                 <span className="font-bold text-slate-800 dark:text-slate-200">
-                  {(() => {
-                    const acc = delegateAccounts.find(
-                      a => (whatsappModalDebt.delegateCode && a.delegateCode && String(a.delegateCode).trim() === String(whatsappModalDebt.delegateCode).trim()) ||
-                           (whatsappModalDebt.delegateName && a.delegateName && normalizeArabic(a.delegateName) === normalizeArabic(whatsappModalDebt.delegateName))
-                    );
-                    return acc?.delegateName || whatsappModalDebt.delegateName || whatsappModalDebt.delegateCode || 'غير محدد';
-                  })()}
+                  {resolveDebtDelegateName(whatsappModalDebt) || 'غير محدد'}
                 </span>
               </div>
               <div className="flex justify-between items-center">
@@ -5636,7 +5654,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
             {/* Phone Input field */}
             {(() => {
-              const matchedAccount = delegateAccounts.find(
+              const allKnown = [...delegateAccounts, ...DEFAULT_DELEGATE_ACCOUNTS_ENTITIES];
+              const matchedAccount = allKnown.find(
                 (acc) =>
                   (whatsappModalDebt.delegateCode && acc.delegateCode && String(acc.delegateCode).trim() === String(whatsappModalDebt.delegateCode).trim()) ||
                   (whatsappModalDebt.delegateName && acc.delegateName && normalizeArabic(acc.delegateName) === normalizeArabic(whatsappModalDebt.delegateName))
