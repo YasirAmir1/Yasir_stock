@@ -368,12 +368,12 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
         )}
       </div>
 
-      <div className="p-4 space-y-5">
+      <div className="p-3 space-y-3">
         {/* Top KPI Cards */}
-        <div className={`grid grid-cols-1 ${isPrivilegedUser ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
+        <div className={`grid grid-cols-1 ${isPrivilegedUser ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
           {/* Card 1: Visited vs Plan */}
           <div
-            className={`p-3.5 rounded-2xl border space-y-2 ${
+            className={`p-3 rounded-xl border space-y-1.5 ${
               isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
             }`}
           >
@@ -388,7 +388,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
             </div>
 
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+              <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
                 {reportData.visitedInPlanCount}
               </span>
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -396,7 +396,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
               </span>
             </div>
 
-            <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
               <div
                 className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                 style={{ width: `${reportData.completionPct}%` }}
@@ -416,7 +416,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
           {/* Card 2: Average Time Per Visit (Admin Only) */}
           {isPrivilegedUser && (
             <div
-              className={`p-3.5 rounded-2xl border space-y-2 ${
+              className={`p-3 rounded-xl border space-y-1.5 ${
                 isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
               }`}
             >
@@ -428,7 +428,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
               </div>
 
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-black text-sky-600 dark:text-sky-400 font-mono">
+                <span className="text-xl sm:text-2xl font-black text-sky-600 dark:text-sky-400 font-mono">
                   {reportData.avgVisitMinutes !== null ? reportData.avgVisitMinutes : '—'}
                 </span>
                 {reportData.avgVisitMinutes !== null && (
@@ -436,7 +436,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
                 )}
               </div>
 
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
                 {reportData.firstVisitTs && reportData.lastVisitTs
                   ? `من ${formatVisitTimeArabic(reportData.firstVisitTs)} إلى ${formatVisitTimeArabic(
                       reportData.lastVisitTs
@@ -454,7 +454,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
 
           {/* Card 3: Total Visits Summary */}
           <div
-            className={`p-3.5 rounded-2xl border space-y-2 ${
+            className={`p-3 rounded-xl border space-y-1.5 ${
               isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
             }`}
           >
@@ -466,7 +466,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
             </div>
 
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-teal-600 dark:text-teal-400 font-mono">
+              <span className="text-xl sm:text-2xl font-black text-teal-600 dark:text-teal-400 font-mono">
                 {reportData.totalVisitedCount}
               </span>
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -474,7 +474,7 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-3 text-[11px] font-bold text-slate-500 dark:text-slate-400 pt-1">
+            <div className="flex items-center gap-3 text-[11px] font-bold text-slate-500 dark:text-slate-400 pt-0.5">
               <span className="flex items-center gap-1">
                 <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
                 فواتير:{' '}
@@ -495,11 +495,11 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
 
         {/* Hourly Visit Rate Simple Bar Chart (Pure React/Tailwind - zero external hook issues) */}
         <div
-          className={`p-3.5 sm:p-4 rounded-2xl border ${
+          className={`p-3 rounded-xl border ${
             isDarkMode ? 'bg-slate-800/40 border-slate-700/80' : 'bg-slate-50/70 border-slate-200'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h4 className="font-black text-xs sm:text-sm flex items-center gap-1.5">
               <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>معدل الزيارات خلال ساعات اليوم</span>
@@ -516,10 +516,10 @@ export const EndOfDayRouteReport: React.FC<EndOfDayRouteReportProps> = ({
             </div>
           </div>
 
-          <div className="relative pt-5 pb-1 overflow-x-auto">
+          <div className="relative pt-3 pb-1 overflow-x-auto">
             <div className="min-w-[340px]">
               {/* Chart Plot Area */}
-              <div className="relative h-40 flex items-end justify-between gap-1.5 sm:gap-2 px-1 border-b border-slate-300 dark:border-slate-700">
+              <div className="relative h-28 sm:h-32 flex items-end justify-between gap-1.5 sm:gap-2 px-1 border-b border-slate-300 dark:border-slate-700">
                 {/* Subtle horizontal grid lines */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 bottom-0 flex flex-col justify-between">
                   <div className="border-t border-dashed border-slate-200 dark:border-slate-700/70" />

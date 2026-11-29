@@ -5,7 +5,7 @@ import { db } from '../lib/firebase';
 import { collection, query, where, doc, setDoc } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
 import { GridRow, SalesEntry } from '../types';
-import { Star, Save, Plus, Trash2, Check, AlertCircle, AlertTriangle, Pencil, X, Download, ShoppingCart, Package, Printer, MessageCircle, Clock, RotateCcw, RefreshCw, UserCheck, Shield, Calendar, ChevronDown, ChevronUp, Scale, Phone, Store, ShoppingBag, TrendingUp, MapPin, FileText, CreditCard, Search, ArrowLeftRight } from 'lucide-react';
+import { Star, Save, Plus, Trash2, Check, AlertCircle, AlertTriangle, Pencil, X, Download, ShoppingCart, Package, Printer, MessageCircle, Clock, RotateCcw, RefreshCw, UserCheck, Shield, Calendar, ChevronDown, ChevronUp, Scale, Phone, Store, ShoppingBag, TrendingUp, MapPin, FileText, CreditCard, Search, ArrowLeftRight, Receipt } from 'lucide-react';
 import { DelegateLoginModal } from './DelegateLoginModal';
 import { parseArabicDigits, parseArabicNumber, formatWithCommas, getInvoiceKey } from '../utils/numberUtils';
 import { getFormattedWeekday } from '../utils/dateUtils';
@@ -2734,6 +2734,10 @@ export const EntryScreen: React.FC = () => {
                   ? `${entries[0].dateString} 0:00`
                   : '1900-01-00 0:00';
 
+                const invoicePhone = getCustomerPhoneForInvoice(entries, customerName);
+                const currentInvoiceKey = getInvoiceKey(entries[0]);
+                const isInvoiceProcessingWhatsApp = isSharingWhatsApp === currentInvoiceKey;
+
                 return (
                   <div
                     key={customerName}
@@ -2741,191 +2745,202 @@ export const EntryScreen: React.FC = () => {
                       isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'
                     }`}
                   >
-                    {/* Header Bar: Centered Title matching image + Action buttons on side */}
-                    <div className={`p-2.5 sm:p-3.5 border-b flex items-center justify-between gap-2 relative ${
+                    {/* Header Bar */}
+                    <div className={`p-2.5 sm:p-3 border-b flex flex-col gap-2 relative ${
                       isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200'
                     }`}>
-                      {/* Customer Name Header with Phone Box & WhatsApp Button */}
-                      <div className="flex-1 flex items-center justify-start gap-2 flex-wrap min-w-0 px-1">
-                        <h3
-                          onClick={() => {
-                            if (!isStrictAdmin) return;
-                            const allInvoiceEntries = fullGroupedInvoices[customerName] || entries;
-                            setTransferTargetDelegate('');
-                            setTransferCustomerSearch('');
-                            setTransferTargetRouteId('');
-                            setTransferShowAllRoutes(false);
-                            setIsTransferringCustomer(false);
-                            setCustomerTransferModal({
-                              isOpen: true,
-                              entryIds: allInvoiceEntries.map((e) => e.id),
-                              entries: allInvoiceEntries,
-                              currentCustomerName: allInvoiceEntries[0]?.customerName || customerDisplayName,
-                              currentCustomerDisplayName: customerDisplayName,
-                              currentCustomerCode: allInvoiceEntries[0]?.customerCode || '',
-                              currentCustomerAddress: allInvoiceEntries[0]?.customerAddress || '',
-                              currentDelegate: allInvoiceEntries[0]?.delegateName || 'غير محدد',
-                              currentPriceMode:
-                                allInvoiceEntries[0]?.priceMode === 'wholesale' ||
-                                (allInvoiceEntries[0]?.priceMode as unknown as string) === 'جملة' ||
-                                allInvoiceEntries[0]?.customerType === 'جملة'
-                                  ? 'wholesale'
-                                  : 'retail',
-                            });
-                          }}
-                          title={
-                            isStrictAdmin
-                              ? 'اضغط لتحويل البضاعة والفاتورة إلى زبون ومندوب آخر (خاص بالأدمن فقط)'
-                              : undefined
-                          }
-                          className={`font-black text-xs sm:text-base md:text-lg text-[#1f4e78] dark:text-blue-300 tracking-wide ${
-                            isStrictAdmin
-                              ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg px-1.5 py-0.5 -mx-1.5 transition-colors'
-                              : ''
-                          }`}
-                        >
-                          {customerDisplayName}
-                        </h3>
-                        {(() => {
-                          const phone = getCustomerPhoneForInvoice(entries, customerName);
-                          return (
-                            <div className="inline-flex items-center gap-1.5 flex-wrap">
+                      {/* Top Row: Customer Name on right, Call + WhatsApp + Other Action Buttons on left */}
+                      <div className="flex items-center justify-between gap-2 w-full">
+                        {/* Right: Customer Name */}
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <h3
+                            onClick={() => {
+                              if (!isStrictAdmin) return;
+                              const allInvoiceEntries = fullGroupedInvoices[customerName] || entries;
+                              setTransferTargetDelegate('');
+                              setTransferCustomerSearch('');
+                              setTransferTargetRouteId('');
+                              setTransferShowAllRoutes(false);
+                              setIsTransferringCustomer(false);
+                              setCustomerTransferModal({
+                                isOpen: true,
+                                entryIds: allInvoiceEntries.map((e) => e.id),
+                                entries: allInvoiceEntries,
+                                currentCustomerName: allInvoiceEntries[0]?.customerName || customerDisplayName,
+                                currentCustomerDisplayName: customerDisplayName,
+                                currentCustomerCode: allInvoiceEntries[0]?.customerCode || '',
+                                currentCustomerAddress: allInvoiceEntries[0]?.customerAddress || '',
+                                currentDelegate: allInvoiceEntries[0]?.delegateName || 'غير محدد',
+                                currentPriceMode:
+                                  allInvoiceEntries[0]?.priceMode === 'wholesale' ||
+                                  (allInvoiceEntries[0]?.priceMode as unknown as string) === 'جملة' ||
+                                  allInvoiceEntries[0]?.customerType === 'جملة'
+                                    ? 'wholesale'
+                                    : 'retail',
+                              });
+                            }}
+                            title={
+                              isStrictAdmin
+                                ? 'اضغط لتحويل البضاعة والفاتورة إلى زبون ومندوب آخر (خاص بالأدمن فقط)'
+                                : undefined
+                            }
+                            className={`font-black text-xs sm:text-base md:text-lg text-[#1f4e78] dark:text-blue-300 tracking-wide truncate ${
+                              isStrictAdmin
+                                ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg px-1.5 py-0.5 transition-colors'
+                                : ''
+                            }`}
+                          >
+                            {customerDisplayName}
+                          </h3>
+                        </div>
 
+                        {/* Left (Opposite): Call -> WhatsApp -> Add -> Print -> Delete */}
+                        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                          {/* 1. زر الاتصال */}
+                          {invoicePhone && (
+                            <a
+                              href={`tel:${invoicePhone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg border-2 border-emerald-500 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 shadow-xs transition-all cursor-pointer shrink-0 active:scale-95"
+                              title={`اتصال بالزبون: ${invoicePhone}`}
+                              dir="ltr"
+                            >
+                              <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                            </a>
+                          )}
 
-                                {phone && (
-                                  <a
-                                    href={`tel:${phone}`}
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full border-2 border-emerald-500 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 shadow-xs transition-all cursor-pointer shrink-0"
-                                    title={`اتصال بالزبون: ${phone}`}
-                                    dir="ltr"
-                                  >
-                                    <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                  </a>
-                                )}
-                            </div>
-                          );
-                        })()}
-                      </div>
-
-                      {/* Action buttons (Add, Print, Delete) */}
-                      <div className="flex items-center gap-1.5 shrink-0 z-10">
-                        {!isInvoiceSalesCompleted && (
+                          {/* 2. زر الواتساب */}
                           <button
                             type="button"
-                            onClick={() => {
-                              setPrefilledEntryData({
-                                customerName: entries[0].customerName,
-                                customerCode: entries[0].customerCode || '',
-                                customerAddress: entries[0].customerAddress || '',
-                                customerInvoiceType: entries[0].priceMode === 'wholesale' ? 'جملة' : 'مفرد',
-                                lastInvoiceToday: { priceMode: entries[0].priceMode },
-                                isEditing: true,
-                              });
-                              setShowQuickAdd(true);
-                              setActiveTab('products');
+                            disabled={isInvoiceProcessingWhatsApp}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleWhatsAppInvoice(customerName, entries, invoicePhone);
                             }}
-                            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1 active:scale-95 ${
-                              isDarkMode
-                                ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
-                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                            className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1 active:scale-95 shrink-0 ${
+                              isInvoiceProcessingWhatsApp
+                                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                : isDarkMode
+                                  ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
+                                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
                             }`}
-                            title="تعديل الفاتورة / إضافة مواد"
+                            title={isInvoiceProcessingWhatsApp ? 'جاري تجهيز الفاتورة...' : invoicePhone ? `مشاركة صورة الفاتورة إلى واتساب الزبون (${invoicePhone})` : 'مشاركة صورة الفاتورة عبر واتساب'}
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">إضافة مواد</span>
+                            {isInvoiceProcessingWhatsApp ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                            )}
+                            <span className="hidden md:inline">
+                              {isInvoiceProcessingWhatsApp ? 'جاري التجهيز...' : 'واتساب'}
+                            </span>
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handlePrintInvoice(customerName, entries)}
-                          className={`p-1 sm:p-1.5 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 ${
-                            isDarkMode
-                              ? 'bg-blue-900/40 text-blue-300 hover:bg-blue-800/60 border-blue-700'
-                              : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-300'
-                          }`}
-                          title="طباعة الفاتورة"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                        {(() => {
-                          const phone = getCustomerPhoneForInvoice(entries, customerName);
-                          const invoiceKey = getInvoiceKey(entries[0]);
-                          const isProcessing = isSharingWhatsApp === invoiceKey;
 
-                          return (
+                          {/* 3. زر إضافة مواد */}
+                          {!isInvoiceSalesCompleted && (
                             <button
                               type="button"
-                              disabled={isProcessing}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleWhatsAppInvoice(customerName, entries, phone);
+                              onClick={() => {
+                                setPrefilledEntryData({
+                                  customerName: entries[0].customerName,
+                                  customerCode: entries[0].customerCode || '',
+                                  customerAddress: entries[0].customerAddress || '',
+                                  customerInvoiceType: entries[0].priceMode === 'wholesale' ? 'جملة' : 'مفرد',
+                                  lastInvoiceToday: { priceMode: entries[0].priceMode },
+                                  isEditing: true,
+                                });
+                                setShowQuickAdd(true);
+                                setActiveTab('products');
                               }}
-                              className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1 active:scale-95 ${
-                                isProcessing
-                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                                  : isDarkMode
-                                    ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
-                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                              className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1 active:scale-95 shrink-0 ${
+                                isDarkMode
+                                  ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
+                                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
                               }`}
-                              title={isProcessing ? 'جاري تجهيز الفاتورة...' : phone ? `مشاركة صورة الفاتورة إلى واتساب الزبون (${phone})` : 'مشاركة صورة الفاتورة عبر واتساب'}
+                              title="تعديل الفاتورة / إضافة مواد"
                             >
-                              {isProcessing ? (
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
-                              )}
-                              <span className="hidden sm:inline">
-                                {isProcessing ? 'جاري التجهيز...' : 'مشاركة الى واتساب'}
-                              </span>
+                              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              <span className="hidden sm:inline">إضافة مواد</span>
                             </button>
-                          );
-                        })()}
+                          )}
 
-                        {!isInvoiceSalesCompleted && (
+                          {/* 4. زر الطباعة */}
                           <button
                             type="button"
-                            onClick={() => {
-                              const allEntriesToDelete = fullGroupedInvoices[customerName] || entries;
-                              setDeleteConfirmation({
-                                isOpen: true,
-                                title: 'حذف الفاتورة بالكامل',
-                                message: 'هل تريد حذف هذه الفاتورة ؟',
-                                subMessage: `سيتم حذف جميع إدخالات فاتورة الزبون (${customerName}) نهائياً (${allEntriesToDelete.length} سجل).`,
-                                confirmButtonText: 'نعم، حذف الفاتورة',
-                                onConfirm: () => {
-                                  allEntriesToDelete.forEach((e) => deleteSalesEntry(e.id, { suppressToast: true }));
-                                  addToast?.({
-                                    title: 'تم حذف الفاتورة بالكامل 🗑️⚠️',
-                                    message: `تم حذف فاتورة الزبون (${customerDisplayName}) بجميع أصنافها (${allEntriesToDelete.length} صنف)`,
-                                    type: 'info',
-                                    delegateName: allEntriesToDelete[0]?.delegateName || '',
-                                  });
-                                  setDeleteConfirmation(null);
-                                },
-                              });
-                            }}
-                            className={`p-1 sm:p-1.5 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 ${
+                            onClick={() => handlePrintInvoice(customerName, entries)}
+                            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 shrink-0 ${
                               isDarkMode
-                                ? 'bg-red-900/40 text-red-300 hover:bg-red-800/60 border-red-700'
-                                : 'bg-red-50 text-red-700 hover:bg-red-100 border-red-300'
+                                ? 'bg-blue-900/40 text-blue-300 hover:bg-blue-800/60 border-blue-700'
+                                : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-300'
                             }`}
-                            title="مسح / حذف الفاتورة بالكامل"
+                            title="طباعة الفاتورة"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
-                        )}
+
+                          {/* 5. زر حذف الفاتورة */}
+                          {!isInvoiceSalesCompleted && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const allEntriesToDelete = fullGroupedInvoices[customerName] || entries;
+                                setDeleteConfirmation({
+                                  isOpen: true,
+                                  title: 'حذف الفاتورة بالكامل',
+                                  message: 'هل تريد حذف هذه الفاتورة ؟',
+                                  subMessage: `سيتم حذف جميع إدخالات فاتورة الزبون (${customerName}) نهائياً (${allEntriesToDelete.length} سجل).`,
+                                  confirmButtonText: 'نعم، حذف الفاتورة',
+                                  onConfirm: () => {
+                                    allEntriesToDelete.forEach((e) => deleteSalesEntry(e.id, { suppressToast: true }));
+                                    addToast?.({
+                                      title: 'تم حذف الفاتورة بالكامل 🗑️⚠️',
+                                      message: `تم حذف فاتورة الزبون (${customerDisplayName}) بجميع أصنافها (${allEntriesToDelete.length} صنف)`,
+                                      type: 'info',
+                                      delegateName: allEntriesToDelete[0]?.delegateName || '',
+                                    });
+                                    setDeleteConfirmation(null);
+                                  },
+                                });
+                              }}
+                              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 shrink-0 ${
+                                isDarkMode
+                                  ? 'bg-red-900/40 text-red-300 hover:bg-red-800/60 border-red-700'
+                                  : 'bg-red-50 text-red-700 hover:bg-red-100 border-red-300'
+                              }`}
+                              title="مسح / حذف الفاتورة بالكامل"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        {isProductFilterActive ? (
-                          <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-700">
-                            مفلتر: {selectedProductFilter}
+                      {/* Bottom Row (المبلغ اسفلهم): Total amount button and item count */}
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 w-full flex-wrap">
+                        <div
+                          className={`px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-black flex items-center gap-2 ${
+                            isDarkMode
+                              ? 'bg-amber-950/30 text-amber-300 border-amber-700/60'
+                              : 'bg-amber-50 text-amber-900 border-amber-200'
+                          }`}
+                        >
+                          <Receipt className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="font-bold text-slate-700 dark:text-slate-300">المبلغ الكلي:</span>
+                          <span className="font-mono text-emerald-700 dark:text-emerald-400 font-black text-xs sm:text-sm md:text-base">
+                            {formatPriceValue(totalInvoiceAmount)} د.ع
                           </span>
-                        ) : (
-                          <span className="text-[11px] font-bold text-slate-400">#{entries.length} مواد</span>
-                        )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-auto">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                          {isProductFilterActive ? (
+                            <span className="font-black text-emerald-800 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-700">
+                              مفلتر: {selectedProductFilter}
+                            </span>
+                          ) : (
+                            <span>#{entries.length} مواد</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 

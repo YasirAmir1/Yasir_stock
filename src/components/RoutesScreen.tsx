@@ -4790,23 +4790,23 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
 
   return (
-    <div className="max-w-5xl mx-auto p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-        <h2 className="text-emerald-800 dark:text-emerald-200 font-black text-xl">المسارات</h2>
+    <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-3 space-y-2 sm:space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <h2 className="text-emerald-800 dark:text-emerald-200 font-black text-lg sm:text-xl">المسارات</h2>
         
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {(currentUser?.isAdmin || isDataEntry || isFieldRep) && (
             <button
               type="button"
               onClick={() => setShowFleetMap((v) => !v)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm shadow-md active:scale-95 transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer ${
                 showFleetMap
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
                   : 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
               title={currentUser?.isAdmin ? "خريطة مسارات المندوبين لمحافظة صلاح الدين" : "خريطة مسار ومحلات محافظة صلاح الدين"}
             >
-              <Navigation className="w-4 h-4" />
+              <Navigation className="w-3.5 h-3.5" />
               <span>{showFleetMap ? 'إخفاء خريطة صلاح الدين' : (currentUser?.isAdmin ? 'خريطة المندوبين' : 'خريطة مسار اليوم')}</span>
             </button>
           )}
@@ -4817,10 +4817,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             onClick={() => {
               setActiveTab('qc');
             }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs sm:text-sm shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
             title="الانتقال إلى صفحة منتجات تالفة (QC)"
           >
-            <AlertTriangle className="w-4 h-4" />
+            <AlertTriangle className="w-3.5 h-3.5" />
             <span>منتجات تالفة (QC)</span>
           </button>
 
@@ -4828,10 +4828,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           <button
             type="button"
             onClick={() => setShowNewCustomerDefModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm shadow-md shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-xs shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer"
             title="إرسال طلب تعريف محل جديد إلى الأدمن"
           >
-            <Store className="w-4 h-4" />
+            <Store className="w-3.5 h-3.5" />
             <span>تعريف جديد</span>
           </button>
         </div>
@@ -4840,7 +4840,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       {/* Live Tracking Status Badge (Completion is controlled from Reports page) */}
       {isFieldRep && (
         <div
-          className={`p-3 rounded-2xl border shadow-sm flex flex-wrap items-center justify-between gap-3 ${
+          className={`py-1.5 px-2.5 rounded-xl border shadow-xs flex flex-wrap items-center justify-between gap-1.5 ${
             isCompleted
               ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
               : repGpsStatus === 'denied' || repGpsStatus === 'gps_off' || repGpsStatus === 'timeout' || repGpsStatus === 'insecure' || repGpsStatus === 'unavailable'
@@ -4848,10 +4848,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               : 'bg-gradient-to-r from-rose-500/10 via-amber-500/10 to-rose-500/10 border-rose-500/30 text-slate-900 dark:text-white'
           }`}
         >
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-black">
+          <div className="flex items-center gap-2 text-xs font-black">
             {isCompleted ? (
               <>
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>اكتملت مبيعات اليوم بنجاح — شكراً لجهودكم وتمنياتنا لكم بالتوفيق ✅</span>
               </>
             ) : repGpsStatus === 'insecure' ? (
@@ -6234,7 +6234,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           dir="rtl"
         >
           <div
-            className={`relative w-full max-w-[90%] sm:max-w-md max-h-[80vh] flex flex-col rounded-xl shadow-xl overflow-hidden border border-rose-300 dark:border-rose-900/60 ${
+            className={`relative w-full max-w-[95%] sm:max-w-md max-h-[85vh] flex flex-col rounded-xl shadow-xl overflow-hidden border border-rose-300 dark:border-rose-900/60 ${
               isDarkMode ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'
             }`}
             onClick={(e) => e.stopPropagation()}
@@ -6248,35 +6248,35 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             </div>
 
             {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 border-b border-rose-100 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/30">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-rose-500 text-white shadow-md shadow-rose-500/30 shrink-0">
-                  <AlertTriangle className="w-6 h-6 animate-pulse" />
+            <div className="flex items-center justify-between p-3 border-b border-rose-100 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-500 text-white shadow-md shadow-rose-500/30 shrink-0">
+                  <AlertTriangle className="w-5 h-5 animate-pulse" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h2 id="overdue-debts-modal-title" className="text-base sm:text-lg font-black text-rose-700 dark:text-rose-300">
+                  <div className="flex items-center gap-1.5">
+                    <h2 id="overdue-debts-modal-title" className="text-sm sm:text-base font-black text-rose-700 dark:text-rose-300">
                       تنبيه: ديون مستحقة متأخرة
                     </h2>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white shadow-xs">
                       {representativeOverdueDebts.length} زبائن
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 font-bold mt-0.5">
-                    ديون تجاوزت مدة استحقاقها يوماً واحداً (&gt; 1 يوم) لزبائنك المسندين إليك
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 font-bold">
+                    ديون تجاوزت مدة استحقاقها يوماً واحداً لزبائنك المسندين إليك
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {/* Countdown / Paused badge */}
-                <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border ${
+                <span className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg border ${
                   isCountdownPaused
                     ? 'text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800'
                     : 'text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-900/50 border-rose-200 dark:border-rose-800'
                 }`}>
-                  {isCountdownPaused ? <Pause className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                  <span>{isCountdownPaused ? 'العداد متوقف' : `يغلق خلال ${countdownSeconds} ثوانٍ`}</span>
+                  {isCountdownPaused ? <Pause className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                  <span>{isCountdownPaused ? 'متوقف' : `${countdownSeconds}ث`}</span>
                 </span>
 
                 {/* Manual close button (X) */}
@@ -6286,46 +6286,46 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                   data-testid="close-overdue-modal-x"
                   aria-label="Close"
                   title="إغلاق"
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-100/60 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-100/60 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
             {/* Modal Content Table */}
-            <div className="p-4 overflow-y-auto max-h-[55vh]">
-              <div className="overflow-x-auto rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-xs">
+            <div className="p-2.5 overflow-y-auto max-h-[50vh]">
+              <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-xs">
                 <table data-testid="overdue-debts-table" className="w-full text-right text-xs">
                   <thead className={`font-black ${isDarkMode ? 'bg-slate-800 text-rose-200 border-b border-rose-900/50' : 'bg-rose-50 text-rose-900 border-b border-rose-200'}`}>
                     <tr>
-                      <th className="px-2 sm:px-3 py-2 text-center">#</th>
-                      <th className="px-2 sm:px-3 py-2">اسم الزبون</th>
-                      <th className="px-2 sm:px-3 py-2 text-left">المبلغ المطلوب</th>
-                      <th className="px-2 sm:px-3 py-2 text-center">المدة</th>
+                      <th className="px-2 py-1.5 text-center w-8">#</th>
+                      <th className="px-2 py-1.5">اسم الزبون</th>
+                      <th className="px-2 py-1.5 text-left">المبلغ</th>
+                      <th className="px-2 py-1.5 text-center w-16">المدة</th>
                     </tr>
                   </thead>
                   <tbody className={`divide-y font-bold ${isDarkMode ? 'divide-slate-800 bg-slate-900 text-slate-100' : 'divide-rose-100 bg-white text-slate-900'}`}>
                     {representativeOverdueDebts.map((debt, idx) => (
                       <tr key={debt.id || `overdue-debt-${idx}`} className={`hover:bg-rose-500/10 transition-colors ${isDarkMode ? 'odd:bg-slate-900 even:bg-slate-800/40' : 'odd:bg-white even:bg-rose-50/30'}`}>
-                        <td className="px-2 sm:px-3 py-2 text-center font-mono text-[11px] text-slate-400">
+                        <td className="px-2 py-1.5 text-center font-mono text-[10px] text-slate-400">
                           {idx + 1}
                         </td>
-                        <td className="px-2 sm:px-3 py-2 font-black text-slate-900 dark:text-white">
+                        <td className="px-2 py-1.5 font-black text-slate-900 dark:text-white">
                           <div className="flex flex-col">
-                            <span className="font-black text-xs sm:text-sm">{debt.customerName}</span>
+                            <span className="font-black text-xs">{debt.customerName}</span>
                             {debt.customerCode && (
-                              <span className="text-[10px] text-slate-400 font-mono">كود: {debt.customerCode}</span>
+                              <span className="text-[9px] text-slate-400 font-mono">كود: {debt.customerCode}</span>
                             )}
                           </div>
                         </td>
-                        <td className="px-2 sm:px-3 py-2 text-left font-mono font-black text-rose-600 dark:text-rose-400 text-xs sm:text-sm whitespace-nowrap">
-                          {formatDebtAmount(debt.amountDue)} <span className="text-[10px] font-sans">د.ع</span>
+                        <td className="px-2 py-1.5 text-left font-mono font-black text-rose-600 dark:text-rose-400 text-xs whitespace-nowrap">
+                          {formatDebtAmount(debt.amountDue)} <span className="text-[9px] font-sans">د.ع</span>
                         </td>
-                        <td className="px-2 sm:px-3 py-2 text-center whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-rose-500 text-white shadow-xs">
+                        <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shadow-xs">
                             <Clock className="w-3 h-3" />
-                            <span>{debt.dueDays} يوم</span>
+                            <span>{debt.dueDays}يوم</span>
                           </span>
                         </td>
                       </tr>
@@ -6333,13 +6333,13 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                   </tbody>
                   <tfoot className={`font-black text-xs border-t ${isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-200'}`}>
                     <tr>
-                      <td colSpan={2} className="px-2 sm:px-3 py-2">
-                        إجمالي الديون المتأخرة ({representativeOverdueDebts.length} زبائن)
+                      <td colSpan={2} className="px-2 py-1.5">
+                        الإجمالي ({representativeOverdueDebts.length} زبائن)
                       </td>
-                      <td className="px-2 sm:px-3 py-2 text-left font-mono font-black text-rose-600 dark:text-rose-400 text-xs sm:text-sm whitespace-nowrap">
-                        {formatDebtAmount(representativeOverdueDebts.reduce((sum, it) => sum + (Number(it.amountDue) || 0), 0))} <span className="text-[10px] font-sans">د.ع</span>
+                      <td className="px-2 py-1.5 text-left font-mono font-black text-rose-600 dark:text-rose-400 text-xs whitespace-nowrap">
+                        {formatDebtAmount(representativeOverdueDebts.reduce((sum, it) => sum + (Number(it.amountDue) || 0), 0))} <span className="text-[9px] font-sans">د.ع</span>
                       </td>
-                      <td className="px-2 sm:px-3 py-2 text-center text-[10px] text-slate-400 font-bold">&gt; 1 يوم</td>
+                      <td className="px-2 py-1.5 text-center text-[9px] text-slate-400 font-bold">&gt; 1يوم</td>
                     </tr>
                   </tfoot>
                 </table>

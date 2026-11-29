@@ -1803,32 +1803,32 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
       {/* Header Container for Admin & Data Entry (Rafat) */}
       {(isAdmin || isRafat) && (
-        <div className="bg-slate-100/90 dark:bg-emerald-950/90 backdrop-blur-sm -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 shadow-sm space-y-3">
+        <div className="bg-slate-100/90 dark:bg-emerald-950/90 backdrop-blur-sm -mx-3 sm:-mx-4 px-3 sm:px-4 py-1.5 shadow-sm space-y-1.5">
           {/* Header & Description */}
-          <div className={`p-5 rounded-2xl border shadow-lg flex flex-col md:flex-row items-center justify-between gap-4 ${
+          <div className={`p-3 sm:p-3.5 rounded-xl border shadow-md flex flex-col md:flex-row items-center justify-between gap-3 ${
             isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
           }`}>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-emerald-600/20 flex items-center justify-center border border-emerald-500/30">
-                <Package className="w-7 h-7 text-emerald-500 dark:text-emerald-400" />
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-emerald-600/20 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                <Package className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
               </div>
               <div>
-                <h2 className="text-lg sm:text-xl font-black tracking-tight">قائمة المنتجات والأصناف</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <h2 className="text-base sm:text-lg font-black tracking-tight leading-tight">قائمة المنتجات والأصناف</h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
                   {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
                 </p>
               </div>
             </div>
 
             {/* Admin & Data Entry Action Buttons */}
-            <div className="flex items-center gap-2 flex-wrap justify-end">
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
               {/* Store Notifications Button */}
-              {renderStoreNotificationsButton('text-[10px] sm:text-xs')}
+              {renderStoreNotificationsButton('text-[10px]')}
 
               {!isRafat && (
                 <button
                   onClick={exportProductCardsPdf}
-                  className="cursor-pointer px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-[10px] sm:text-xs font-black flex items-center gap-2 shadow-lg transition-all active:scale-95"
+                  className="cursor-pointer px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
                 >
                   <Package className="w-3 h-3" />
                   <span>تصدير PDF (بطاقات)</span>
@@ -1837,7 +1837,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
               <button
                 onClick={() => document.getElementById('excel-upload')?.click()}
-                className="cursor-pointer px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] sm:text-xs font-black flex items-center gap-2 shadow-lg transition-all active:scale-95"
+                className="cursor-pointer px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
               >
                 <Upload className="w-3 h-3" />
                 <span>رفع جرد</span>
@@ -1848,7 +1848,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 <>
                   <button
                     onClick={() => setShowImageUploadModal(true)}
-                    className="cursor-pointer px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-[10px] sm:text-xs font-black flex items-center gap-2 shadow-lg transition-all active:scale-95"
+                    className="cursor-pointer px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
                   >
                     <ImagePlus className="w-3 h-3" />
                     <span>تغيير صورة</span>
@@ -1856,7 +1856,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
                   <button
                     onClick={addProduct}
-                    className="cursor-pointer px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl text-[10px] sm:text-xs font-black flex items-center gap-2 shadow-lg transition-all active:scale-95"
+                    className="cursor-pointer px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
                   >
                     <Plus className="w-3 h-3" />
                     <span>إضافة منتج</span>
@@ -3074,7 +3074,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                                 </span>
                               </div>
                             ) : null}
-                            <span className={`font-black text-[11px] sm:text-sm ${
+                            <span className={`font-black text-sm sm:text-base ${
                               priceStatus.hasCurrentModeChange
                                 ? (priceStatus.isIncrease ? 'text-amber-600 dark:text-amber-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold')
                                 : 'text-emerald-600 dark:text-emerald-400'
@@ -3098,7 +3098,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                               {Number(priceStatus.prevCartonPrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
                           ) : null}
-                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-[11px] sm:text-sm">
+                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base">
                             {Number((priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
                           </span>
                         </div>
@@ -3338,7 +3338,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                               e.stopPropagation();
                               openQuantityEditor(prod);
                             }}
-                            className="w-full py-1.5 bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-900/30 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg flex items-center justify-center gap-1 transition-all relative"
+                            className="w-full py-1.5 bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-900/30 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg flex items-center justify-center gap-1 transition-all relative cursor-pointer"
                           >
                             <Plus className="w-4 h-4" />
                             {totalUnits < (5 * unitsPerCarton) && (

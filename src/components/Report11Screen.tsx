@@ -3896,17 +3896,17 @@ export const Report11Screen: React.FC = () => {
           </div>
 
           <div data-capture-table="true" className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-xs sm:text-sm text-center border-collapse">
+            <table className="w-full text-xs text-center border-collapse">
               <thead>
                 <tr className={`font-black ${
                   isDarkMode ? 'bg-slate-800 text-slate-200 border-b border-slate-700' : 'bg-slate-100 text-slate-800 border-b border-slate-200'
                 }`}>
-                  <th className="py-2.5 px-3">المندوب</th>
-                  <th className="py-2.5 px-3">عدد الفواتير</th>
-                  <th className="py-2.5 px-3">وزن المبيعات اليومي (كجم)</th>
-                  <th className="py-2.5 px-3">الهدف اليومي (كجم)</th>
-                  <th className="py-2.5 px-3">النسبة</th>
-                  <th className="py-2.5 px-3">حالة التحقيق</th>
+                  <th className="py-2 px-2">المندوب</th>
+                  <th className="py-2 px-2">الفواتير</th>
+                  <th className="py-2 px-2">الوزن (كغم)</th>
+                  <th className="py-2 px-2">الهدف (كغم)</th>
+                  <th className="py-2 px-2">النسبة</th>
+                  <th className="py-2 px-2">الحالة</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -3928,7 +3928,7 @@ export const Report11Screen: React.FC = () => {
                           : isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <td className={`py-2 px-3 font-black transition-colors ${
+                      <td className={`py-1.5 px-2 font-black transition-colors ${
                         isDelegateCompleted(item.name) ? 'bg-emerald-500/25 text-emerald-600 dark:text-emerald-300' : ''
                       }`}>
                         <div className="flex items-center justify-center gap-1.5">
@@ -3944,19 +3944,19 @@ export const Report11Screen: React.FC = () => {
                           )}
                         </div>
                       </td>
-                      <td className={`py-2 px-3 font-black ${item.invoiceCount < 1 ? 'text-red-500' : ''}`}>
+                      <td className={`py-1.5 px-2 font-black ${item.invoiceCount < 1 ? 'text-red-500' : ''}`}>
                         {item.invoiceCount}
                       </td>
-                      <td className="py-2 px-3 font-bold">
+                      <td className="py-1.5 px-2 font-bold">
                         {formatWithCommas(Math.round(item.dailySalesWeight), true)}
                       </td>
-                      <td className="py-2 px-3 font-bold">
+                      <td className="py-1.5 px-2 font-bold">
                         {formatWithCommas(Math.round(item.dailyTarget), true)}
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-1.5 px-2">
                         {renderPercentBadge(item.pct)}
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-1.5 px-2">
                         {item.isAchieved ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-600 dark:text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -3979,22 +3979,22 @@ export const Report11Screen: React.FC = () => {
                     ? 'bg-slate-950 text-emerald-400 border-emerald-500/40'
                     : 'bg-emerald-50/90 text-emerald-900 border-emerald-300'
                 }`}>
-                  <td className="py-2.5 px-3 font-black">
+                  <td className="py-2 px-2 font-black">
                     {branchDelegateDailyTotals.name}
                   </td>
-                  <td className="py-2.5 px-3 font-black">
+                  <td className="py-2 px-2 font-black">
                     {branchDelegateDailyTotals.invoiceCount}
                   </td>
-                  <td className="py-2.5 px-3 font-black">
+                  <td className="py-2 px-2 font-black">
                     {formatWithCommas(Math.round(branchDelegateDailyTotals.dailySalesWeight), true)}
                   </td>
-                  <td className="py-2.5 px-3 font-black">
+                  <td className="py-2 px-2 font-black">
                     {formatWithCommas(Math.round(branchDelegateDailyTotals.dailyTarget), true)}
                   </td>
-                  <td className="py-2.5 px-3">
+                  <td className="py-2 px-2">
                     {renderPercentBadge(branchDelegateDailyTotals.pct)}
                   </td>
-                  <td className="py-2.5 px-3">
+                  <td className="py-2 px-2">
                     {branchDelegateDailyTotals.isAchieved ? (
                       <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400">
                         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />

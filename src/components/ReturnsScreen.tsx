@@ -1100,7 +1100,7 @@ export const ReturnsScreen: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 space-y-6 dir-rtl text-right">
+    <div className="max-w-5xl mx-auto px-3 sm:px-4 py-3 space-y-3 dir-rtl text-right">
       {/* Hidden File Input for Excel Import */}
       <input
         type="file"
@@ -1111,33 +1111,33 @@ export const ReturnsScreen: React.FC = () => {
       />
 
       {/* Screen Header */}
-      <div className={`p-4 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-sm transition-all ${
+      <div className={`p-3 sm:p-4 rounded-xl border shadow-sm transition-all ${
         isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
       }`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black shrink-0 shadow-inner">
-              <RotateCcw className="w-6 h-6" />
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black shrink-0 shadow-inner">
+              <RotateCcw className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg sm:text-2xl font-black flex items-center gap-2">
+              <h1 className="text-base sm:text-xl font-black flex items-center gap-2">
                 <span>جدول المرتجعات الشهرية للمندوبين</span>
               </h1>
             </div>
           </div>
 
           {/* Top Quick Actions */}
-          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+          <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto">
             {/* Direct Image Download Button to Laptop (Admin Only) */}
             {isAdmin && !isRafatJamal && (
               <button
                 onClick={handleDownloadReportAsImage}
                 disabled={isDownloadingImage || returnsList.length === 0}
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-black text-xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="flex-1 sm:flex-none px-3 py-2 rounded-xl font-black text-xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 title="تحميل التقرير على شكل صورة عالية الدقة إلى لابتوبك"
               >
-                <Image className={`w-4 h-4 ${isDownloadingImage ? 'animate-spin' : ''}`} />
-                <span>{isDownloadingImage ? 'جاري تجهيز الصورة...' : 'تحميل التقرير كصورة 📥'}</span>
+                <Image className={`w-3.5 h-3.5 ${isDownloadingImage ? 'animate-spin' : ''}`} />
+                <span>{isDownloadingImage ? 'جاري التجهيز...' : 'تحميل التقرير كصورة 📥'}</span>
               </button>
             )}
 
@@ -1146,9 +1146,9 @@ export const ReturnsScreen: React.FC = () => {
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
-                className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-sm active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="flex-1 sm:flex-none px-3 py-2 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-sm active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <Upload className={`w-4 h-4 ${isUploading ? 'animate-bounce' : ''}`} />
+                <Upload className={`w-3.5 h-3.5 ${isUploading ? 'animate-bounce' : ''}`} />
                 <span>{isUploading ? 'جاري الاستيراد...' : 'استيراد إكسل'}</span>
               </button>
             )}
@@ -1158,12 +1158,12 @@ export const ReturnsScreen: React.FC = () => {
               <button
                 onClick={handleExportToExcel}
                 disabled={returnsList.length === 0}
-                className={`p-2.5 rounded-xl border text-xs font-bold transition-all disabled:opacity-40 flex items-center gap-1.5 ${
+                className={`p-2 rounded-xl border text-xs font-bold transition-all disabled:opacity-40 flex items-center gap-1.5 ${
                   isDarkMode ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
                 }`}
                 title="تصدير كملف إكسل"
               >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span className="hidden md:inline">تصدير إكسل</span>
               </button>
             )}
@@ -1172,12 +1172,12 @@ export const ReturnsScreen: React.FC = () => {
             {isAdminOrDataEntry && (
               <button
                 onClick={() => setShowAddModal(true)}
-                className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 ${
+                className={`p-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 ${
                   isDarkMode ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
                 }`}
                 title="إضافة مندوب يدوياً"
               >
-                <Plus className="w-4 h-4 text-emerald-500" />
+                <Plus className="w-3.5 h-3.5 text-emerald-500" />
                 <span className="hidden md:inline">إضافة</span>
               </button>
             )}
@@ -1186,52 +1186,52 @@ export const ReturnsScreen: React.FC = () => {
             {isAdmin && !isRafatJamal && returnsList.length > 0 && (
               <button
                 onClick={handleClearAll}
-                className="p-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition-colors"
+                className="p-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition-colors"
                 title="مسح وتصفير السجلات"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
         </div>
 
         {/* Global Key Metrics Overview Cards */}
-        <div className={`grid gap-3 mt-5 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}`}>
+        <div className={`grid gap-2.5 mt-3 ${isAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}`}>
           {/* Total Returned Weight */}
-          <div className={`p-3.5 sm:p-4 rounded-2xl border ${
+          <div className={`p-2.5 sm:p-3 rounded-xl border ${
             isDarkMode ? 'bg-slate-800/60 border-slate-700/60' : 'bg-emerald-50/70 border-emerald-200/70'
           }`}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                 {isAdminOrDataEntry ? 'إجمالي الراجع الشهري' : 'الراجع الشهري لحسابك'}
               </span>
-              <Scale className="w-4 h-4 text-emerald-500" />
+              <Scale className="w-3.5 h-3.5 text-emerald-500" />
             </div>
-            <div className="text-base sm:text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
-              {formatWithCommas(totalReturnedWeightKg)} <span className="text-xs font-bold">كغم</span>
+            <div className="text-base sm:text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
+              {formatWithCommas(totalReturnedWeightKg)} <span className="text-[10px] font-bold">كغم</span>
             </div>
           </div>
 
           {/* Total Allowed Returns Weight (Admin Only) */}
           {isAdmin && (
-            <div className={`p-3.5 sm:p-4 rounded-2xl border ${
+            <div className={`p-2.5 sm:p-3 rounded-xl border ${
               isDarkMode ? 'bg-slate-800/60 border-slate-700/60' : 'bg-amber-50/70 border-amber-200/70'
             }`}>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                   الراجع المسموح ({allowedPercentage}%)
                 </span>
-                <Coins className="w-4 h-4 text-amber-500" />
+                <Coins className="w-3.5 h-3.5 text-amber-500" />
               </div>
-              <div className="text-base sm:text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">
-                {formatWithCommas(totalAllowedReturnSum)} <span className="text-xs font-bold">كغم</span>
+              <div className="text-base sm:text-xl font-black font-mono text-amber-600 dark:text-amber-400 mt-0.5">
+                {formatWithCommas(totalAllowedReturnSum)} <span className="text-[10px] font-bold">كغم</span>
               </div>
             </div>
           )}
 
           {/* Total Penalties (Admin Only) */}
           {isAdmin && (
-            <div className={`p-3.5 sm:p-4 rounded-2xl border ${
+            <div className={`p-2.5 sm:p-3 rounded-xl border ${
               totalPenaltiesSum > 0
                 ? isDarkMode
                   ? 'bg-rose-950/30 border-rose-900/60'
@@ -1244,9 +1244,9 @@ export const ReturnsScreen: React.FC = () => {
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                   إجمالي الغرامات المفروضة
                 </span>
-                <AlertTriangle className={`w-4 h-4 ${totalPenaltiesSum > 0 ? 'text-rose-500' : 'text-slate-400'}`} />
+                <AlertTriangle className={`w-3.5 h-3.5 ${totalPenaltiesSum > 0 ? 'text-rose-500' : 'text-slate-400'}`} />
               </div>
-              <div className={`text-base sm:text-2xl font-black font-mono mt-1 ${
+              <div className={`text-base sm:text-xl font-black font-mono mt-0.5 ${
                 totalPenaltiesSum > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'
               }`}>
                 {totalPenaltiesSum > 0 ? `${formatWithCommas(totalPenaltiesSum)} د.ع` : '0 د.ع'}
@@ -1256,37 +1256,37 @@ export const ReturnsScreen: React.FC = () => {
 
           {/* Total Shops for non-admin representative */}
           {!isAdmin && (
-            <div className={`p-3.5 sm:p-4 rounded-2xl border ${
+            <div className={`p-2.5 sm:p-3 rounded-xl border ${
               isDarkMode ? 'bg-slate-800/60 border-slate-700/60' : 'bg-purple-50/70 border-purple-200/70'
             }`}>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                   عدد المحلات خلال الشهر
                 </span>
-                <Store className="w-4 h-4 text-purple-500" />
+                <Store className="w-3.5 h-3.5 text-purple-500" />
               </div>
-              <div className="text-base sm:text-2xl font-black font-mono text-purple-600 dark:text-purple-400 mt-1">
-                {formatWithCommas(totalShopsCount)} <span className="text-xs font-bold">محل</span>
+              <div className="text-base sm:text-xl font-black font-mono text-purple-600 dark:text-purple-400 mt-0.5">
+                {formatWithCommas(totalShopsCount)} <span className="text-[10px] font-bold">محل</span>
               </div>
             </div>
           )}
 
           {/* Total Delegates Count / Delegate Name */}
-          <div className={`p-3.5 sm:p-4 rounded-2xl border ${
+          <div className={`p-2.5 sm:p-3 rounded-xl border ${
             isDarkMode ? 'bg-slate-800/60 border-slate-700/60' : 'bg-blue-50/70 border-blue-200/70'
           }`}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                 {isAdminOrDataEntry ? 'عدد المندوبين' : 'حساب المندوب'}
               </span>
-              <User className="w-4 h-4 text-blue-500" />
+              <User className="w-3.5 h-3.5 text-blue-500" />
             </div>
             {isAdminOrDataEntry ? (
-              <div className="text-base sm:text-2xl font-black font-mono text-blue-600 dark:text-blue-400 mt-1">
-                {formatWithCommas(totalDelegatesCount)} <span className="text-xs font-bold">مندوب</span>
+              <div className="text-base sm:text-xl font-black font-mono text-blue-600 dark:text-blue-400 mt-0.5">
+                {formatWithCommas(totalDelegatesCount)} <span className="text-[10px] font-bold">مندوب</span>
               </div>
             ) : (
-              <div className="text-sm sm:text-base font-black text-blue-600 dark:text-blue-400 mt-1 truncate" title={sanitizedReturnsList[0]?.delegateName || loggedInRepName}>
+              <div className="text-sm sm:text-base font-black text-blue-600 dark:text-blue-400 mt-0.5 truncate" title={sanitizedReturnsList[0]?.delegateName || loggedInRepName}>
                 {sanitizedReturnsList[0]?.delegateName || loggedInRepName || 'حسابك'}
               </div>
             )}
@@ -1296,7 +1296,7 @@ export const ReturnsScreen: React.FC = () => {
 
       {/* Search and Helper Filter Bar (Admin & Data Entry Only) */}
       {isAdminOrDataEntry && (
-        <div className={`p-3 sm:p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
+        <div className={`p-2.5 sm:p-3 rounded-xl border shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
         }`}>
           <div className="relative flex-1">
@@ -1306,7 +1306,7 @@ export const ReturnsScreen: React.FC = () => {
               placeholder="بحث باسم المندوب..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full pr-9 pl-3 py-2 rounded-xl text-xs outline-none border transition-all ${
+              className={`w-full pr-9 pl-3 py-1.5 rounded-xl text-xs outline-none border transition-all ${
                 isDarkMode
                   ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
                   : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500'
@@ -1337,23 +1337,23 @@ export const ReturnsScreen: React.FC = () => {
       <div
         ref={reportCaptureRef}
         id="monthly-returns-report-card"
-        className={`p-4 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-sm space-y-4 ${
+        className={`p-3 sm:p-4 rounded-xl border shadow-sm space-y-3 ${
           isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
         }`}
       >
         {/* Table Header inside the report */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
           <div>
             <h2 className="text-base sm:text-lg font-black flex items-center gap-2">
-              <Scale className="w-5 h-5 text-emerald-500" />
+              <Scale className="w-4 h-4 text-emerald-500" />
               <span>جدول ملخص المرتجعات الشهري للمندوبين</span>
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               بيانات المرتجعات للشهر الحالي مع إجمالي الأوزان وعدد المحلات
             </p>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
             <Calendar className="w-3.5 h-3.5 text-emerald-500" />
             <span>لحد تاريخ: {new Date().toLocaleDateString('en-GB')}</span>
           </div>
@@ -1366,23 +1366,23 @@ export const ReturnsScreen: React.FC = () => {
               isDarkMode ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
             }`}>
               <tr>
-                <th className="py-2.5 px-1.5 sm:px-3 w-8 sm:w-10 text-center">#</th>
-                <th className="py-2.5 px-2 sm:px-3">اسم المندوب</th>
-                <th className="py-2.5 px-1.5 sm:px-3 text-center">عدد المحلات</th>
-                <th className="py-2.5 px-2 sm:px-3 text-center font-black">الوزن الراجع (كغم)</th>
+                <th className="py-2 px-1.5 sm:px-3 w-8 sm:w-10 text-center">#</th>
+                <th className="py-2 px-2 sm:px-3">اسم المندوب</th>
+                <th className="py-2 px-1.5 sm:px-3 text-center">عدد المحلات</th>
+                <th className="py-2 px-2 sm:px-3 text-center font-black">الوزن الراجع (كغم)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {isLoading ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
+                  <td colSpan={4} className="py-6 text-center text-slate-400">
+                    <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-1 text-emerald-500" />
                     <span>جاري تحميل بيانات المرتجعات...</span>
                   </td>
                 </tr>
               ) : filteredReturns.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-400 text-xs">
+                  <td colSpan={4} className="py-6 text-center text-slate-400 text-xs">
                     {returnsList.length === 0
                       ? 'لا توجد بيانات مرتجعات مسجلة حالياً. يمكنك استيراد ملف إكسل بالضغط على زر "استيراد إكسل" أعلاه.'
                       : 'لا توجد نتائج مطابقة لبحثك.'}
@@ -1409,10 +1409,10 @@ export const ReturnsScreen: React.FC = () => {
                           : 'bg-slate-50/70 hover:bg-slate-100/70'
                       }`}
                     >
-                      <td className="py-2 px-1.5 sm:px-3 text-center font-mono text-slate-400 text-[10px] sm:text-[11px]">
+                      <td className="py-1.5 px-1.5 sm:px-3 text-center font-mono text-slate-400 text-[10px] sm:text-[11px]">
                         {idx + 1}
                       </td>
-                      <td className="py-2 px-2 sm:px-3 font-black text-slate-900 dark:text-white text-xs sm:text-sm">
+                      <td className="py-1.5 px-2 sm:px-3 font-black text-slate-900 dark:text-white text-xs sm:text-sm">
                         <div className="flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                           <span>{row.delegateName}</span>
@@ -1423,10 +1423,10 @@ export const ReturnsScreen: React.FC = () => {
                           )}
                         </div>
                       </td>
-                      <td className="py-2 px-1.5 sm:px-3 text-center font-mono font-bold text-purple-700 dark:text-purple-400 text-xs sm:text-sm">
+                      <td className="py-1.5 px-1.5 sm:px-3 text-center font-mono font-bold text-purple-700 dark:text-purple-400 text-xs sm:text-sm">
                         {formatWithCommas(row.shopsCount)} <span className="text-[10px] text-slate-400 font-sans">محل</span>
                       </td>
-                      <td className="py-2 px-2 sm:px-3 text-center font-mono font-black text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm">
+                      <td className="py-1.5 px-2 sm:px-3 text-center font-mono font-black text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm">
                         {formatWithCommas(row.monthlyReturnedWeightKg)} <span className="text-[10px] text-slate-400 font-sans">كغم</span>
                       </td>
                     </tr>
@@ -1441,15 +1441,15 @@ export const ReturnsScreen: React.FC = () => {
                 isDarkMode ? 'bg-slate-800 text-white border-slate-700' : 'bg-slate-100 text-slate-900 border-slate-300'
               }`}>
                 <tr>
-                  <td colSpan={2} className="py-3 px-4 text-right">
+                  <td colSpan={2} className="py-2 px-3 text-right">
                     {isAdminOrDataEntry
                       ? `المجموع الكلي (${sanitizedReturnsList.length} مندوب):`
                       : `المجموع لحسابك (${sanitizedReturnsList[0]?.delegateName || ''}):`}
                   </td>
-                  <td className="py-3 px-4 text-center font-mono text-purple-700 dark:text-purple-300 text-xs sm:text-sm">
+                  <td className="py-2 px-3 text-center font-mono text-purple-700 dark:text-purple-300 text-xs sm:text-sm">
                     {formatWithCommas(totalShopsCount)} محل
                   </td>
-                  <td className="py-3 px-4 text-center font-mono text-emerald-700 dark:text-emerald-300 text-xs sm:text-base">
+                  <td className="py-2 px-3 text-center font-mono text-emerald-700 dark:text-emerald-300 text-xs sm:text-base">
                     {formatWithCommas(totalReturnedWeightKg)} كغم
                   </td>
                 </tr>
@@ -1461,11 +1461,11 @@ export const ReturnsScreen: React.FC = () => {
         {/* ============================================================== */}
         {/* TABLE 2: جدول الراجع المسموح وغراماته (يظهر للجميع) */}
         {/* ============================================================== */}
-        <div className="pt-8 border-t-2 border-slate-200 dark:border-slate-800 space-y-4">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-black shrink-0 border border-amber-500/20">
-              <Coins className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-black shrink-0 border border-amber-500/20">
+              <Coins className="w-4 h-4" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black flex items-center gap-2">
@@ -1477,11 +1477,11 @@ export const ReturnsScreen: React.FC = () => {
                 )}
               </h2>
               {isAdmin && !isRafatJamal ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   احتساب الراجع المسموح ({allowedPercentage}% من التاركت الشهري الكلي) والغرامات عند تجاوز الحد المسموح
                 </p>
               ) : (
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   تفاصيل الراجع المسموح والغرامات المحتسبة لحسابك حسب التاركت اليومي
                 </p>
               )}
@@ -1580,38 +1580,38 @@ export const ReturnsScreen: React.FC = () => {
                 isDarkMode ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
               }`}>
                 <tr>
-                  <th className="py-2.5 px-1 w-7 sm:w-8 text-center">#</th>
-                  <th className="py-2.5 px-1.5 min-w-[85px] sm:min-w-[115px]">المندوب</th>
-                  <th className="py-2.5 px-1 text-center min-w-[70px] sm:min-w-[95px]">
+                  <th className="py-2 px-1 w-6 text-center">#</th>
+                  <th className="py-2 px-1 min-w-[75px] sm:min-w-[100px]">المندوب</th>
+                  <th className="py-2 px-0.5 text-center min-w-[60px] sm:min-w-[85px]">
                     <div className="flex flex-col items-center justify-center">
                       <span>ت. اليومي</span>
                       {isAdmin && !isRafatJamal && (
-                        <span className="text-[8px] text-amber-500 font-normal">(تعديل)</span>
+                        <span className="text-[7.5px] text-amber-500 font-normal">(تعديل)</span>
                       )}
                     </div>
                   </th>
-                  <th className="py-2.5 px-1 text-center min-w-[70px] sm:min-w-[95px]">
+                  <th className="py-2 px-0.5 text-center min-w-[60px] sm:min-w-[85px]">
                     <div className="flex flex-col items-center justify-center">
                       <span>ت. الكلي</span>
-                      <span className="text-[8px] text-slate-400 font-normal">({workingDays}ي)</span>
+                      <span className="text-[7.5px] text-slate-400 font-normal">({workingDays}ي)</span>
                     </div>
                   </th>
-                  <th className="py-2.5 px-1 text-center text-amber-700 dark:text-amber-400 font-black min-w-[70px] sm:min-w-[95px]">
+                  <th className="py-2 px-0.5 text-center text-amber-700 dark:text-amber-400 font-black min-w-[60px] sm:min-w-[85px]">
                     <div className="flex flex-col items-center justify-center">
                       <span>المسموح</span>
-                      <span className="text-[8px] font-normal">({allowedPercentage}%)</span>
+                      <span className="text-[7.5px] font-normal">({allowedPercentage}%)</span>
                     </div>
                   </th>
-                  <th className="py-2.5 px-1 text-center text-blue-700 dark:text-blue-400 font-black min-w-[70px] sm:min-w-[90px]">
+                  <th className="py-2 px-0.5 text-center text-blue-700 dark:text-blue-400 font-black min-w-[60px] sm:min-w-[80px]">
                     <span>الراجع الحالي</span>
                   </th>
-                  <th className="py-2.5 px-1 text-center min-w-[75px] sm:min-w-[100px]">الفرق</th>
-                  <th className="py-2.5 px-1 text-center text-rose-700 dark:text-rose-400 font-black min-w-[75px] sm:min-w-[105px]">
+                  <th className="py-2 px-0.5 text-center min-w-[65px] sm:min-w-[90px]">الفرق</th>
+                  <th className="py-2 px-0.5 text-center text-rose-700 dark:text-rose-400 font-black min-w-[65px] sm:min-w-[95px]">
                     <div className="flex flex-col items-center">
                       <span>الغرامات</span>
                       {isAdmin && (
-                        <span className="text-[8px] text-slate-400 font-normal">
-                          (+{penaltyAmountStep}ك لكل +{penaltyWeightStep}كغم)
+                        <span className="text-[7.5px] text-slate-400 font-normal">
+                          (+{penaltyAmountStep}ك لكل +{penaltyWeightStep}ك)
                         </span>
                       )}
                     </div>
