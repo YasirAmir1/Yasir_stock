@@ -422,6 +422,16 @@ export interface DebtItem {
   notified?: boolean;
 }
 
+export interface UnlockedDebtRecord {
+  id: string;
+  customerCode?: string;
+  customerName?: string;
+  delegateCode?: string;
+  delegateName?: string;
+  unlockedBy?: string;
+  unlockedAt?: number;
+}
+
 export type DamagedProductStatus = 
   | 'تم ارسال ايميل به'
   | 'تم تعويضه'

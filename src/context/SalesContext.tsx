@@ -23,7 +23,9 @@ import {
   RestockedProductItem,
   UnifiedSalesStats,
   DelegateSalesStatsBreakdown,
-  PowerSavingSyncConfig
+  PowerSavingSyncConfig,
+  DebtItem,
+  UnlockedDebtRecord
 } from '../types';
 import {
   uploadExcelToSupabaseStorage,
@@ -341,6 +343,19 @@ interface SalesContextType {
   updatePowerSavingSyncConfig: (config: Partial<PowerSavingSyncConfig>) => Promise<void>;
   geofenceRadiusMeters: number;
   updateGeofenceRadiusMeters: (meters: number) => Promise<boolean>;
+  debts: DebtItem[];
+  debtsLoaded: boolean;
+  unlockedDebtRecords: UnlockedDebtRecord[];
+  unlockedCustomerCodes: Record<string, boolean>;
+  getCustomerDebtBlockStatus: (customerCode?: string, customerName?: string) => {
+    hasDebt: boolean;
+    matchedDebts: DebtItem[];
+    totalDebtAmount: number;
+    earliestDueDate: string;
+    hasDueDebt: boolean;
+    isUnlocked: boolean;
+    isInvoiceBlocked: boolean;
+  };
   batteryLevel: number | null;
   isBatteryCharging: boolean | null;
   toggleDarkMode: () => void;
@@ -470,6 +485,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {}
     return DEFAULT_GEOFENCE_RADIUS_METERS;
   });
+
+  const [debts, setDebts] = useState<DebtItem[]>([]);
+  const [debtsLoaded, setDebtsLoaded] = useState<boolean>(false);
+  const [unlockedDebtRecords, setUnlockedDebtRecords] = useState<UnlockedDebtRecord[]>([]);
+  const [unlockedCustomerCodes, setUnlockedCustomerCodes] = useState<Record<string, boolean>>({});
 
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [isBatteryCharging, setIsBatteryCharging] = useState<boolean | null>(null);
@@ -3392,6 +3412,201 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  // --- Shared Debts & Invoice-Block Visibility Sync (used across Routes, Map, and Products screens) ---
+  const effectiveDebtDelegateCode = useMemo(() => {
+    if (currentUser?.delegateCode) return String(currentUser.delegateCode).trim();
+    const account = delegateAccounts.find(
+      (a) =>
+        (a.delegateName && currentUser?.name && normalizeArabicText(a.delegateName) === normalizeArabicText(currentUser?.name)) ||
+        (a.username && currentUser?.username && a.username.toLowerCase() === currentUser?.username.toLowerCase())
+    );
+    return account?.delegateCode ? String(account.delegateCode).trim() : undefined;
+  }, [currentUser, delegateAccounts]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    if (isFirestoreQuotaExceeded || isGlobalQuotaExceeded()) {
+      setDebtsLoaded(true);
+      return;
+    }
+
+    const activeCode = currentUser.delegateCode ? String(currentUser.delegateCode).trim() : effectiveDebtDelegateCode;
+    const canViewAllDebts = Boolean(currentUser.isAdmin || currentUser.role === 'admin' || currentUser.role === 'dataEntry');
+
+    let debtsQ;
+    if (canViewAllDebts) {
+      debtsQ = query(collection(db, 'debts'));
+    } else if (activeCode) {
+      debtsQ = query(collection(db, 'debts'), where('delegateCode', '==', activeCode));
+    } else {
+      debtsQ = query(collection(db, 'debts'), where('delegateCode', '==', 'NONE_MATCH'));
+    }
+
+    const unsubDebts = safeOnSnapshot(
+      debtsQ,
+      (snap: any) => {
+        const loaded: DebtItem[] = [];
+        snap.forEach((d: any) => loaded.push({ id: d.id, ...d.data() } as DebtItem));
+        setDebts(loaded);
+        setDebtsLoaded(true);
+      },
+      (err: any) => {
+        logFirestoreErrorGracefully(err, 'debts in SalesContext');
+        setDebtsLoaded(true);
+      },
+      'SalesContext-debts'
+    );
+
+    return () => {
+      try { unsubDebts(); } catch {}
+    };
+  }, [currentUser, effectiveDebtDelegateCode, isFirestoreQuotaExceeded]);
+
+  useEffect(() => {
+    if (isFirestoreQuotaExceeded || isGlobalQuotaExceeded()) return;
+
+    const unsubUnlocked = safeOnSnapshot(
+      collection(db, 'unlocked_debts'),
+      (snap: any) => {
+        const map: Record<string, boolean> = {};
+        const records: UnlockedDebtRecord[] = [];
+        snap.forEach((docSnap: any) => {
+          const data = docSnap.data();
+          const rec: UnlockedDebtRecord = { id: docSnap.id, ...data };
+          records.push(rec);
+          map[docSnap.id] = true;
+          const rawCode = String(data?.customerCode ?? '').trim();
+          const normCode = parseArabicDigits(rawCode).trim().replace(/\.0+$/, '').toLowerCase();
+          if (rawCode) map[rawCode] = true;
+          if (normCode) map[`code:${normCode}`] = true;
+          const rawName = String(data?.customerName ?? '').trim();
+          const normName = normalizeArabicText(rawName);
+          if (rawName) map[rawName] = true;
+          if (normName) map[normName] = true;
+        });
+        setUnlockedDebtRecords(records);
+        setUnlockedCustomerCodes(map);
+      },
+      (err: any) => {
+        logFirestoreErrorGracefully(err, 'unlocked_debts in SalesContext');
+      },
+      'SalesContext-unlocked-debts'
+    );
+
+    return () => {
+      try { unsubUnlocked(); } catch {}
+    };
+  }, [isFirestoreQuotaExceeded]);
+
+  const normalizeDebtCustomerCode = useCallback((val?: unknown): string => {
+    return parseArabicDigits(String(val ?? '')).trim().replace(/\.0+$/, '').toLowerCase();
+  }, []);
+
+  const isDebtDueTodayOrEarlier = useCallback((paymentDueDate?: string): boolean => {
+    if (!paymentDueDate) return false;
+    const raw = parseArabicDigits(String(paymentDueDate)).trim();
+    if (!raw) return false;
+    const todayStr = getBaghdadDateAndSeconds().todayStr;
+    const parts = raw.split(/[-/]/);
+    if (parts.length === 3) {
+      let y = 0;
+      let m = 0;
+      let d = 0;
+      if (parts[0].length === 4) {
+        y = parseInt(parts[0], 10);
+        m = parseInt(parts[1], 10);
+        d = parseInt(parts[2], 10);
+      } else if (parts[2].length === 4) {
+        d = parseInt(parts[0], 10);
+        m = parseInt(parts[1], 10);
+        y = parseInt(parts[2], 10);
+      }
+      if (y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        const normalizedYmd = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        return normalizedYmd <= todayStr;
+      }
+    }
+    const dt = new Date(raw);
+    if (isNaN(dt.getTime())) return false;
+    const dtYmd = dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+    return dtYmd <= todayStr;
+  }, []);
+
+  const isCustomerDebtUnlocked = useCallback(
+    (customerCode?: string, customerName?: string): boolean => {
+      const rawCode = String(customerCode ?? '').trim();
+      const normCode = normalizeDebtCustomerCode(rawCode);
+      const rawName = String(customerName ?? '').trim();
+      const normName = normalizeArabicText(rawName);
+
+      if (rawCode && unlockedCustomerCodes[rawCode]) return true;
+      if (normCode && unlockedCustomerCodes[`code:${normCode}`]) return true;
+      if (rawName && unlockedCustomerCodes[rawName]) return true;
+      if (normName && unlockedCustomerCodes[normName]) return true;
+
+      return unlockedDebtRecords.some((rec) => {
+        const recCode = normalizeDebtCustomerCode(rec.customerCode);
+        const recName = normalizeArabicText(rec.customerName);
+        if (normCode && recCode && normCode === recCode) return true;
+        if (!normCode && normName && recName && normName === recName) return true;
+        return false;
+      });
+    },
+    [unlockedCustomerCodes, unlockedDebtRecords, normalizeDebtCustomerCode]
+  );
+
+  const getCustomerDebtBlockStatus = useCallback(
+    (customerCode?: string, customerName?: string) => {
+      const normCode = normalizeDebtCustomerCode(customerCode);
+      const normName = normalizeArabicText(customerName);
+
+      if (!normCode && !normName) {
+        return {
+          hasDebt: false,
+          matchedDebts: [] as DebtItem[],
+          totalDebtAmount: 0,
+          earliestDueDate: '',
+          hasDueDebt: false,
+          isUnlocked: false,
+          isInvoiceBlocked: false,
+        };
+      }
+
+      // Whenever a debt row includes customerCode, match strictly by normalized code;
+      // fall back to normalized name only when customerCode is absent on the debt row.
+      // Matches regardless of due status (overdue "مستحق" OR not yet due "غير مستحق").
+      const matchedDebts = debts.filter((d) => {
+        const debtCode = normalizeDebtCustomerCode(d.customerCode);
+        const debtName = normalizeArabicText(d.customerName);
+        if (debtCode) {
+          return Boolean(normCode && normCode === debtCode);
+        }
+        return Boolean(normName && debtName && normName === debtName);
+      });
+
+      const hasDebt = matchedDebts.length > 0;
+      const totalDebtAmount = matchedDebts.reduce((sum, item) => sum + (Number(item.amountDue) || 0), 0);
+      const earliestDueDate = matchedDebts
+        .map((item) => String(item.paymentDueDate || '').trim())
+        .filter(Boolean)
+        .sort()[0] || '';
+      const hasDueDebt = hasDebt && matchedDebts.some((item) => isDebtDueTodayOrEarlier(item.paymentDueDate));
+      const isUnlocked = hasDebt ? isCustomerDebtUnlocked(customerCode, customerName) : false;
+      const isInvoiceBlocked = hasDebt && !isUnlocked;
+
+      return {
+        hasDebt,
+        matchedDebts,
+        totalDebtAmount,
+        earliestDueDate,
+        hasDueDebt,
+        isUnlocked,
+        isInvoiceBlocked,
+      };
+    },
+    [debts, normalizeDebtCustomerCode, isDebtDueTodayOrEarlier, isCustomerDebtUnlocked]
+  );
+
   // Adaptive background data sync and polling interval based on power saving mode & tablet battery settings
   useEffect(() => {
     if (!navigator.onLine) return;
@@ -5210,6 +5425,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updatePowerSavingSyncConfig,
         geofenceRadiusMeters,
         updateGeofenceRadiusMeters,
+        debts,
+        debtsLoaded,
+        unlockedDebtRecords,
+        unlockedCustomerCodes,
+        getCustomerDebtBlockStatus,
         batteryLevel,
         isBatteryCharging,
         syncFailureAlert,

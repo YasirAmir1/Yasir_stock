@@ -773,9 +773,14 @@ export const Report11Screen: React.FC = () => {
         logging: false,
         windowWidth: captureWidth,
         onclone: (_clonedDoc, clonedEl) => {
-          // Hide action buttons marked data-no-capture so the image looks clean
+          // Hide action buttons & mobile-only cards marked data-no-capture so the image looks clean
           clonedEl.querySelectorAll('[data-no-capture="true"]').forEach((node) => {
             (node as HTMLElement).style.display = 'none';
+          });
+
+          // Force desktop table visible during capture even when initiated from mobile viewport
+          clonedEl.querySelectorAll('[data-capture-table="true"]').forEach((node) => {
+            (node as HTMLElement).style.display = 'block';
           });
 
           // Ensure full table width renders without mobile horizontal clipping
@@ -3755,7 +3760,142 @@ export const Report11Screen: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          {/* Mobile Zero-Horizontal-Scroll Cards View */}
+          <div data-no-capture="true" className="md:hidden space-y-2">
+            {(isAdmin
+              ? delegateDailySummaryList
+              : delegateDailySummaryList.filter(
+                  (item) => normalizeArabic(item.name) === normalizeArabic(currentUser?.name || '')
+                )
+            ).map((item) => {
+              const isCurrent = activeDelegate === item.name;
+              return (
+                <div
+                  key={`mobile-daily-summary-${item.name}`}
+                  onClick={() => {
+                    if (isAdmin) {
+                      setActiveDelegate(item.name);
+                    }
+                  }}
+                  className={`p-2.5 rounded-xl border space-y-1.5 transition-colors ${
+                    isAdmin ? 'cursor-pointer' : ''
+                  } ${
+                    isCurrent
+                      ? isDarkMode
+                        ? 'bg-emerald-950/45 border-emerald-700/70'
+                        : 'bg-emerald-50/90 border-emerald-300'
+                      : isDarkMode
+                      ? 'bg-slate-950/60 border-slate-800'
+                      : 'bg-slate-50/70 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div
+                      className={`flex items-center gap-1.5 font-black text-xs px-1.5 py-0.5 rounded-md ${
+                        isDelegateCompleted(item.name)
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      <span>{item.name}</span>
+                      {isCurrent && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="المندوب المحدد حالياً" />
+                      )}
+                      {isDelegateCompleted(item.name) && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-500 text-slate-950 shrink-0">
+                          <Check className="w-2.5 h-2.5 text-slate-950 font-black" />
+                          <span>مكتمل</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {renderPercentBadge(item.pct)}
+                      {item.isAchieved ? (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          <span>مكتمل</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-red-600 dark:text-red-400">
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          <span>متبقي {formatWithCommas(Math.round(item.remaining))} كغم</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400">الفواتير</div>
+                      <div className={`text-xs font-black font-mono ${item.invoiceCount < 1 ? 'text-red-500' : 'text-slate-900 dark:text-white'}`}>
+                        {item.invoiceCount}
+                      </div>
+                    </div>
+                    <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400">المبيعات (كجم)</div>
+                      <div className="text-xs font-black font-mono text-slate-900 dark:text-white">
+                        {formatWithCommas(Math.round(item.dailySalesWeight), true)}
+                      </div>
+                    </div>
+                    <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400">الهدف (كجم)</div>
+                      <div className="text-xs font-black font-mono text-slate-900 dark:text-white">
+                        {formatWithCommas(Math.round(item.dailyTarget), true)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Mobile Branch Totals Card */}
+            <div
+              className={`p-2.5 rounded-xl border-2 space-y-1.5 font-black ${
+                isDarkMode
+                  ? 'bg-slate-950 text-emerald-400 border-emerald-500/40'
+                  : 'bg-emerald-50/90 text-emerald-900 border-emerald-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-black">{branchDelegateDailyTotals.name}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {renderPercentBadge(branchDelegateDailyTotals.pct)}
+                  {branchDelegateDailyTotals.isAchieved ? (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      <span>محقق إجمالاً</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-red-600 dark:text-red-400">
+                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                      <span>متبقي {formatWithCommas(Math.round(branchDelegateDailyTotals.remaining))} كغم</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-emerald-200'}`}>
+                  <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400">الفواتير</div>
+                  <div className="text-xs font-black font-mono">{branchDelegateDailyTotals.invoiceCount}</div>
+                </div>
+                <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-emerald-200'}`}>
+                  <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400">المبيعات (كجم)</div>
+                  <div className="text-xs font-black font-mono">
+                    {formatWithCommas(Math.round(branchDelegateDailyTotals.dailySalesWeight), true)}
+                  </div>
+                </div>
+                <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-emerald-200'}`}>
+                  <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400">الهدف (كجم)</div>
+                  <div className="text-xs font-black font-mono">
+                    {formatWithCommas(Math.round(branchDelegateDailyTotals.dailyTarget), true)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div data-capture-table="true" className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-xs sm:text-sm text-center border-collapse">
               <thead>
                 <tr className={`font-black ${

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { useSales, DEFAULT_CATEGORIES_LIST, getFixedDelegatePhone } from '../context/SalesContext';
-import { RouteItem, SalesEntry, ShopLocationRecord } from '../types';
+import { SalesEntry, ShopLocationRecord } from '../types';
 import { db } from '../lib/firebase';
 import { collection, writeBatch, doc, getDocs, setDoc, query, deleteDoc, where } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';

@@ -1872,7 +1872,7 @@ export const EntryScreen: React.FC = () => {
 
   return (
     <PullToRefresh onRefresh={async () => { await refreshAllData(); await new Promise(r => setTimeout(r, 500)); }}>
-      <div className="p-3 sm:p-4 max-w-5xl mx-auto space-y-4 dir-rtl text-slate-900 dark:text-slate-100">
+      <div className="p-2.5 sm:p-4 max-w-5xl mx-auto space-y-2.5 sm:space-y-3.5 dir-rtl text-slate-900 dark:text-slate-100">
       <DelegateLoginModal isOpen={showLoginModal} onClose={() => setShowLoginModal(false)} />
       {/* Comprehensive Live Daily Performance Card */}
       <div className={`w-full rounded-2xl shadow-sm border transition-all duration-300 overflow-hidden ${
@@ -2334,48 +2334,50 @@ export const EntryScreen: React.FC = () => {
 
         {/* 1.2 Category Sales & Targets Summary Grid */}
         {(isPrivilegedRole || (!currentUser?.isAdmin && currentUser?.name)) && (
-          <div className={`p-4 rounded-2xl border-2 shadow-md space-y-4 ${
+          <div className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border-2 shadow-sm space-y-2 ${
             isDarkMode 
               ? 'bg-slate-900 border-amber-500/40 text-white' 
               : 'bg-white border-amber-300 text-slate-900'
           }`}>
-            <div className="flex items-center gap-2 border-b pb-2 dark:border-slate-800">
-              <div className="p-1.5 rounded-lg bg-amber-600 text-white shadow-xs">
-                <Package className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-1.5 border-b pb-1.5 dark:border-slate-800 flex-wrap">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className="p-1 rounded-md bg-amber-600 text-white shadow-xs shrink-0">
+                  <Package className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="text-[11.5px] sm:text-sm font-black truncate">
+                  متابعة مبيعات وأهداف الأصناف اليوم (كجم)
+                </h3>
               </div>
-              <h3 className="text-xs sm:text-sm font-black flex items-center gap-2">
-                <span>متابعة مبيعات وأهداف الأصناف اليوم (كجم)</span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
-                  {selectedDelegate === 'الكل' ? 'الإجمالي العام' : (!currentUser?.isAdmin ? 'أدائي اليومي وتاركت الأصناف' : `للمندوب: ${selectedDelegate}`)}
-                </span>
-              </h3>
+              <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 shrink-0">
+                {selectedDelegate === 'الكل' ? 'الإجمالي العام' : (!currentUser?.isAdmin ? 'أدائي اليومي وتاركت الأصناف' : `للمندوب: ${selectedDelegate}`)}
+              </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-9 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-9 gap-1.5">
               {TARGET_CATEGORIES.filter(cat => cat !== 'مربى' && cat !== 'منتجات بروتين' && cat !== 'منتج جديد').map((cat) => {
                 const { actual, target } = categorySalesSummary[cat] || { actual: 0, target: 0 };
                 const isAchieved = target > 0 && actual >= target;
                 
                 return (
-                  <div key={cat} className={`p-2 rounded-xl border flex flex-col items-center justify-center text-center transition-all ${
+                  <div key={cat} className={`px-1.5 py-1 rounded-lg border flex flex-col items-center justify-center text-center transition-all ${
                     isAchieved
-                      ? 'bg-blue-800 dark:bg-blue-900 border-blue-900 shadow-md ring-2 ring-blue-500/20' 
+                      ? 'bg-blue-800 dark:bg-blue-900 border-blue-900 shadow-sm ring-1 ring-blue-500/20' 
                       : actual > 0 
-                        ? isDarkMode ? 'bg-emerald-950/20 border-emerald-500/40' : 'bg-emerald-50 border-emerald-200 shadow-xs'
-                        : isDarkMode ? 'bg-slate-800/50 border-slate-700 opacity-60' : 'bg-slate-50 border-slate-200 opacity-60'
+                        ? isDarkMode ? 'bg-emerald-950/20 border-emerald-500/40' : 'bg-emerald-50 border-emerald-200 shadow-2xs'
+                        : isDarkMode ? 'bg-slate-800/50 border-slate-700 opacity-65' : 'bg-slate-50 border-slate-200 opacity-65'
                   }`}>
-                    <span className={`text-[9px] font-bold mb-1 truncate w-full ${isAchieved ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} title={cat}>{cat}</span>
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-1 justify-center">
-                        <span className={`text-[10px] font-bold ${isAchieved ? 'text-blue-100' : 'text-slate-400'}`}>محقق:</span>
-                        <span className={`text-xs font-black ${isAchieved ? 'text-white' : actual > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
-                          {actual > 0 ? parseFloat(actual.toFixed(1)) : '0'} <span className="text-[8px]">كجم</span>
+                    <span className={`text-[9px] font-black mb-0.5 truncate w-full leading-tight ${isAchieved ? 'text-white' : 'text-slate-600 dark:text-slate-300'}`} title={cat}>{cat}</span>
+                    <div className="flex flex-col w-full leading-tight">
+                      <div className="flex items-center gap-0.5 justify-center">
+                        <span className={`text-[8.5px] font-bold ${isAchieved ? 'text-blue-100' : 'text-slate-400'}`}>محقق:</span>
+                        <span className={`text-[10.5px] font-black ${isAchieved ? 'text-white' : actual > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                          {actual > 0 ? parseFloat(actual.toFixed(1)) : '0'} <span className="text-[7.5px]">كجم</span>
                         </span>
                       </div>
                       {target > 0 && (
-                        <div className={`flex items-center gap-1 justify-center border-t pt-0.5 mt-0.5 ${isAchieved ? 'border-blue-500/50' : 'border-slate-200 dark:border-slate-800'}`}>
-                          <span className={`text-[9px] font-bold ${isAchieved ? 'text-blue-100' : 'text-slate-400'}`}>هدف:</span>
-                          <span className={`text-[10px] font-black ${isAchieved ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`}>
-                            {parseFloat(target.toFixed(0))} <span className="text-[8px]">كجم</span>
+                        <div className={`flex items-center gap-0.5 justify-center border-t pt-0.5 mt-0.5 ${isAchieved ? 'border-blue-500/50' : 'border-slate-200 dark:border-slate-800'}`}>
+                          <span className={`text-[8.5px] font-bold ${isAchieved ? 'text-blue-100' : 'text-slate-400'}`}>هدف:</span>
+                          <span className={`text-[9.5px] font-black ${isAchieved ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`}>
+                            {parseFloat(target.toFixed(0))} <span className="text-[7.5px]">كجم</span>
                           </span>
                         </div>
                       )}

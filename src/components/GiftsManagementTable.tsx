@@ -246,34 +246,32 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
       {/* Header Banner - clickable to toggle */}
       <div 
         onClick={() => setIsExpanded(!isExpanded)}
-        className={`p-3 sm:p-4 flex items-center justify-between gap-2 sm:gap-3 border-b cursor-pointer select-none transition-colors ${
+        className={`px-2.5 py-2 sm:p-3.5 flex items-center justify-between gap-2 border-b cursor-pointer select-none transition-colors ${
           isDarkMode ? 'bg-amber-950/40 hover:bg-amber-950/60 border-amber-800/40 text-amber-200' : 'bg-gradient-to-r from-amber-50 via-amber-100/70 to-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900'
         }`}
       >
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shadow-xs shrink-0">
-            <Gift className="w-4 h-4 sm:w-6 sm:h-6 animate-bounce" />
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shadow-xs shrink-0">
+            <Gift className="w-4 h-4 sm:w-5 sm:h-5 animate-bounce" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <h3 className="text-xs sm:text-base font-black tracking-tight truncate">
-                جدول عروض الهدايا الترويجية
-              </h3>
-              <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black bg-amber-500 text-white shadow-xs shrink-0">
-                {giftPromotions.length} {giftPromotions.length === 1 ? 'عرض' : 'عروض'}
-              </span>
-            </div>
+          <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+            <h3 className="text-[11.5px] sm:text-base font-black tracking-tight leading-tight">
+              جدول عروض الهدايا الترويجية
+            </h3>
+            <span className="px-1.5 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black bg-amber-500 text-white shadow-xs shrink-0 whitespace-nowrap">
+              {giftPromotions.length} {giftPromotions.length === 1 ? 'عرض' : 'عروض'}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
           {isAdmin && (
             <button
               type="button"
               onClick={handleOpenAdd}
-              className="px-2.5 py-1.5 sm:px-4 sm:py-2 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[11px] sm:text-sm rounded-xl flex items-center gap-1 shadow-md transition-all cursor-pointer shrink-0"
+              className="px-2 py-1 sm:px-3.5 sm:py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[10px] sm:text-xs rounded-lg sm:rounded-xl flex items-center gap-1 shadow-sm transition-all cursor-pointer shrink-0"
             >
-              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span className="hidden xs:inline sm:inline">إضافة عرض</span>
               <span className="xs:hidden sm:hidden">إضافة</span>
             </button>
@@ -282,13 +280,13 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-xs transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
+            className="flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] sm:text-xs transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
             title={isExpanded ? 'طي الجدول' : 'توسيع الجدول'}
           >
-            <span className="text-[11px] sm:text-xs font-black">
+            <span className="font-black">
               {isExpanded ? 'طي' : 'عرض'}
             </span>
-            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            {isExpanded ? <ChevronUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
           </button>
         </div>
       </div>

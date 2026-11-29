@@ -207,7 +207,7 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
   strictAuthoritativeRoutes = false,
   onFocusUnsuccessfulVisit,
 }) => {
-  const { geofenceRadiusMeters, updateGeofenceRadiusMeters, currentUser } = useSales();
+  const { geofenceRadiusMeters, updateGeofenceRadiusMeters, currentUser, getCustomerDebtBlockStatus } = useSales();
   const isDataEntryUser = Boolean(
     currentUser?.role === 'dataEntry' ||
     currentUser?.username?.toLowerCase() === 'rafatdata' ||
@@ -219,6 +219,13 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
   const isStrictAdminOnMap = Boolean(
     !repViewOnly &&
     !isDataEntryUser &&
+    (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن')
+  );
+  const isStrictAdminForDebt = Boolean(
+    !isDataEntryUser &&
+    currentUser?.role !== 'delegate' &&
+    currentUser?.role !== 'sauceOnly' &&
+    currentUser?.username?.toLowerCase() !== 'mohammedsauce' &&
     (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن')
   );
   const canAdminPinShop = Boolean(canEditCoordinates && isStrictAdminOnMap && !repViewOnly);
@@ -901,12 +908,14 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
           ? canCreateInvoiceRef.current(route)
           : true
         : false;
-      const canCreateInvoice = baseCanCreate && (!repViewOnly || isWithinGeofence);
+      const debtBlockStatus = getCustomerDebtBlockStatus(route.customerCode, route.customerName);
+      const isDebtBlockedOnMap = Boolean(!isStrictAdminForDebt && debtBlockStatus.isInvoiceBlocked);
+      const canCreateInvoice = baseCanCreate && !isDebtBlockedOnMap && (!repViewOnly || isWithinGeofence);
       const showVisitBtn = Boolean(onSelectActionRef.current && !visited && (!repViewOnly || isWithinGeofence));
       const sharedKeySig = sharedPeers.map((p) => `${p.customerCode}:${p.customerName}`).join(',');
       const routeDaysLabel = routeDays.length > 0 ? routeDays.join('، ') : getEffectiveRouteDay(route);
 
-      const metaSig = `${visited ? 1 : 0}|${unsuccessfulVisitedToday ? 1 : 0}|${isWithinGeofence ? 1 : 0}|${showVisitBtn ? 1 : 0}|${canCreateInvoice ? 1 : 0}|${geofenceRadiusMeters}|${lat}|${lng}|${displayLat}|${displayLng}|${route.customerCode}|${route.customerName}|${route.customerAddress || ''}|${routeDaysLabel}|${route.delegateName || ''}|${isStrictAdminOnMap ? 1 : 0}|${sharedKeySig}`;
+      const metaSig = `${visited ? 1 : 0}|${unsuccessfulVisitedToday ? 1 : 0}|${isWithinGeofence ? 1 : 0}|${showVisitBtn ? 1 : 0}|${canCreateInvoice ? 1 : 0}|${isDebtBlockedOnMap ? 1 : 0}|${debtBlockStatus.hasDueDebt ? 1 : 0}|${Math.round(debtBlockStatus.totalDebtAmount)}|${geofenceRadiusMeters}|${lat}|${lng}|${displayLat}|${displayLng}|${route.customerCode}|${route.customerName}|${route.customerAddress || ''}|${routeDaysLabel}|${route.delegateName || ''}|${isStrictAdminOnMap ? 1 : 0}|${sharedKeySig}`;
 
       const buildPopupContent = () => {
         const distanceBadge = repViewOnly
@@ -915,7 +924,9 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
               : `<div style="margin-top:4px;"><span style="display:inline-block;background:#f8fafc;color:#475569;border:1px solid #e2e8f0;padding:2px 8px;border-radius:9999px;font-weight:800;font-size:10px;">📍 يلزم التواجد عند موقع المحل</span></div>`)
           : '';
 
-        const closedBadge = !canCreateInvoice && (!repViewOnly || isWithinGeofence)
+        const closedBadge = isDebtBlockedOnMap
+          ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#ffe4e6;color:#9f1239;border:1px solid #fda4af;padding:2px 8px;border-radius:9999px;font-weight:900;font-size:10px;">🔒 مغلق لوجود دين (${debtBlockStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'} • ${Math.round(debtBlockStatus.totalDebtAmount).toLocaleString('en-US')} د.ع)</span></div>`
+          : !canCreateInvoice && (!repViewOnly || isWithinGeofence)
           ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:9999px;font-weight:800;font-size:10px;">🔒 انتهى وقت إكمال المبيعات</span></div>`
           : '';
 
@@ -1047,7 +1058,7 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
         shopMarkerMetaRef.current.set(key, metaSig);
       }
     });
-  }, [mappedCustomers, canCreateInvoiceForRoute, visibleLiveReps, localRepCoords, geofenceRadiusMeters, repViewOnly, isStrictAdminOnMap, currentUser?.name]);
+  }, [mappedCustomers, canCreateInvoiceForRoute, visibleLiveReps, localRepCoords, geofenceRadiusMeters, repViewOnly, isStrictAdminOnMap, isStrictAdminForDebt, isDataEntryUser, currentUser?.name, getCustomerDebtBlockStatus]);
 
   // Draw planned route line only when Admin filters by a specific delegate (never draw lines between shops for representatives)
   useEffect(() => {

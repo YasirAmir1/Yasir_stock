@@ -51,9 +51,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'admin', label: 'الإدارة', icon: Shield }] : []),
       ];
 
+  const fitTabsWithoutScroll = tabs.length <= 8;
+
   return (
     <div className={`fixed bottom-0 left-0 right-0 z-50 sm:hidden border-t shadow-lg ${isDarkMode ? 'bg-[#020617] border-slate-800' : 'bg-white border-slate-200'}`}>
-      <div className="flex items-center justify-between gap-1 px-1.5 py-1.5 pb-2.5 overflow-x-auto no-scrollbar">
+      <div
+        className={`flex items-center justify-between gap-0.5 px-1 py-1.5 pb-2 ${
+          fitTabsWithoutScroll ? 'overflow-x-hidden' : 'overflow-x-auto no-scrollbar'
+        }`}
+      >
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -65,19 +71,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 if (tab.id === 'products' && setShowQuickAdd) setShowQuickAdd(false);
                 setActiveTab(tab.id as AppTab);
               }}
-              className={`flex flex-col items-center justify-center py-1 px-1.5 text-[9px] font-black transition-all shrink-0 min-w-[48px] rounded-xl border-2 ${
+              className={`flex flex-col items-center justify-center py-1 px-0.5 text-[8.5px] font-black transition-all rounded-xl border-2 ${
+                fitTabsWithoutScroll ? 'flex-1 min-w-0' : 'shrink-0 min-w-[42px] px-1'
+              } ${
                 isActive
                   ? isDarkMode
-                    ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300 shadow-md scale-105'
-                    : 'bg-emerald-50 border-emerald-700 text-emerald-900 shadow-md scale-105'
+                    ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300 shadow-md'
+                    : 'bg-emerald-50 border-emerald-700 text-emerald-900 shadow-md'
                   : isDarkMode
                   ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
               }`}
               title={tab.label}
             >
-              <Icon className={`w-4 h-4 mb-0.5 transition-transform ${isActive ? 'scale-110 text-emerald-600 dark:text-emerald-400' : ''}`} />
-              <span className={`truncate w-full text-center leading-tight ${isActive ? 'font-black' : 'font-extrabold'}`}>{tab.label}</span>
+              <Icon className={`w-3.5 h-3.5 mb-0.5 transition-transform ${isActive ? 'scale-110 text-emerald-600 dark:text-emerald-400' : ''}`} />
+              <span className={`truncate w-full text-center leading-tight tracking-tight ${isActive ? 'font-black' : 'font-extrabold'}`}>{tab.label}</span>
             </button>
           );
         })}

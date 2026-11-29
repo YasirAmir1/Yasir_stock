@@ -85,11 +85,13 @@
     },
     "app_setting": {
       "title": "App Setting",
-      "description": "General application configuration such as working days",
+      "description": "General application configuration such as working days and geofence settings",
       "type": "object",
       "properties": {
         "days": { "type": "number" },
-        "updatedAt": { "type": "string" }
+        "radiusMeters": { "type": "number" },
+        "updatedAt": { "type": "string" },
+        "updatedBy": { "type": "string" }
       }
     },
     "monthly_delegate_return": {
@@ -367,6 +369,19 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "imageUrl", "imageUpdatedAt"]
+    },
+    "unlocked_debt": {
+      "title": "Unlocked Debt Customer Exemption",
+      "description": "Customers in the debts table manually unlocked via the Open button to allow invoice creation",
+      "type": "object",
+      "properties": {
+        "customerCode": { "type": "string" },
+        "customerName": { "type": "string" },
+        "delegateCode": { "type": "string" },
+        "delegateName": { "type": "string" },
+        "unlockedBy": { "type": "string" },
+        "unlockedAt": { "type": "number" }
+      }
     }
   },
   "firestore": {
@@ -533,6 +548,14 @@
     "/product_images/{imageId}": {
       "schema": "product_image",
       "description": "Product images stored in Firestore for display in product list and invoice cart",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/unlocked_debts/{unlockId}": {
+      "schema": "unlocked_debt",
+      "description": "Customers listed in debts table manually unlocked via the Open button",
       "allow": {
         "read": "true",
         "write": "true"

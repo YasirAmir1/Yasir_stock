@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useSales, getCategoryPriorityIndex, getBaghdadDateAndSeconds } from '../context/SalesContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { ProductItem, GiftPromotion } from '../types';
-import { Package, Upload, Search, Edit3, Check, X, Shield, Plus, Minus, Trash2, Camera, ImagePlus, AlertTriangle, HelpCircle, Info, Scale, ShoppingCart, Gift, Boxes, Tag, Filter, History, TrendingUp, TrendingDown, CheckCheck, RefreshCw, Loader2, Banknote, Receipt } from 'lucide-react';
+import { Package, Upload, Search, Edit3, Check, X, Shield, Plus, Minus, Trash2, Camera, ImagePlus, AlertTriangle, HelpCircle, Info, Scale, ShoppingCart, Gift, Boxes, Tag, Filter, History, TrendingUp, TrendingDown, CheckCheck, RefreshCw, Loader2, Banknote, Receipt, Lock } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
@@ -197,7 +197,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     todaySalesByProductName = {},
     getProductLiveStock,
     allSalesEntries = [],
-    setActiveTab
+    setActiveTab,
+    getCustomerDebtBlockStatus,
   } = useSales();
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 400);
@@ -312,9 +313,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       <button
         type="button"
         onClick={handleOpenStoreNotifications}
-        className={`relative z-10 cursor-pointer px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl font-black flex items-center gap-1.5 sm:gap-2 shadow-lg transition-all active:scale-95 border max-w-full ${customClasses} ${
+        className={`relative z-10 cursor-pointer px-2 sm:px-3.5 py-1 sm:py-2 rounded-lg sm:rounded-xl font-black flex items-center gap-1 sm:gap-1.5 shadow-sm transition-all active:scale-95 border max-w-full ${customClasses} ${
           hasUnreadInventory
-            ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 text-white border-2 border-amber-300 shadow-xl shadow-emerald-500/40 ring-4 ring-emerald-400/40 animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite]'
+            ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 text-white border-2 border-amber-300 shadow-lg shadow-emerald-500/40 ring-2 ring-emerald-400/40 animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite]'
             : isDarkMode
             ? 'bg-slate-800 text-emerald-400 border-slate-700 hover:bg-slate-700 shadow-sm'
             : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 shadow-sm'
@@ -322,13 +323,13 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         title="إشعارات وسجل عمليات الجرد بالمخزن"
       >
         <Boxes className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-        <span className="truncate whitespace-nowrap text-[11px] sm:text-xs">إشعارات المخزن</span>
+        <span className="truncate whitespace-nowrap text-[10.5px] sm:text-xs">إشعارات المخزن</span>
         {hasUnreadInventory ? (
-          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-400 text-slate-950 animate-bounce shadow-xs whitespace-nowrap shrink-0">
+          <span className="px-1.5 py-0.2 rounded-full text-[8.5px] font-black bg-amber-400 text-slate-950 animate-bounce shadow-xs whitespace-nowrap shrink-0">
             جرد جديد! 🔔
           </span>
         ) : inventoryLogs.length > 0 ? (
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-emerald-700 text-white font-mono shadow-xs shrink-0">
+          <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-black bg-emerald-700 text-white font-mono shadow-xs shrink-0">
             {inventoryLogs.length}
           </span>
         ) : null}
@@ -355,9 +356,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   }, [prefilledEntryData, rawSavedEntries, productsList]);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState(() => localStorage.getItem('pref_categoryFilter') || 'الكل');
   const [priceMode, setPriceMode] = useState<'retail' | 'wholesale'>(() => {
-    const typeToUse = prefilledEntryData?.customerInvoiceType || prefilledEntryData?.customerType;
-    if (typeToUse) {
-      return typeToUse === 'جملة' ? 'wholesale' : 'retail';
+    if (showQuickAdd) {
+      const typeToUse = prefilledEntryData?.customerInvoiceType || prefilledEntryData?.customerType;
+      if (typeToUse) {
+        return typeToUse === 'جملة' ? 'wholesale' : 'retail';
+      }
     }
     // Default to retail
     return 'retail';
@@ -366,6 +369,14 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [mobileGridCols, setMobileGridCols] = useState(() => localStorage.getItem('pref_mobileGridCols') || '2');
 
   const isAdminUser = Boolean(currentUser?.isAdmin || currentUser?.role === 'admin');
+  const isDataEntryUserForDebt = Boolean(
+    currentUser?.role === 'dataEntry' ||
+    currentUser?.username?.toLowerCase() === 'rafatdata' ||
+    currentUser?.roleName?.includes('مدخل') ||
+    currentUser?.name?.includes('مدخل') ||
+    currentUser?.name === 'رأفت جمال' ||
+    currentUser?.delegateName === 'رأفت جمال'
+  );
   const isSauceUser = Boolean(
     currentUser?.username?.toLowerCase() === 'mohammedsauce' ||
     currentUser?.role === 'sauceOnly' ||
@@ -374,6 +385,12 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     currentUser?.delegateName === 'محمد الصلصات' ||
     currentUser?.username?.toLowerCase() === 'محمد الصلصات'
   );
+  const isStrictAdminForDebt = Boolean(
+    (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن') &&
+    currentUser?.role !== 'delegate' &&
+    !isDataEntryUserForDebt &&
+    !isSauceUser
+  );
 
   // ... (rest of the component)
 
@@ -381,6 +398,12 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [customerCode, setCustomerCode] = useState(() => localStorage.getItem('autosave_customerCode') || '');
   const [customerAddress, setCustomerAddress] = useState(() => localStorage.getItem('autosave_customerAddress') || '');
   const [customerType, setCustomerType] = useState<'مفرد' | 'جملة'>(() => (localStorage.getItem('autosave_customerType') as 'مفرد' | 'جملة') || 'مفرد');
+
+  const customerDebtBlockStatus = useMemo(
+    () => getCustomerDebtBlockStatus(customerCode, customerName),
+    [getCustomerDebtBlockStatus, customerCode, customerName]
+  );
+  const isBlockedByCustomerDebt = Boolean(!isStrictAdminForDebt && customerDebtBlockStatus.isInvoiceBlocked);
 
   React.useEffect(() => {
     localStorage.setItem('autosave_customerName', customerName);
@@ -396,6 +419,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   }, [routes, customerCode]);
 
   React.useEffect(() => {
+    if (!showQuickAdd) {
+      setPriceMode('retail');
+      return;
+    }
     const typeToUse = prefilledEntryData?.customerInvoiceType || prefilledEntryData?.customerType;
     if (typeToUse) {
       const mode = typeToUse === 'جملة' ? 'wholesale' : 'retail';
@@ -404,8 +431,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     } else if (determinedCustomerType && !prefilledEntryData) {
       setCustomerType(determinedCustomerType);
       setPriceMode(determinedCustomerType === 'جملة' ? 'wholesale' : 'retail');
+    } else {
+      setPriceMode('retail');
     }
-  }, [determinedCustomerType, prefilledEntryData]);
+  }, [determinedCustomerType, prefilledEntryData, showQuickAdd]);
 
   // Removed localStorage sync for priceMode to prevent override
 
@@ -1272,7 +1301,14 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       return;
     }
 
-    // شرط الـ 25 ألف و 2 أصناف يطبق فقط على الفواتير الجديدة ويستثنى في حالة التعديل ويُرفع بالكامل عند إدخال الأدمن
+    if (!isEditingInvoice && isBlockedByCustomerDebt) {
+      setErrorMessage(
+        `ممنوع إنشاء فاتورة: كود هذا الزبون مذكور في جدول الديون بمبلغ (${Math.round(customerDebtBlockStatus.totalDebtAmount).toLocaleString('en-US')} د.ع — ${customerDebtBlockStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'})، ويُمنع إنشاء الفاتورة بغض النظر عن حالة الاستحقاق.`
+      );
+      return;
+    }
+
+    // شرط الـ 25 ألف و 2 أصناف يطبق فقط على الفواتير الجديدة ويستثنى في حالة التعديل أو عند دخول الأدمن
     if (!isEditingInvoice && !isAdminUser) {
       if (total < 25000 || uniqueProducts.size < 2) {
         setMinInvoiceAlertData({ total, count: uniqueProducts.size });
@@ -1428,7 +1464,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       return;
     }
 
-    // شرط الـ 25 ألف و 2 أصناف يطبق فقط على الفواتير الجديدة ويستثنى في حالة التعديل ويُرفع بالكامل عند إدخال الأدمن
+    if (!isEditingInvoice && isBlockedByCustomerDebt) {
+      setShowConfirmDialog(false);
+      setErrorMessage(
+        `ممنوع إنشاء فاتورة: كود هذا الزبون مذكور في جدول الديون بمبلغ (${Math.round(customerDebtBlockStatus.totalDebtAmount).toLocaleString('en-US')} د.ع — ${customerDebtBlockStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'})، ويُمنع إنشاء الفاتورة بغض النظر عن حالة الاستحقاق.`
+      );
+      return;
+    }
+
+    // شرط الـ 25 ألف و 2 أصناف يطبق فقط على الفواتير الجديدة ويستثنى في حالة التعديل أو عند دخول الأدمن
     if (!isEditingInvoice && !isAdminUser) {
       if (total < 25000 || uniqueProducts.size < 2) {
         setMinInvoiceAlertData({ total, count: uniqueProducts.size });
@@ -1742,7 +1786,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   };
 
   return (
-    <div className={`max-w-6xl mx-auto px-3 sm:px-4 py-4 space-y-6 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
+    <div className={`max-w-6xl mx-auto px-2.5 sm:px-4 py-2 sm:py-4 space-y-2.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
       
       {/* 1. Gifts Management Table at the Top of Products Page - Hidden for mohammedsauce */}
       {!isSauceUser && (
@@ -1755,52 +1799,6 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           onUpdateGift={updateGiftPromotion}
           onDeleteGift={deleteGiftPromotion}
         />
-      )}
-
-      {/* Sauce User Dedicated Header Card */}
-      {isSauceUser && (
-        <div className={`p-4 rounded-2xl border shadow-md flex items-center justify-between gap-3 ${
-          isDarkMode ? 'bg-slate-900 border-amber-500/30 text-white' : 'bg-amber-50 border-amber-300 text-amber-950'
-        }`}>
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center font-black text-xl shadow-inner">
-              🥫
-            </div>
-            <div>
-              <h2 className="text-base font-black">منتجات الصلصات المتوفرة</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">متابعة وعرض أصناف الصلصات في المستودع والمخزن</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {renderStoreNotificationsButton('text-xs')}
-            <span className="px-3 py-1 bg-amber-500 text-slate-950 font-black text-xs rounded-full shadow-sm">
-              حساب الصلصات
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Top Store Notifications Header for Representatives & Non-Admin */}
-      {!isAdmin && !isRafat && !isSauceUser && (
-        <div className={`p-3 sm:p-4 rounded-2xl border shadow-md flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 ${
-          isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
-        }`}>
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-600/20 text-emerald-500 flex items-center justify-center border border-emerald-500/30 shrink-0">
-              <Package className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs sm:text-base font-black truncate">قائمة المنتجات والأصناف</h2>
-              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
-                {productsList.length} منتج مسجل في النظام
-              </p>
-            </div>
-          </div>
-
-          <div className="shrink-0 max-w-full">
-            {renderStoreNotificationsButton('text-[11px] sm:text-sm')}
-          </div>
-        </div>
       )}
 
       {/* Header Container for Admin & Data Entry (Rafat) */}
@@ -2219,6 +2217,20 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               <button onClick={() => setErrorMessage(null)} className="text-red-500 hover:text-red-700 font-bold p-1">&times;</button>
             </div>
           )}
+          {!isEditingInvoice && isBlockedByCustomerDebt && (
+            <div className="mb-3 p-3 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-start gap-2">
+              <Lock className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-black">ممنوع إنشاء فاتورة لهذا الزبون:</div>
+                <div className="text-[11px]">
+                  كود هذا الزبون مذكور في جدول الديون بمبلغ ({Math.round(customerDebtBlockStatus.totalDebtAmount).toLocaleString('en-US')} د.ع)
+                  {' • '}الحالة: {customerDebtBlockStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'}
+                  {customerDebtBlockStatus.earliestDueDate ? ` • تاريخ السداد: ${customerDebtBlockStatus.earliestDueDate}` : ''}
+                  ، ويُمنع إنشاء فاتورة جديدة له بغض النظر عن الاستحقاق.
+                </div>
+              </div>
+            </div>
+          )}
           {cartStockIssues.length > 0 && (
             <div className="mb-3 p-3 rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-100 space-y-2 shadow-sm">
               <div className="flex items-start justify-between gap-2">
@@ -2278,15 +2290,53 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               </div>
             </div>
           )}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-3">
-            <h3 className="text-sm font-black text-slate-800 dark:text-slate-200 flex items-center gap-2">
-              إضافة سريعة للمنتجات
-            </h3>
+          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${priceMode === 'wholesale' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`}>
+                السعر المطبق: {priceMode === 'wholesale' ? 'جملة' : 'مفرد'}
+              </span>
+              
+              {/* Clickable Status Badge with Info Icon */}
+              <button
+                type="button"
+                onClick={() => setShowConditionsModal(true)}
+                className={`cursor-pointer px-2.5 py-0.5 rounded-lg text-[10px] font-black flex items-center gap-1 transition-all shadow-xs ${
+                  currentUser?.isAdmin
+                    ? 'bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700'
+                    : isEditingInvoice 
+                      ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700' 
+                      : 'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-700'
+                }`}
+                title="انقر لفتح توضيح شروط الفاتورة"
+              >
+                <span>
+                  {currentUser?.isAdmin
+                    ? '👑 إدخال أدمن (مستثنى من الشروط)'
+                    : isEditingInvoice 
+                      ? '✏️ تعديل / إضافة (مستثناة من الشروط)' 
+                      : '🆕 فاتورة جديدة'}
+                </span>
+                <HelpCircle className="w-3 h-3 opacity-80" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs font-black text-slate-800 dark:text-slate-200">
+                إضافة سريعة للمنتجات
+              </h3>
+              <button onClick={() => setShowQuickAdd(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer p-1" title="إغلاق">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center my-2">
             <button
               onClick={prepareSave}
-              className="w-1/2 mx-auto sm:mx-0 px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-black text-xs sm:text-sm shadow-md transition-all active:scale-95"
+              className="w-full max-w-xs py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             >
-              حفظ المنتجات
+              <Check className="w-4 h-4" />
+              <span>حفظ المنتجات</span>
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -2387,7 +2437,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       )}
 
       {/* Discount and Search Bar */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5 sm:gap-2.5">
         
         {/* Search Bar */}
         {showSearch && (
@@ -2417,18 +2467,19 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-1 items-center justify-between">
+        <div className="flex flex-col gap-1.5">
           {/* Price toggle moved up */}
           <div className="hidden"></div>
           
           {categoriesList.length > 1 && !isSauceUser && (
-            <div className="flex items-center gap-2 w-full flex-wrap pb-1 sm:pb-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex flex-col gap-1.5 w-full">
+              <div className="flex items-center gap-1 flex-wrap">
                 <button 
                   onClick={() => setShowSearch(!showSearch)}
-                  className={`p-2 rounded-lg ${showSearch ? 'bg-emerald-600 text-white' : (isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700')}`}
+                  className={`p-1.5 rounded-lg ${showSearch ? 'bg-emerald-600 text-white' : (isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700')}`}
+                  title="بحث"
                 >
-                  <Search className="w-4 h-4" />
+                  <Search className="w-3.5 h-3.5" />
                 </button>
                 <span className="text-[9px] sm:text-[10px] font-bold shrink-0">الصنف:</span>
                 {categoriesList.map(cat => (
@@ -2440,9 +2491,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         localStorage.setItem('pref_categoryFilter', cat);
                       } catch {}
                     }}
-                    className={`px-2 py-1 rounded text-[8px] sm:text-[9px] font-extrabold transition-all ${
+                    className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-extrabold transition-all ${
                       selectedCategoryFilter === cat
-                        ? 'bg-emerald-600 text-white shadow-md'
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : isDarkMode
                         ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                         : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
@@ -2457,54 +2508,83 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   <button
                     type="button"
                     onClick={() => setShowOnlyPriceChanged(prev => !prev)}
-                    className={`px-2 py-1 rounded text-[8px] sm:text-[9px] font-black transition-all flex items-center gap-1 cursor-pointer border ${
+                    className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-black transition-all flex items-center gap-1 cursor-pointer border ${
                       showOnlyPriceChanged
-                        ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-md ring-1 ring-amber-400'
+                        ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm ring-1 ring-amber-400'
                         : isDarkMode
                         ? 'bg-slate-800 text-amber-400 border-amber-500/40 hover:bg-slate-700'
                         : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
                     }`}
                     title="تصفية وعرض الأصناف التي تغيرت أسعارها مؤخراً فقط"
                   >
-                    <Tag className="w-3 h-3 text-amber-500 shrink-0" />
+                    <Tag className="w-2.5 h-2.5 text-amber-500 shrink-0" />
                     <span>المغيرة أسعارها</span>
-                    <span className="px-1.5 py-0.2 rounded-full text-[8px] font-black bg-amber-600 text-white">
+                    <span className="px-1 py-0.2 rounded-full text-[8px] font-black bg-amber-600 text-white">
                       {priceChangedProducts.length}
                     </span>
                   </button>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 mr-auto flex-wrap justify-end">
-                <span className="text-[9px] sm:text-[10px] font-bold shrink-0">طريقة العرض:</span>
-                <select
-                  value={mobileGridCols}
-                  onChange={(e) => setMobileGridCols(e.target.value)}
-                  className={`text-[9px] sm:text-xs font-bold rounded p-1 focus:outline-none ${
-                    isDarkMode ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-200 text-slate-700 border-slate-300'
-                  }`}
-                >
-                  <option value="1">عرض 1 بطاقة</option>
-                  <option value="2">عرض 2 بطاقة</option>
-                  <option value="3">عرض 3 بطاقات</option>
-                </select>
 
-                <span className="text-[9px] sm:text-[10px] font-bold shrink-0 mr-2">الترتيب حسب:</span>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className={`text-[9px] sm:text-xs font-bold rounded p-1 focus:outline-none ${
-                    isDarkMode ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-200 text-slate-700 border-slate-300'
-                  }`}
-                >
-                  <option value="name">الاسم</option>
-                  <option value="category">الصنف</option>
-                  <option value="weight">الوزن</option>
-                  <option value="price">سعر الكارتون</option>
-                  <option value="stock">الكمية المتوفرة</option>
-                  <option value="price_changed">🏷️ الأصناف المغيرة أسعارها أولاً</option>
-                  <option value="most_sold">الأكثر مبيعاً</option>
-                  <option value="file_order">ترتيب الملف المرفوع</option>
-                </select>
+              {/* Compact Single-Row Display, Search & Sort Controls */}
+              <div className="grid grid-cols-3 gap-1 sm:flex sm:items-center sm:justify-end sm:gap-1.5 w-full">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] font-bold shrink-0">بحث:</span>
+                  <div className={`relative flex items-center w-full ${isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-100 border-slate-300 text-slate-900'} rounded-lg border px-1.5 py-0.5`}>
+                    <Search className="w-3 h-3 text-slate-400 shrink-0 ml-1" />
+                    <input 
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="بحث..."
+                      className="w-full bg-transparent text-[9.5px] sm:text-xs font-bold focus:outline-none"
+                    />
+                    {searchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchTerm('')}
+                        className="text-slate-400 hover:text-rose-500 text-[10px] font-black mr-1 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] font-bold shrink-0">العرض:</span>
+                  <select
+                    value={mobileGridCols}
+                    onChange={(e) => setMobileGridCols(e.target.value)}
+                    className={`w-full sm:w-auto text-[9.5px] sm:text-xs font-bold rounded-lg px-1.5 py-1 border focus:outline-none ${
+                      isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
+                  >
+                    <option value="1">1 بطاقة</option>
+                    <option value="2">2 بطاقة</option>
+                    <option value="3">3 بطاقات</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] font-bold shrink-0">الترتيب:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className={`w-full sm:w-auto text-[9.5px] sm:text-xs font-bold rounded-lg px-1.5 py-1 border focus:outline-none ${
+                      isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
+                  >
+                    <option value="name">الاسم</option>
+                    <option value="category">الصنف</option>
+                    <option value="weight">الوزن</option>
+                    <option value="price">سعر الكارتون</option>
+                    <option value="stock">الكمية المتوفرة</option>
+                    <option value="price_changed">🏷️ المغيرة أسعارها أولاً</option>
+                    <option value="most_sold">الأكثر مبيعاً</option>
+                    <option value="file_order">ترتيب الملف المرفوع</option>
+                  </select>
+                </div>
               </div>
             </div>
           )}
@@ -2512,7 +2592,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       </div>
 
       {/* Products Grid */}
-      <div className="mt-4 pb-12">
+      <div className="mt-2 sm:mt-3 pb-10">
         {filteredProducts.length === 0 && removedCartIssues.length === 0 ? (
           <div className={`rounded-2xl border shadow-xl flex flex-col items-center justify-center py-12 px-4 text-center ${
             isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
@@ -2630,7 +2710,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   key={prod.id || idx}
                   id={`product-card-${prod.id}`}
                   onClick={() => !isEditing && setExpandedId(expandedId === prod.id ? null : prod.id)}
-                  className={`relative overflow-hidden flex flex-col gap-1 p-2 sm:p-2.5 rounded-lg border shadow-sm ${prod.isAvailable === false && !isEditing && !isCardIssue ? 'opacity-60 grayscale-[30%]' : ''} ${
+                  className={`relative overflow-hidden flex flex-col gap-1 p-1.5 sm:p-2 rounded-lg border shadow-sm ${prod.isAvailable === false && !isEditing && !isCardIssue ? 'opacity-60 grayscale-[30%]' : ''} ${
                     isCardIssue
                       ? `${isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50/70'} border-2 border-rose-500 ring-2 ${highlightedIssueId === prod.id ? 'ring-rose-500 shadow-lg shadow-rose-500/20' : 'ring-rose-500/40'}`
                       : isDarkMode 
@@ -2638,9 +2718,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         : `bg-white ${hasQuantity ? 'border-emerald-600' : priceStatus.hasAnyChange ? (priceStatus.isIncrease ? 'border-amber-400 ring-1 ring-amber-400/60 shadow-amber-500/10' : 'border-emerald-400 ring-1 ring-emerald-400/60 shadow-emerald-500/10') : 'border-slate-200'}`
                   } ${expandedId === prod.id ? (isDarkMode ? 'ring-1 ring-emerald-500/50' : 'ring-1 ring-emerald-400') : ''} sm:hover:shadow-md sm:cursor-pointer`}
                 >
-                    {/* Dynamic Real-time Stock Header at Top of Product Card */}
+                    {/* Combined Slim Stock & Category Header Bar */}
                     <div 
-                      className={`w-full py-1 px-2 rounded-md mb-0.5 flex items-center justify-between font-black text-[9px] sm:text-[10px] transition-colors shadow-xs ${
+                      className={`w-full py-0.5 px-1.5 rounded-md flex items-center justify-between gap-1 font-black text-[9px] sm:text-[10px] transition-colors shadow-2xs ${
                         totalUnits <= 0
                           ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 border border-rose-300 dark:border-rose-800'
                           : totalUnits < (6 * unitsPerCarton)
@@ -2649,23 +2729,43 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                       }`}
                       title={`المخزون المتوفر: ${remainingCartons} كارتون`}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <Package className="w-3.5 h-3.5 shrink-0" />
+                      <div className="flex items-center gap-1 min-w-0">
+                        <Package className="w-3 h-3 shrink-0" />
                         <span className="truncate">
                           {remainingCartons} كارتون
                         </span>
                       </div>
-                      {totalUnits <= 0 && (
-                        <span className="text-[9px] font-black text-rose-600 dark:text-rose-400">
-                          نفد المخزون
-                        </span>
-                      )}
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {totalUnits <= 0 && (
+                          <span className="text-[8px] font-black text-rose-600 dark:text-rose-400">
+                            نفد
+                          </span>
+                        )}
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={editCategoryName}
+                            onChange={(e) => setEditCategoryName(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-14 px-1 py-0.2 text-[8px] rounded border border-emerald-500 bg-slate-800 text-white font-bold text-center"
+                            placeholder="الصنف"
+                          />
+                        ) : (
+                          <span className={`inline-block px-1.5 py-0.2 rounded-full text-[8px] font-black max-w-[65px] truncate ${
+                            isDarkMode ? 'bg-slate-800/90 text-emerald-300 border border-emerald-700/60' : 'bg-white/90 text-emerald-900 border border-emerald-300/80'
+                          }`}>
+                            {prod.categoryName}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* 🏷️ شريط تمييز تغير السعر مؤخراً تلقائياً */}
                     {priceStatus.hasAnyChange && (
                       <div 
-                        className={`w-full py-0.5 px-2 rounded-md mb-0.5 flex items-center justify-between text-[9px] font-black border shadow-xs animate-in fade-in ${
+                        className={`w-full py-0.5 px-1.5 rounded-md flex items-center justify-between text-[8.5px] font-black border shadow-2xs animate-in fade-in ${
                           priceStatus.isIncrease
                             ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
                             : priceStatus.isDecrease
@@ -2675,13 +2775,13 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         title={`تغير السعر مؤخراً: ${priceStatus.hasRetailChange ? `المفرد (السابق ${priceStatus.prevRetail} د.ع ➔ الحالي ${priceStatus.currentRetail} د.ع) ` : ''}${priceStatus.hasWholesaleChange ? `الجملة (السابق ${priceStatus.prevWholesale} د.ع ➔ الحالي ${priceStatus.currentWholesale} د.ع)` : ''}`}
                       >
                         <div className="flex items-center gap-1 min-w-0">
-                          <Tag className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                          <span className="truncate">تغير السعر مؤخراً</span>
+                          <Tag className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="truncate">تغير السعر</span>
                         </div>
                         {priceStatus.hasCurrentModeChange && (
                           <span className="font-extrabold dir-ltr shrink-0 flex items-center gap-0.5">
                             {priceStatus.isIncrease ? '▲ +' : '▼ '}
-                            {Math.abs(priceStatus.diff).toLocaleString()} د.ع
+                            {Math.abs(priceStatus.diff).toLocaleString()}
                           </span>
                         )}
                       </div>
@@ -2696,202 +2796,175 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                       </div>
                     )}
 
-                    {/* Category Label and Stock */}
-                    <div className="flex items-center justify-between gap-1 shrink-0">
-                      <div className="flex items-center gap-1">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={editCategoryName}
-                            onChange={(e) => setEditCategoryName(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            className="w-16 px-1 py-0.5 text-[8px] rounded border border-emerald-500 bg-slate-800 text-white font-bold text-center"
-                            placeholder="الصنف"
-                          />
-                        ) : (
-                          <span className={`inline-block px-1.5 py-0.5 rounded-full text-[9px] font-black ${
-                            isDarkMode ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/60' : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                          }`}>
-                            {prod.categoryName}
-                          </span>
-                        )}
-                        {isProductInGiftsTable && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isAdmin && !isRafat && matchingGiftPromotion) {
-                                updateGiftPromotion(matchingGiftPromotion.id, { isActive: false });
-                              }
-                            }}
-                            title={isAdmin && !isRafat ? "اضغط لإلغاء تفعيل الهدية من جدول الهدايا" : "هدية ترويجية مفعلة"}
-                            className={`px-1.5 py-0.5 text-[10px] font-bold rounded flex items-center gap-1 transition-all bg-amber-500 text-slate-950 border border-amber-600 shadow-xs ${isAdmin && !isRafat ? 'cursor-pointer hover:bg-amber-400' : 'cursor-default'}`}
-                          >
-                            <span>🎁 هدية</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                  {/* Actions / Edit buttons below category box */}
-                  {isAdmin && !isRafat && (
-                    <div className="flex items-center justify-end my-1">
-                      {isEditing ? (
-                        <div className="flex items-center gap-1 w-full justify-end">
-                          <button
-                            onClick={() => saveEditing(prod.id)}
-                            title="حفظ"
-                            className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] rounded shadow save-btn transition-all flex items-center gap-1 font-bold"
-                          >
-                            <Check className="w-3 h-3" /> حفظ
-                          </button>
-                          <button
-                            onClick={cancelEditing}
-                            title="إلغاء"
-                            className="px-2 py-0.5 bg-rose-600 hover:bg-rose-500 text-white text-[10px] rounded shadow transition-all flex items-center gap-1 font-bold"
-                          >
-                            <X className="w-3 h-3" /> إلغاء
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="file"
-                            id={`card-img-upload-${prod.id}`}
-                            className="hidden"
-                            accept="image/*"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                const previewUrl = URL.createObjectURL(file);
-                                setPendingImageFiles(prev => ({ ...prev, [prod.id]: { file, previewUrl } }));
-                              }
-                              e.target.value = '';
-                            }}
-                          />
-                          {pendingImageFiles[prod.id] ? (
-                            <div className="flex items-center gap-1 w-full justify-end">
-                              <button
-                                onClick={() => {
-                                  const pending = pendingImageFiles[prod.id];
-                                  if (pending) {
-                                    updateProductImage(prod.id, pending.file);
-                                  }
-                                }}
-                                disabled={uploadingImageIds[prod.id]}
-                                title="حفظ الصورة الجديدة"
-                                className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] rounded shadow transition-all flex items-center gap-1 font-bold cursor-pointer disabled:opacity-50"
-                              >
-                                {uploadingImageIds[prod.id] ? (
-                                  <>
-                                    <Loader2 className="w-3 h-3 animate-spin" /> جاري الحفظ...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Check className="w-3 h-3" /> حفظ
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setPendingImageFiles(prev => {
-                                    const next = { ...prev };
-                                    delete next[prod.id];
-                                    return next;
-                                  });
-                                }}
-                                title="إلغاء"
-                                className="px-2 py-0.5 bg-rose-600 hover:bg-rose-500 text-white text-[10px] rounded shadow transition-all flex items-center gap-1 font-bold cursor-pointer"
-                              >
-                                <X className="w-3 h-3" /> إلغاء
-                              </button>
-                            </div>
+                    {/* Gift Badge + Admin Edit Controls + Product Code on one compact line */}
+                    {(isProductInGiftsTable || (isAdmin && !isRafat) || !isEditing || isEditing) && (
+                      <div className="flex items-center justify-between gap-1 leading-none">
+                        <div className="flex items-center gap-1 min-w-0">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editProductCode}
+                              onChange={(e) => setEditProductCode(e.target.value)}
+                              onKeyDown={handleKeyDown}
+                              className="w-20 px-1.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-mono text-right"
+                              placeholder="كود المنتج"
+                            />
                           ) : (
-                            <>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  document.getElementById(`card-img-upload-${prod.id}`)?.click();
-                                }}
-                                title="رفع صورة للمنتج"
-                                className={`p-1 rounded transition-all cursor-pointer ${
-                                  isDarkMode
-                                    ? 'bg-slate-800 hover:bg-cyan-950 text-slate-400 hover:text-cyan-400 border border-slate-700'
-                                    : 'bg-slate-100 hover:bg-cyan-50 text-slate-500 hover:text-cyan-700 border border-slate-300'
-                                }`}
-                              >
-                                <ImagePlus className="w-3 h-3" />
-                              </button>
-                              <button
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  if (await showConfirm('هل أنت متأكد من حذف هذا المنتج؟')) {
-                                    deleteProduct(prod.id);
-                                  }
-                                }}
-                                title="حذف المنتج"
-                                className={`p-1 rounded transition-all cursor-pointer ${
-                                  isDarkMode
-                                    ? 'bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-400 border border-slate-700'
-                                    : 'bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-300'
-                                }`}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </>
+                            <span className="font-mono text-[9px] sm:text-[9.5px] font-black text-cyan-600 dark:text-cyan-400 opacity-85">
+                              {prod.productCode}
+                            </span>
+                          )}
+                          {isProductInGiftsTable && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isAdmin && !isRafat && matchingGiftPromotion) {
+                                  updateGiftPromotion(matchingGiftPromotion.id, { isActive: false });
+                                }
+                              }}
+                              title={isAdmin && !isRafat ? "اضغط لإلغاء تفعيل الهدية من جدول الهدايا" : "هدية ترويجية مفعلة"}
+                              className={`px-1 py-0.2 text-[8.5px] font-black rounded flex items-center gap-0.5 transition-all bg-amber-500 text-slate-950 border border-amber-600 shadow-2xs ${isAdmin && !isRafat ? 'cursor-pointer hover:bg-amber-400' : 'cursor-default'}`}
+                            >
+                              <span>🎁 هدية</span>
+                            </button>
                           )}
                         </div>
-                      )}
-                    </div>
-                  )}
 
-                  {/* Product Code & Stock Cartons */}
-                  <div className="text-right flex items-center justify-between">
-                    <div>
-                      {isEditing && (
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[8px] text-slate-400">عدد كارتون بالمخزن:</label>
-                          <input
-                            type="number"
-                            value={editStockCartons}
-                            onChange={(e) => setEditStockCartons(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            className="w-16 px-1 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center"
-                            placeholder="المخزن"
-                          />
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isEditing && (
+                            <input
+                              type="number"
+                              value={editStockCartons}
+                              onChange={(e) => setEditStockCartons(e.target.value)}
+                              onKeyDown={handleKeyDown}
+                              className="w-14 px-1 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center"
+                              placeholder="المخزن"
+                            />
+                          )}
+                          {isAdmin && !isRafat && (
+                            isEditing ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  onClick={() => saveEditing(prod.id)}
+                                  title="حفظ"
+                                  className="px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[9.5px] rounded shadow save-btn transition-all flex items-center gap-0.5 font-bold"
+                                >
+                                  <Check className="w-3 h-3" /> حفظ
+                                </button>
+                                <button
+                                  onClick={cancelEditing}
+                                  title="إلغاء"
+                                  className="px-1.5 py-0.5 bg-rose-600 hover:bg-rose-500 text-white text-[9.5px] rounded shadow transition-all flex items-center gap-0.5 font-bold"
+                                >
+                                  <X className="w-3 h-3" /> إلغاء
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="file"
+                                  id={`card-img-upload-${prod.id}`}
+                                  className="hidden"
+                                  accept="image/*"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) {
+                                      const previewUrl = URL.createObjectURL(file);
+                                      setPendingImageFiles(prev => ({ ...prev, [prod.id]: { file, previewUrl } }));
+                                    }
+                                    e.target.value = '';
+                                  }}
+                                />
+                                {pendingImageFiles[prod.id] ? (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => {
+                                        const pending = pendingImageFiles[prod.id];
+                                        if (pending) {
+                                          updateProductImage(prod.id, pending.file);
+                                        }
+                                      }}
+                                      disabled={uploadingImageIds[prod.id]}
+                                      title="حفظ الصورة الجديدة"
+                                      className="px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[9.5px] rounded shadow transition-all flex items-center gap-0.5 font-bold cursor-pointer disabled:opacity-50"
+                                    >
+                                      {uploadingImageIds[prod.id] ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Check className="w-3 h-3" />
+                                      )}
+                                      <span>حفظ</span>
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setPendingImageFiles(prev => {
+                                          const next = { ...prev };
+                                          delete next[prod.id];
+                                          return next;
+                                        });
+                                      }}
+                                      title="إلغاء"
+                                      className="px-1.5 py-0.5 bg-rose-600 hover:bg-rose-500 text-white text-[9.5px] rounded shadow transition-all flex items-center gap-0.5 font-bold cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        document.getElementById(`card-img-upload-${prod.id}`)?.click();
+                                      }}
+                                      title="رفع صورة للمنتج"
+                                      className={`p-1 rounded transition-all cursor-pointer ${
+                                        isDarkMode
+                                          ? 'bg-slate-800 hover:bg-cyan-950 text-slate-400 hover:text-cyan-400 border border-slate-700'
+                                          : 'bg-slate-100 hover:bg-cyan-50 text-slate-500 hover:text-cyan-700 border border-slate-300'
+                                      }`}
+                                    >
+                                      <ImagePlus className="w-2.5 h-2.5" />
+                                    </button>
+                                    <button
+                                      onClick={async (e) => {
+                                        e.stopPropagation();
+                                        if (await showConfirm('هل أنت متأكد من حذف هذا المنتج؟')) {
+                                          deleteProduct(prod.id);
+                                        }
+                                      }}
+                                      title="حذف المنتج"
+                                      className={`p-1 rounded transition-all cursor-pointer ${
+                                        isDarkMode
+                                          ? 'bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-400 border border-slate-700'
+                                          : 'bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-300'
+                                      }`}
+                                    >
+                                      <Trash2 className="w-2.5 h-2.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )
+                          )}
                         </div>
-                      )}
-                    </div>
-                    {isEditing ? (
-                      <input
-                        type="text"
-                        value={editProductCode}
-                        onChange={(e) => setEditProductCode(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        className="w-20 px-2 py-1 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-mono text-right"
-                        placeholder="كود المنتج"
-                      />
-                    ) : (
-                      <div className="font-mono text-[9px] sm:text-[10px] font-black text-cyan-600 dark:text-cyan-400 opacity-80">
-                        {prod.productCode}
                       </div>
                     )}
-                  </div>
 
-                  {/* Product Name & Image */}
-                  <div className="flex flex-col gap-1.5 items-center justify-center my-1.5 w-full min-h-[56px]">
-                    <div className="text-center w-full">
+                  {/* Compact Product Name, Code & Image */}
+                  <div className="flex flex-col gap-0.5 items-center justify-center w-full">
+                    <div className="text-center w-full flex items-center justify-center gap-1.5 flex-wrap">
                       {isEditing ? (
                         <input
                           type="text"
                           value={editProductName}
                           onChange={(e) => setEditProductName(e.target.value)}
                           onKeyDown={handleKeyDown}
-                          className="w-full px-2 py-1.5 text-sm rounded border border-emerald-500 bg-slate-800 text-white font-bold text-center"
+                          className="w-full px-2 py-1 text-xs rounded border border-emerald-500 bg-slate-800 text-white font-bold text-center"
                           placeholder="اسم المنتج"
                         />
                       ) : (
-                        <h3 id="product-name-label" className="font-black leading-tight text-orange-500 dark:text-white text-center text-xs sm:text-sm">
+                        <h3 id="product-name-label" className="font-black leading-tight text-orange-500 dark:text-white text-center text-[11px] sm:text-xs">
                           {prod.productName}
                         </h3>
                       )}
@@ -2899,7 +2972,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                     
                     {/* Image Display */}
                     {!isEditing && (
-                      <div className="shrink-0 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="w-full flex justify-center shrink-0 animate-in fade-in zoom-in-95 duration-200">
                         {pendingImageFiles[prod.id] ? (
                           <img 
                             src={pendingImageFiles[prod.id].previewUrl} 
@@ -2928,57 +3001,55 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                     )}
                   </div>
 
-                  {/* Stats Grid */}
-                  <div className={`grid grid-cols-2 gap-2 p-1.5 rounded-md border ${
-                    isDarkMode ? 'bg-slate-950/50 border-slate-800/80' : 'bg-slate-50 border-slate-100'
+                  {/* Compact Stats Grid */}
+                  <div className={`grid grid-cols-2 gap-1 px-1.5 py-1 rounded-md border ${
+                    isDarkMode ? 'bg-slate-950/50 border-slate-800/80' : 'bg-slate-50 border-slate-200/80'
                   }`}>
-                    <div className="flex flex-col items-center justify-center text-center border-l border-slate-200 dark:border-slate-800">
-                      <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 mb-0.5">العدد بالكرتون</span>
+                    <div className="flex flex-col items-center justify-center text-center border-l border-slate-200 dark:border-slate-800 leading-tight">
+                      <span className="text-[8px] font-bold text-slate-400 dark:text-slate-500">العدد بالكرتون</span>
                       {isEditing ? (
                         <input
                           type="number"
                           value={editCartonQuantity}
                           onChange={(e) => setEditCartonQuantity(e.target.value)}
                           onKeyDown={handleKeyDown}
-                          className="w-10 px-0.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center"
+                          className="w-10 px-0.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center mt-0.5"
                         />
                       ) : (
-                        <span className="font-black text-amber-600 dark:text-amber-400 text-xs sm:text-sm">
+                        <span className="font-black text-amber-600 dark:text-amber-400 text-[11px] sm:text-xs">
                           {prod.cartonQuantity}
                         </span>
                       )}
                     </div>
                     
-                    <div className="flex flex-col items-center justify-center text-center">
-                      <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 mb-0.5">وزن القطعة</span>
+                    <div className="flex flex-col items-center justify-center text-center leading-tight">
+                      <span className="text-[8px] font-bold text-slate-400 dark:text-slate-500">وزن القطعة</span>
                       {isEditing ? (
-                        <div className="flex items-center justify-center gap-1">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={editPieceWeightKg}
-                            onChange={(e) => setEditPieceWeightKg(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            className="w-10 px-0.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center"
-                          />
-                        </div>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={editPieceWeightKg}
+                          onChange={(e) => setEditPieceWeightKg(e.target.value)}
+                          onKeyDown={handleKeyDown}
+                          className="w-10 px-0.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center mt-0.5"
+                        />
                       ) : (
-                        <span className="font-black text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm">
+                        <span className="font-black text-emerald-600 dark:text-emerald-400 text-[11px] sm:text-xs">
                           {Math.round(Number(prod.pieceWeightKg) * 1000)} غ
                         </span>
                       )}
                     </div>
                   </div>
                   
-                  {/* Price Section - Hidden for mohammedsauce */}
+                  {/* Compact Price Section - Hidden for mohammedsauce */}
                   {!isSauceUser && (
-                    <div className={`mt-0.5 p-1.5 rounded-md border flex justify-between items-center transition-colors ${
+                    <div className={`grid grid-cols-2 gap-1 px-1.5 py-1 rounded-md border transition-colors leading-tight ${
                       priceStatus.hasCurrentModeChange
                         ? (isDarkMode ? 'bg-amber-950/25 border-amber-800/60 text-slate-300' : 'bg-amber-50/80 border-amber-300 text-slate-700')
                         : (isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')
                     }`}>
-                      <div className="flex flex-col items-center justify-center text-center">
-                        <span className="text-[9px] font-bold text-slate-400 mb-0.5">سعر ({priceMode === 'retail' ? 'مفرد' : 'جملة'})</span>
+                      <div className="flex flex-col items-center justify-center text-center border-l border-slate-200 dark:border-slate-700">
+                        <span className="text-[8px] font-bold text-slate-400">سعر ({priceMode === 'retail' ? 'مفرد' : 'جملة'})</span>
                         {isEditing ? (
                           <input
                             type="number"
@@ -2986,43 +3057,48 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             value={priceMode === 'retail' ? editRetailPrice : editWholesalePrice}
                             onChange={(e) => priceMode === 'retail' ? setEditRetailPrice(e.target.value) : setEditWholesalePrice(e.target.value)}
                             onKeyDown={handleKeyDown}
-                            className="w-16 px-1 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center"
+                            className="w-14 px-1 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center mt-0.5"
                           />
                         ) : (
                           <div className="flex flex-col items-center">
                             {priceStatus.hasCurrentModeChange && priceStatus.prevModePrice ? (
-                              <div className="flex items-center gap-1 leading-none mb-0.5">
-                                <span className="line-through text-slate-400 dark:text-slate-500 text-[9px] font-bold">
+                              <div className="flex items-center gap-0.5 leading-none">
+                                <span className="line-through text-slate-400 dark:text-slate-500 text-[8px] font-bold">
                                   {Number(priceStatus.prevModePrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
                                 </span>
-                                <span className={`text-[8px] font-black px-1 py-0.2 rounded ${
+                                <span className={`text-[7.5px] font-black px-0.5 rounded ${
                                   priceStatus.isIncrease ? 'bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-300' : 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-300'
                                 }`}>
-                                  {priceStatus.isIncrease ? '▲ +' : '▼ '}
+                                  {priceStatus.isIncrease ? '▲+' : '▼'}
                                   {Math.abs(priceStatus.diff).toLocaleString()}
                                 </span>
                               </div>
                             ) : null}
-                            <span className={`font-black text-xs sm:text-[15px] ${
+                            <span className={`font-black text-[11px] sm:text-sm ${
                               priceStatus.hasCurrentModeChange
                                 ? (priceStatus.isIncrease ? 'text-amber-600 dark:text-amber-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold')
                                 : 'text-emerald-600 dark:text-emerald-400'
                             }`}>
                               {Number(priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
+                            {priceMode === 'retail' && (
+                              <span className="text-[6.5px] font-extrabold text-slate-400 dark:text-slate-500 leading-none mt-0.5" style={{ fontSize: '6.5px' }}>
+                                جملة: {Number(prod.wholesalePrice || 0).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
                       
-                      <div className="flex flex-col items-center justify-center text-center border-r border-slate-200 dark:border-slate-700 pr-2">
-                        <span className="text-[9px] font-bold text-slate-400 mb-0.5">الكارتون</span>
+                      <div className="flex flex-col items-center justify-center text-center">
+                        <span className="text-[8px] font-bold text-slate-400">الكارتون</span>
                         <div className="flex flex-col items-center">
                           {priceStatus.hasCurrentModeChange && priceStatus.prevCartonPrice ? (
-                            <span className="line-through text-slate-400 dark:text-slate-500 text-[9px] font-bold leading-none mb-0.5">
+                            <span className="line-through text-slate-400 dark:text-slate-500 text-[8px] font-bold leading-none">
                               {Number(priceStatus.prevCartonPrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
                           ) : null}
-                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-xs sm:text-[15px]">
+                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-[11px] sm:text-sm">
                             {Number((priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
                           </span>
                         </div>

@@ -9,6 +9,12 @@ interface CustomerVisitModalProps {
   onSelectCreateInvoice: (route: RouteItem) => void;
   onSelectUnsuccessfulVisit: (route: RouteItem) => void;
   isDarkMode?: boolean;
+  debtBlockInfo?: {
+    isBlocked: boolean;
+    totalAmount?: number;
+    dueDate?: string;
+    hasDueDebt?: boolean;
+  };
 }
 
 export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
@@ -18,8 +24,11 @@ export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
   onSelectCreateInvoice,
   onSelectUnsuccessfulVisit,
   isDarkMode = false,
+  debtBlockInfo,
 }) => {
   if (!isOpen || !route) return null;
+
+  const isDebtBlocked = Boolean(debtBlockInfo?.isBlocked);
 
   return (
     <div
@@ -68,9 +77,9 @@ export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
             </span>
           </div>
           {route.customerAddress && (
-            <div className="flex items-center gap-1 text-slate-600 dark:text-slate-300 font-medium">
-              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">{route.customerAddress}</span>
+            <div className="flex items-start gap-1 text-slate-600 dark:text-slate-300 font-medium">
+              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+              <span className="whitespace-normal break-words leading-relaxed">{route.customerAddress}</span>
             </div>
           )}
           <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-700/60 text-[11px] text-slate-500 dark:text-slate-400">
@@ -103,27 +112,59 @@ export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
               onClose();
               onSelectCreateInvoice(route);
             }}
-            className="w-full p-4 rounded-xl border border-emerald-500/40 bg-gradient-to-l from-emerald-50 to-white dark:from-emerald-950/40 dark:to-slate-850 hover:border-emerald-500 hover:shadow-md hover:shadow-emerald-500/10 active:scale-98 transition-all flex items-center justify-between gap-3 text-right cursor-pointer group"
+            className={`w-full p-4 rounded-xl border transition-all flex items-center justify-between gap-3 text-right cursor-pointer group ${
+              isDebtBlocked
+                ? 'border-rose-500/40 bg-gradient-to-l from-rose-50 to-white dark:from-rose-950/40 dark:to-slate-900 hover:border-rose-500'
+                : 'border-emerald-500/40 bg-gradient-to-l from-emerald-50 to-white dark:from-emerald-950/40 dark:to-slate-850 hover:border-emerald-500 hover:shadow-md hover:shadow-emerald-500/10 active:scale-98'
+            }`}
           >
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-xl bg-emerald-500 text-white shadow-sm shadow-emerald-500/30 group-hover:scale-105 transition-transform shrink-0">
+              <div
+                className={`p-3 rounded-xl text-white shadow-sm group-hover:scale-105 transition-transform shrink-0 ${
+                  isDebtBlocked ? 'bg-rose-500 shadow-rose-500/30' : 'bg-emerald-500 shadow-emerald-500/30'
+                }`}
+              >
                 <ShoppingBag className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="font-black text-sm text-emerald-900 dark:text-emerald-300">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4
+                    className={`font-black text-sm ${
+                      isDebtBlocked
+                        ? 'text-rose-800 dark:text-rose-300'
+                        : 'text-emerald-900 dark:text-emerald-300'
+                    }`}
+                  >
                     ١. إنشاء فاتورة
                   </h4>
-                  <span className="text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
-                    مبيعات
-                  </span>
+                  {isDebtBlocked ? (
+                    <span className="text-[10px] font-black bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-full">
+                      مغلق لوجود دين
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                      مبيعات
+                    </span>
+                  )}
                 </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 font-medium leading-relaxed">
-                  المتابعة لإصدار فاتورة مبيعات للمحل مع التحقق من شروط المسار المسبقة.
-                </p>
+                {isDebtBlocked ? (
+                  <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5 font-bold leading-relaxed">
+                    ممنوع إنشاء فاتورة لذكر كود الزبون في جدول الديون ({debtBlockInfo?.hasDueDebt ? 'مستحق' : 'غير مستحق'} — بغض النظر عن الاستحقاق)
+                    {debtBlockInfo?.totalAmount ? ` • المبلغ: ${Math.round(debtBlockInfo.totalAmount).toLocaleString('en-US')} د.ع` : ''}
+                    {debtBlockInfo?.dueDate ? ` • السداد: ${debtBlockInfo.dueDate}` : ''}.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 font-medium leading-relaxed">
+                    المتابعة لإصدار فاتورة مبيعات للمحل مع التحقق من شروط المسار المسبقة.
+                  </p>
+                )}
               </div>
             </div>
-            <span className="text-emerald-600 dark:text-emerald-400 font-black text-lg group-hover:-translate-x-1 transition-transform">
+            <span
+              className={`font-black text-lg group-hover:-translate-x-1 transition-transform ${
+                isDebtBlocked ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
               ←
             </span>
           </button>
