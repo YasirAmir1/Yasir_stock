@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import { parseArabicDigits, parseArabicNumber, getInvoiceKey } from '../utils/numberUtils';
 import { formatEnglishDate } from '../utils/dateUtils';
 import { playSuccessChimeSound } from '../utils/audioUtils';
+import { safeSetItem, pruneDisposableLocalStorageCaches } from '../utils/safeStorage';
 import { parseCoordinate, parseShopLocationString, formatShopLocationString, syncCustomerRowsToSupabase, markCustomerVisitedToday, resolveShopLocationInputsBatch } from '../lib/fleetTrackingService';
 import {
   UserAccount,
@@ -2027,24 +2028,19 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         saveImagesBackupMap(cleanedProducts);
 
         try {
-          try {
-            localStorage.setItem('app_products_catalog', JSON.stringify(cleanedProducts));
-          } catch (storageErr) {
-            // If quota exceeded, fallback to ultra-clean items without large inline images
-            const ultraClean = cleanedProducts.map(p => ({
-              ...p,
-              imageUrl: p.imageUrl && p.imageUrl.length < 2000 ? p.imageUrl : ''
-            }));
-            localStorage.setItem('app_products_catalog', JSON.stringify(ultraClean));
-          }
-          localStorage.setItem('inventory_stock_by_code', JSON.stringify(newStockByCode));
+          const compactCatalog = cleanedProducts.map(p => ({
+            ...p,
+            imageUrl: p.imageUrl && p.imageUrl.length < 2000 ? p.imageUrl : ''
+          }));
+          safeSetItem('app_products_catalog', JSON.stringify(compactCatalog));
+          safeSetItem('inventory_stock_by_code', JSON.stringify(newStockByCode));
           const todayKey = new Date().toISOString().split('T')[0];
           const fixedStockMap: Record<string, number> = {};
           cleanedProducts.forEach(p => {
             fixedStockMap[p.id] = (p as any).initialStockCartons || p.stockCartons || 0;
             if (p.productCode) fixedStockMap[p.productCode] = (p as any).initialStockCartons || p.stockCartons || 0;
           });
-          localStorage.setItem(`fixed_inventory_${todayKey}`, JSON.stringify(fixedStockMap));
+          safeSetItem(`fixed_inventory_${todayKey}`, JSON.stringify(fixedStockMap));
 
           await setDoc(doc(db, 'app_settings', 'inventory_stock'), {
             stockByCode: newStockByCode,
@@ -3819,7 +3815,12 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 const allArr = Array.from(entriesMap.values());
                 setAllSalesEntries(allArr);
                 try {
-                  localStorage.setItem('cache_all_sales_entries', JSON.stringify(allArr));
+                  const serialized = JSON.stringify(allArr);
+                  if (serialized.length <= 1_500_000) {
+                    safeSetItem('cache_all_sales_entries', serialized);
+                  } else {
+                    pruneDisposableLocalStorageCaches();
+                  }
                 } catch {}
               }
             };
@@ -3834,7 +3835,12 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const allArr = Array.from(entriesMap.values());
             setAllSalesEntries(allArr);
             try {
-              localStorage.setItem('cache_all_sales_entries', JSON.stringify(allArr));
+              const serialized = JSON.stringify(allArr);
+              if (serialized.length <= 1_500_000) {
+                safeSetItem('cache_all_sales_entries', serialized);
+              } else {
+                pruneDisposableLocalStorageCaches();
+              }
             } catch {}
           }
         },
@@ -3888,7 +3894,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   useEffect(() => {
-    localStorage.setItem('app_is_dark_mode', String(isDarkMode));
+    safeSetItem('app_is_dark_mode', String(isDarkMode));
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('dark', isDarkMode);
       document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
@@ -4522,8 +4528,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setActiveTab('report_11');
     }
     setIsLoggedIn(true);
-    localStorage.setItem('app_is_logged_in', 'true');
-    localStorage.setItem('app_current_user', JSON.stringify(normalizedAccount));
+    safeSetItem('app_is_logged_in', 'true');
+    safeSetItem('app_current_user', JSON.stringify(normalizedAccount));
     setUserMessage(`تم تسجيل الدخول بنجاح كـ: ${normalizedAccount.name}`);
   };
 
@@ -4655,8 +4661,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logout = () => {
     setIsLoggedIn(false);
-    localStorage.setItem('app_is_logged_in', 'false');
-    localStorage.removeItem('app_current_user');
+    safeSetItem('app_is_logged_in', 'false');
+    try { localStorage.removeItem('app_current_user'); } catch {}
     setCurrentUser({
       name: 'ناجي خلف',
       roleName: 'مندوب مبيعات',

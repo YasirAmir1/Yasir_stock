@@ -17,6 +17,7 @@ import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
 import { captureInvoiceToBlob, shareOrDownloadInvoice } from '../utils/invoiceCapture';
 import { printInvoiceDirectly } from '../utils/directInvoicePrint';
+import { safeSetItem } from '../utils/safeStorage';
 
 const TARGET_CATEGORIES = [
   'قشطة', 'جبن بيتزا', 'جبن 1', 'جبن ويلي', 'لبن', 'حليب بطل', 'حليب باكيت',
@@ -243,7 +244,7 @@ export const EntryScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('pref_priceMode', invoicePriceMode);
+    safeSetItem('pref_priceMode', invoicePriceMode);
   }, [invoicePriceMode]);
 
   const [activeAutocompleteRowId, setActiveAutocompleteRowId] = useState<string | null>(null);
@@ -828,10 +829,10 @@ export const EntryScreen: React.FC = () => {
   });
 
   useEffect(() => {
-    localStorage.setItem('entry_draft_customerName', customerName);
-    localStorage.setItem('entry_draft_customerCode', customerCode);
-    localStorage.setItem('entry_draft_customerAddress', customerAddress);
-    localStorage.setItem('entry_draft_gridRows', JSON.stringify(gridRows));
+    safeSetItem('entry_draft_customerName', customerName);
+    safeSetItem('entry_draft_customerCode', customerCode);
+    safeSetItem('entry_draft_customerAddress', customerAddress);
+    safeSetItem('entry_draft_gridRows', JSON.stringify(gridRows));
   }, [customerName, customerCode, customerAddress, gridRows]);
 
   const currentGridTotalKg = useMemo(() => {

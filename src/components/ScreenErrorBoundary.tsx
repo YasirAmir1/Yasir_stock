@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
+import { pruneDisposableLocalStorageCaches } from '../utils/safeStorage';
 
 interface Props {
   children: ReactNode;
@@ -13,6 +14,13 @@ interface State {
   error: Error | null;
 }
 
+const isBrowserQuotaError = (error: Error | null): boolean => {
+  if (!error) return false;
+  const msg = String(error.message || '').toLowerCase();
+  const name = String(error.name || '').toLowerCase();
+  return name.includes('quotaexceeded') || msg.includes('quota has been exceeded') || msg.includes('exceeded the quota');
+};
+
 export class ScreenErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
@@ -25,6 +33,9 @@ export class ScreenErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ScreenErrorBoundary] Caught error in screen component:', error, errorInfo);
+    if (isBrowserQuotaError(error)) {
+      pruneDisposableLocalStorageCaches();
+    }
   }
 
   public componentDidUpdate(prevProps: Props) {
@@ -34,6 +45,9 @@ export class ScreenErrorBoundary extends Component<Props, State> {
   }
 
   private handleRetry = () => {
+    if (isBrowserQuotaError(this.state.error)) {
+      pruneDisposableLocalStorageCaches();
+    }
     this.setState({ hasError: false, error: null });
     if (this.props.onReset) {
       this.props.onReset();
@@ -41,6 +55,9 @@ export class ScreenErrorBoundary extends Component<Props, State> {
   };
 
   private handleFullReload = () => {
+    if (isBrowserQuotaError(this.state.error)) {
+      pruneDisposableLocalStorageCaches();
+    }
     try {
       sessionStorage.removeItem('app_chunk_reload_lock');
     } catch {}
@@ -49,6 +66,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      const isQuotaError = isBrowserQuotaError(this.state.error);
       const isChunkError =
         this.state.error?.message?.includes('dynamically imported module') ||
         this.state.error?.message?.includes('Failed to fetch') ||
@@ -65,7 +83,9 @@ export class ScreenErrorBoundary extends Component<Props, State> {
               {this.props.fallbackTitle || 'تعذر تحميل محتوى هذه الشاشة مؤقتاً'}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-              {isChunkError
+              {isQuotaError
+                ? 'امتلأت الذاكرة المؤقتة للمتصفح وتم تنظيف الملفات المؤقتة تلقائياً. اضغط «إعادة تحميل الشاشة» للمتابعة.'
+                : isChunkError
                 ? 'حدث انقطاع مؤقت في الاتصال أو تحديث في حزم النظام. يرجى الضغط على زر إعادة المحاولة للمتابعة.'
                 : 'حدث خطأ غير متوقع أثناء معالجة بيانات هذه الشاشة. يمكنك المحاولة مرة أخرى أو تحديث الصفحة.'}
             </p>

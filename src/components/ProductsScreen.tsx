@@ -7,6 +7,7 @@ import { db } from '../lib/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
 import { showConfirm } from '../utils/dialogService';
+import { safeSetItem } from '../utils/safeStorage';
 import { GiftsManagementTable } from './GiftsManagementTable';
 import { StoreNotificationsModal } from './StoreNotificationsModal';
 import { AdminProductDemandPanel } from './AdminProductDemandPanel';
@@ -405,10 +406,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const isBlockedByCustomerDebt = Boolean(!isStrictAdminForDebt && customerDebtBlockStatus.isInvoiceBlocked);
 
   React.useEffect(() => {
-    localStorage.setItem('autosave_customerName', customerName);
-    localStorage.setItem('autosave_customerCode', customerCode);
-    localStorage.setItem('autosave_customerAddress', customerAddress);
-    localStorage.setItem('autosave_customerType', customerType);
+    safeSetItem('autosave_customerName', customerName);
+    safeSetItem('autosave_customerCode', customerCode);
+    safeSetItem('autosave_customerAddress', customerAddress);
+    safeSetItem('autosave_customerType', customerType);
   }, [customerName, customerCode, customerAddress, customerType]);
 
   const determinedCustomerType = useMemo(() => {
@@ -438,11 +439,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   // Removed localStorage sync for priceMode to prevent override
 
   React.useEffect(() => {
-    localStorage.setItem('pref_sortBy', sortBy);
+    safeSetItem('pref_sortBy', sortBy);
   }, [sortBy]);
 
   React.useEffect(() => {
-    localStorage.setItem('pref_mobileGridCols', mobileGridCols);
+    safeSetItem('pref_mobileGridCols', mobileGridCols);
   }, [mobileGridCols]);
 
 
@@ -489,17 +490,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   React.useEffect(() => {
-    localStorage.setItem('app_selected_quantities', JSON.stringify(selectedQuantities));
+    safeSetItem('app_selected_quantities', JSON.stringify(selectedQuantities));
   }, [selectedQuantities]);
 
   React.useEffect(() => {
-    localStorage.setItem('app_entry_modes', JSON.stringify(entryModes));
+    safeSetItem('app_entry_modes', JSON.stringify(entryModes));
   }, [entryModes]);
 
   React.useEffect(() => {
-    try {
-      localStorage.setItem('app_selected_product_snapshots', JSON.stringify(selectedProductSnapshots));
-    } catch {}
+    safeSetItem('app_selected_product_snapshots', JSON.stringify(selectedProductSnapshots));
   }, [selectedProductSnapshots]);
 
   // Keep metadata snapshots synced for active cart items so deleted/disappeared inventory products remain visible & removable

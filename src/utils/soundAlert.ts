@@ -45,7 +45,11 @@ if (typeof window !== 'undefined') {
  */
 export function isNotificationSoundEnabled(): boolean {
   if (typeof window === 'undefined') return true;
-  return localStorage.getItem(STORAGE_KEY) !== 'false';
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -53,7 +57,9 @@ export function isNotificationSoundEnabled(): boolean {
  */
 export function setNotificationSoundEnabled(enabled: boolean): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(STORAGE_KEY, enabled ? 'true' : 'false');
+  try {
+    localStorage.setItem(STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {}
 }
 
 /**

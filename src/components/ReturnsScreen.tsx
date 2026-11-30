@@ -7,6 +7,7 @@ import { safeOnSnapshot } from '../lib/firestoreUtils';
 import { MonthlyDelegateReturn } from '../types';
 import { formatWithCommas, parseArabicNumber } from '../utils/numberUtils';
 import { showConfirm, showAlert } from '../utils/dialogService';
+import { safeSetItem } from '../utils/safeStorage';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
 import {
@@ -347,26 +348,26 @@ export const ReturnsScreen: React.FC = () => {
           const data = docSnap.data();
           if (data.workingDays !== undefined && Number(data.workingDays) > 0) {
             setWorkingDays(Number(data.workingDays));
-            localStorage.setItem('app_returns_working_days', String(data.workingDays));
+            safeSetItem('app_returns_working_days', String(data.workingDays));
           }
           if (data.allowedPercentage !== undefined && Number(data.allowedPercentage) >= 0) {
             setAllowedPercentage(Number(data.allowedPercentage));
-            localStorage.setItem('app_returns_allowed_percentage', String(data.allowedPercentage));
+            safeSetItem('app_returns_allowed_percentage', String(data.allowedPercentage));
           }
           if (data.penaltyWeightStep !== undefined && Number(data.penaltyWeightStep) > 0) {
             setPenaltyWeightStep(Number(data.penaltyWeightStep));
-            localStorage.setItem('app_returns_penalty_weight_step', String(data.penaltyWeightStep));
+            safeSetItem('app_returns_penalty_weight_step', String(data.penaltyWeightStep));
           }
           if (data.penaltyAmountStep !== undefined && Number(data.penaltyAmountStep) >= 0) {
             setPenaltyAmountStep(Number(data.penaltyAmountStep));
-            localStorage.setItem('app_returns_penalty_amount_step', String(data.penaltyAmountStep));
+            safeSetItem('app_returns_penalty_amount_step', String(data.penaltyAmountStep));
           }
           if (data.dailyTargets && typeof data.dailyTargets === 'object') {
             setDailyTargets(data.dailyTargets);
-            localStorage.setItem('app_returns_daily_targets', JSON.stringify(data.dailyTargets));
+            safeSetItem('app_returns_daily_targets', JSON.stringify(data.dailyTargets));
           } else if (data.customDailyTargets && typeof data.customDailyTargets === 'object') {
             setDailyTargets(data.customDailyTargets);
-            localStorage.setItem('app_returns_daily_targets', JSON.stringify(data.customDailyTargets));
+            safeSetItem('app_returns_daily_targets', JSON.stringify(data.customDailyTargets));
           }
         }
       },
@@ -450,7 +451,7 @@ export const ReturnsScreen: React.FC = () => {
         items.sort((a, b) => (b.monthlyReturnedWeightKg || 0) - (a.monthlyReturnedWeightKg || 0));
 
         setReturnsList(items);
-        localStorage.setItem('app_monthly_delegate_returns', JSON.stringify(items));
+        safeSetItem('app_monthly_delegate_returns', JSON.stringify(items));
         setIsLoading(false);
       },
       (error: any) => {
@@ -784,7 +785,7 @@ export const ReturnsScreen: React.FC = () => {
 
       parsedItems.sort((a, b) => b.monthlyReturnedWeightKg - a.monthlyReturnedWeightKg);
       setReturnsList(parsedItems);
-      localStorage.setItem('app_monthly_delegate_returns', JSON.stringify(parsedItems));
+      safeSetItem('app_monthly_delegate_returns', JSON.stringify(parsedItems));
 
       addToast({
         title: 'تم استيراد الملف بنجاح',
