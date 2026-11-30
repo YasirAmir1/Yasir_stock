@@ -120,6 +120,8 @@ const MainAppContent: React.FC = () => {
     logout,
     isOnline,
     pendingSyncCount,
+    syncProgress,
+    syncData,
     activeTab,
     setActiveTab,
     showQuickAdd,
@@ -212,13 +214,14 @@ const MainAppContent: React.FC = () => {
 
   const tabInfoMap: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
     entry: { label: 'الفواتير', icon: FileText },
-    old_invoices: { label: 'الارشفة', icon: History },
     routes: { label: 'المسارات', icon: MapPin },
     report_11: { label: 'التقارير', icon: FileSpreadsheet },
     additional_target: { label: 'الاضافي', icon: Target },
     item_tracking: { label: 'الأصناف', icon: Layers },
     products: { label: 'المنتجات', icon: Package },
     returns: { label: 'المرتجعات', icon: RotateCcw },
+    forecast: { label: 'فوركاست', icon: TrendingUp },
+    old_invoices: { label: 'الارشفة', icon: History },
     qc: { label: 'QC', icon: AlertTriangle },
     admin: { label: 'الإدارة', icon: Shield },
   };
@@ -231,7 +234,7 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen flex flex-col dir-rtl transition-colors duration-300 w-full max-w-[100vw] ${isDarkMode ? 'dark bg-[#020617] text-slate-100' : 'bg-slate-100 text-slate-900'}`}
+      className={`min-h-screen flex flex-col dir-rtl transition-colors duration-300 w-full max-w-[100vw] overflow-x-clip ${isDarkMode ? 'dark bg-[#020617] text-slate-100' : 'bg-slate-100 text-slate-900'}`}
     >
       {isLoading && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 dark:bg-black/55 backdrop-blur-md">
@@ -248,12 +251,81 @@ const MainAppContent: React.FC = () => {
       {/* Offline / Sync Banner */}
       {!isOnline && (
         <div className="bg-amber-500 text-slate-950 px-4 py-2 text-center font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md z-50">
-          <span>⚠️ أنت تعمل حالياً في وضع عدم الاتصال (Offline). سيتم حفظ مبيعاتك محلياً ومزامنتها تلقائياً عند اتصال الإنترنت.</span>
+          <span>
+            ⚠️ أنت تعمل حالياً في وضع عدم الاتصال (Offline).
+            {pendingSyncCount > 0
+              ? ` يوجد (${pendingSyncCount}) مدخلات معلقة سيتم مزامنتها تلقائياً عند الاتصال.`
+              : ' سيتم حفظ مبيعاتك محلياً ومزامنتها تلقائياً عند اتصال الإنترنت.'}
+          </span>
         </div>
       )}
-      {isOnline && pendingSyncCount > 0 && (
-        <div className="bg-emerald-600 text-white px-4 py-2 text-center font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md z-50 animate-pulse">
-          <span>🔄 جاري مزامنة ({pendingSyncCount}) من المدخلات المعلقة مع قاعدة البيانات...</span>
+      {isOnline && (pendingSyncCount > 0 || syncProgress.isSyncing) && (
+        <div
+          className={`px-3 sm:px-4 py-2 border-b shadow-sm z-50 transition-colors ${
+            isDarkMode
+              ? 'bg-slate-900/95 border-emerald-500/35 text-slate-100'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+          }`}
+        >
+          <div className="max-w-5xl mx-auto space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-black">
+              <div className="flex items-center gap-2 min-w-0">
+                <RefreshCw
+                  className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-emerald-600 dark:text-emerald-400 ${
+                    syncProgress.isSyncing ? 'animate-spin' : ''
+                  }`}
+                />
+                <span className="truncate">
+                  {syncProgress.isSyncing
+                    ? 'جاري مزامنة المدخلات المعلقة مع قاعدة البيانات...'
+                    : `توجد (${pendingSyncCount}) مدخلات معلقة بانتظار المزامنة`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`text-[11px] sm:text-xs font-black tabular-nums ${
+                    isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
+                  }`}
+                >
+                  المتبقي {syncProgress.remainingPercentage}% ({syncProgress.remaining}
+                  {syncProgress.total > 0 ? ` / ${syncProgress.total}` : ''})
+                </span>
+                {!syncProgress.isSyncing && (
+                  <button
+                    type="button"
+                    onClick={() => syncData()}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-colors cursor-pointer"
+                  >
+                    مزامنة الآن
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Linear Progress Bar (Remaining % & Progress Track) */}
+            <div
+              className={`w-full h-2 rounded-full overflow-hidden ${
+                isDarkMode ? 'bg-slate-800' : 'bg-emerald-200/80'
+              }`}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={syncProgress.remainingPercentage}
+              aria-label="نسبة المزامنة المتبقية"
+            >
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-300 ease-out"
+                style={{
+                  width: `${
+                    syncProgress.isSyncing
+                      ? Math.max(4, syncProgress.remainingPercentage)
+                      : 100
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
       {/* Battery Saver Reduced Sync Banner (Admin Only) */}
@@ -545,32 +617,47 @@ const MainAppContent: React.FC = () => {
                 <Calculator className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               </button>
 
-              {/* Refresh Data Button with Optimistic UI & Latency-Aware Indicator */}
+              {/* Refresh Data Button with Linear Sync Progress Indicator */}
               <button
                 type="button"
                 onClick={() => {
                   refreshAllData();
                 }}
                 disabled={isDataRefreshing}
-                className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                className={`relative overflow-hidden p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
                   isDataRefreshing ? 'opacity-90' : ''
                 } ${
                   isDarkMode
                     ? 'bg-slate-800 text-indigo-300 hover:bg-slate-700 border-slate-700'
                     : 'bg-indigo-100 text-indigo-950 hover:bg-indigo-200 border-indigo-300'
                 }`}
-                title={`تحديث فوري للبيانات - آخر تحديث: ${formatEnglishTime(new Date(), false)}`}
+                title={
+                  pendingSyncCount > 0 || syncProgress.isSyncing
+                    ? `جاري المزامنة - المتبقي ${syncProgress.remainingPercentage}% (${syncProgress.remaining} معلق)`
+                    : `تحديث فوري للبيانات - آخر تحديث: ${formatEnglishTime(new Date(), false)}`
+                }
               >
                 <div className="relative flex items-center justify-center">
-                  <RefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0 ${isNetworkDelayed || isDataRefreshing ? 'animate-spin' : 'hover:rotate-180 transition-transform duration-500'}`} />
-                  {/* Small Latency-Aware Network Indicator - ONLY visible when real network delay occurs */}
-                  {(isNetworkDelayed || pendingSyncCount > 0) && (
-                    <span className="absolute -top-1 -right-1 flex h-1.5 w-1.5 sm:h-2 sm:w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-amber-500" title="جاري الاتصال بالشبكة..."></span>
-                    </span>
-                  )}
+                  <RefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0 ${isNetworkDelayed || isDataRefreshing || syncProgress.isSyncing ? 'animate-spin' : 'hover:rotate-180 transition-transform duration-500'}`} />
                 </div>
+                {(pendingSyncCount > 0 || syncProgress.isSyncing) && (
+                  <span
+                    className={`absolute bottom-0 left-0 right-0 h-1 ${
+                      isDarkMode ? 'bg-slate-700' : 'bg-indigo-200'
+                    }`}
+                  >
+                    <span
+                      className="block h-full bg-emerald-500 transition-all duration-300 ease-out"
+                      style={{
+                        width: `${
+                          syncProgress.isSyncing
+                            ? Math.max(8, syncProgress.remainingPercentage)
+                            : 100
+                        }%`,
+                      }}
+                    />
+                  </span>
+                )}
               </button>
 
               {/* Date Display */}
@@ -982,7 +1069,7 @@ const MainAppContent: React.FC = () => {
       )}
 
       {/* Main Screen Body - Strict Protection */}
-      <main className="flex-1 pb-20 sm:pb-12 pt-2">
+      <main className="flex-1 min-w-0 w-full overflow-x-clip pb-20 sm:pb-12 pt-2">
         <ScreenErrorBoundary resetKey={activeTab}>
           <Suspense fallback={
             <div className="flex items-center justify-center py-24">
@@ -1003,14 +1090,14 @@ const MainAppContent: React.FC = () => {
             ) : (
               <>
                 {activeTab === 'entry' && <EntryScreen />}
-                {activeTab === 'old_invoices' && currentUser?.isAdmin && <OldInvoicesScreen />}
                 {activeTab === 'routes' && <RoutesScreen />}
 
                 {activeTab === 'report_11' && <Report11Screen />}
                 {activeTab === 'additional_target' && !isSauceUser && <AdditionalTargetScreen />}
                 {activeTab === 'products' && <ProductsScreen />}
-                {activeTab === 'forecast' && isStrictAdmin && <ForecastScreen />}
                 {activeTab === 'returns' && <ReturnsScreen />}
+                {activeTab === 'forecast' && isStrictAdmin && <ForecastScreen />}
+                {activeTab === 'old_invoices' && currentUser?.isAdmin && <OldInvoicesScreen />}
                 {activeTab === 'qc' && <QCScreen />}
                 {activeTab === 'item_tracking' && isAllowedItemTracking && <ItemTrackingScreen />}
                 {activeTab === 'admin' && (

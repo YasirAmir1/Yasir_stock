@@ -23,6 +23,7 @@ interface GiftsManagementTableProps {
   onAddGift: (gift: Omit<GiftPromotion, 'id' | 'createdAt'>) => Promise<void>;
   onUpdateGift: (id: string, gift: Partial<GiftPromotion>) => Promise<void>;
   onDeleteGift: (id: string) => Promise<void>;
+  splitHeaderMode?: boolean;
 }
 
 export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
@@ -32,7 +33,8 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
   isDarkMode,
   onAddGift,
   onUpdateGift,
-  onDeleteGift
+  onDeleteGift,
+  splitHeaderMode = false
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -237,63 +239,61 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
     }
   };
 
-  return (
-    <div className={`w-full rounded-2xl border shadow-lg overflow-hidden transition-all duration-300 ${
-      isDarkMode 
-        ? 'bg-slate-900 border-amber-600/30 shadow-amber-950/20' 
-        : 'bg-white border-amber-300 shadow-amber-500/10'
-    }`}>
-      {/* Header Banner - clickable to toggle */}
-      <div 
-        onClick={() => setIsExpanded(!isExpanded)}
-        className={`px-2.5 py-2 sm:p-3.5 flex items-center justify-between gap-2 border-b cursor-pointer select-none transition-colors ${
-          isDarkMode ? 'bg-amber-950/40 hover:bg-amber-950/60 border-amber-800/40 text-amber-200' : 'bg-gradient-to-r from-amber-50 via-amber-100/70 to-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shadow-xs shrink-0">
-            <Gift className="w-4 h-4 sm:w-5 sm:h-5 animate-bounce" />
-          </div>
-          <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-            <h3 className="text-[11.5px] sm:text-base font-black tracking-tight leading-tight">
-              جدول عروض الهدايا الترويجية
-            </h3>
-            <span className="px-1.5 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black bg-amber-500 text-white shadow-xs shrink-0 whitespace-nowrap">
-              {giftPromotions.length} {giftPromotions.length === 1 ? 'عرض' : 'عروض'}
-            </span>
-          </div>
+  const headerBanner = (
+    <div
+      onClick={() => setIsExpanded(!isExpanded)}
+      className={`px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors ${
+        splitHeaderMode ? 'h-full' : ''
+      } ${!splitHeaderMode && isExpanded ? 'border-b' : ''} ${
+        isDarkMode
+          ? 'bg-amber-950/40 hover:bg-amber-950/60 border-amber-800/40 text-amber-200'
+          : 'bg-gradient-to-r from-amber-50 via-amber-100/70 to-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900'
+      }`}
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shadow-xs shrink-0">
+          <Gift className="w-4 h-4 sm:w-5 sm:h-5 animate-bounce" />
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={handleOpenAdd}
-              className="px-2 py-1 sm:px-3.5 sm:py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[10px] sm:text-xs rounded-lg sm:rounded-xl flex items-center gap-1 shadow-sm transition-all cursor-pointer shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline sm:inline">إضافة عرض</span>
-              <span className="xs:hidden sm:hidden">إضافة</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] sm:text-xs transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
-            title={isExpanded ? 'طي الجدول' : 'توسيع الجدول'}
-          >
-            <span className="font-black">
-              {isExpanded ? 'طي' : 'عرض'}
-            </span>
-            {isExpanded ? <ChevronUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-          </button>
+        <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+          <h3 className="text-[11.5px] sm:text-sm xl:text-base font-black tracking-tight leading-tight">
+            جدول عروض الهدايا الترويجية
+          </h3>
+          <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black bg-amber-500 text-white shadow-xs shrink-0 whitespace-nowrap">
+            {giftPromotions.length} {giftPromotions.length === 1 ? 'عرض' : 'عروض'}
+          </span>
         </div>
       </div>
 
-      {/* Collapsible Content */}
-      {isExpanded && (
-        <div className="p-3 sm:p-4">
+      <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={handleOpenAdd}
+            className="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[10px] sm:text-xs rounded-lg sm:rounded-xl flex items-center gap-1 shadow-sm transition-all cursor-pointer shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span className="hidden xs:inline sm:inline">إضافة عرض</span>
+            <span className="xs:hidden sm:hidden">إضافة</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] sm:text-xs transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
+          title={isExpanded ? 'طي الجدول' : 'توسيع الجدول'}
+        >
+          <span className="font-black">
+            {isExpanded ? 'طي' : 'عرض'}
+          </span>
+          {isExpanded ? <ChevronUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+        </button>
+      </div>
+    </div>
+  );
+
+  const collapsibleBody = isExpanded ? (
+    <div className="p-3 sm:p-4">
           {giftPromotions.length === 0 ? (
             <div className="py-8 text-center flex flex-col items-center justify-center">
               <Gift className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-2" />
@@ -358,32 +358,40 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                           </h4>
                         </div>
 
-                        {/* Status Badge */}
+                        {/* Status Badge (Clickable for Admin to toggle active/paused) */}
                         <div className="shrink-0">
-                          {isPaused ? (
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
-                              معطل ⏸️
-                            </span>
-                          ) : isActive ? (
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                              سارٍ ✅
-                            </span>
-                          ) : isUpcoming ? (
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border border-blue-300">
-                              قادم ⏳
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300">
-                              منتهي ⌛
-                            </span>
-                          )}
+                          <button
+                            type="button"
+                            disabled={!isAdmin}
+                            onClick={() => isAdmin && handleToggleStatus(gift)}
+                            className={isAdmin ? 'cursor-pointer hover:opacity-80 active:scale-95 transition-all' : 'cursor-default'}
+                            title={isAdmin ? (isPaused ? 'اضغط لتفعيل الهدية' : 'اضغط لتعطيل الهدية') : undefined}
+                          >
+                            {isPaused ? (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
+                                معطل ⏸️
+                              </span>
+                            ) : isActive ? (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                                سارٍ ✅
+                              </span>
+                            ) : isUpcoming ? (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border border-blue-300">
+                                قادم ⏳
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300">
+                                منتهي ⌛
+                              </span>
+                            )}
+                          </button>
                         </div>
                       </div>
 
                       {/* Gift Product Info Box */}
                       <div className="p-2.5 rounded-xl border bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200 space-y-1">
                         <div className="flex items-center gap-1.5 font-black text-xs">
-                          <Gift className="w-4 h-4 text-amber-500" />
+                          <Gift className="w-4 h-4 text-amber-500 shrink-0" />
                           <span>الهدية المجانية: {giftProdName}</span>
                           {gift.giftProductCode && (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/20">
@@ -405,13 +413,58 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                         <div className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center justify-between">
                           <span>الشرط: {gift.requirementCondition}</span>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] font-bold pt-1 border-t border-slate-200/60 dark:border-slate-800">
-                          <span className="text-slate-500 dark:text-slate-400">
-                            الشرط: {gift.conditionQuantity} {gift.conditionUnit === 'carton' ? 'كارتون' : 'قطعة'}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-amber-500 text-white font-black text-xs shadow-xs">
-                            🎁 {gift.giftQuantityPieces} قطعة
-                          </span>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold pt-1 border-t border-slate-200/60 dark:border-slate-800 flex-wrap">
+                          <div className="inline-flex items-center gap-1">
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickAdjustConditionQty(gift, -1)}
+                                className="w-5 h-5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-black text-xs hover:bg-slate-300 transition-colors flex items-center justify-center cursor-pointer"
+                                title="إنقاص الكمية المشروطة"
+                              >
+                                -
+                              </button>
+                            )}
+                            <span className="text-slate-600 dark:text-slate-300 tabular-nums">
+                              الشرط: {gift.conditionQuantity} {gift.conditionUnit === 'carton' ? 'كارتون' : 'قطعة'}
+                            </span>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickAdjustConditionQty(gift, 1)}
+                                className="w-5 h-5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-black text-xs hover:bg-slate-300 transition-colors flex items-center justify-center cursor-pointer"
+                                title="زيادة الكمية المشروطة"
+                              >
+                                +
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="inline-flex items-center gap-1">
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickAdjustGiftPieces(gift, -1)}
+                                className="w-5 h-5 rounded bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 font-black text-xs hover:bg-amber-300 transition-colors flex items-center justify-center cursor-pointer"
+                                title="إنقاص كمية الهدية"
+                              >
+                                -
+                              </button>
+                            )}
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-500 text-white font-black text-xs shadow-xs tabular-nums">
+                              🎁 {gift.giftQuantityPieces} قطعة
+                            </span>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleQuickAdjustGiftPieces(gift, 1)}
+                                className="w-5 h-5 rounded bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 font-black text-xs hover:bg-amber-300 transition-colors flex items-center justify-center cursor-pointer"
+                                title="زيادة كمية الهدية"
+                              >
+                                +
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -681,10 +734,9 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
             </div>
           )}
         </div>
-      )}
+  ) : null;
 
-      {/* Add / Edit Gift Modal */}
-      {showAddModal && (
+  const modalContent = showAddModal ? (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[150] p-4 animate-in fade-in duration-200">
           <div 
             onClick={e => e.stopPropagation()}
@@ -991,7 +1043,45 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
             </form>
           </div>
         </div>
-      )}
+  ) : null;
+
+  if (splitHeaderMode) {
+    return (
+      <>
+        <div
+          className={`order-1 lg:order-2 w-full h-full rounded-2xl border shadow-sm overflow-hidden transition-all duration-300 ${
+            isDarkMode
+              ? 'bg-slate-900 border-amber-600/30 shadow-amber-950/20'
+              : 'bg-white border-amber-300 shadow-amber-500/10'
+          }`}
+        >
+          {headerBanner}
+        </div>
+        {collapsibleBody && (
+          <div
+            className={`order-1 lg:order-3 lg:col-span-2 w-full rounded-2xl border shadow-lg overflow-hidden transition-all duration-300 ${
+              isDarkMode
+                ? 'bg-slate-900 border-amber-600/30 shadow-amber-950/20'
+                : 'bg-white border-amber-300 shadow-amber-500/10'
+            }`}
+          >
+            {collapsibleBody}
+          </div>
+        )}
+        {modalContent}
+      </>
+    );
+  }
+
+  return (
+    <div className={`w-full rounded-2xl border shadow-lg overflow-hidden transition-all duration-300 ${
+      isDarkMode 
+        ? 'bg-slate-900 border-amber-600/30 shadow-amber-950/20' 
+        : 'bg-white border-amber-300 shadow-amber-500/10'
+    }`}>
+      {headerBanner}
+      {collapsibleBody}
+      {modalContent}
     </div>
   );
 };

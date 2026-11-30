@@ -174,7 +174,6 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     updateProduct, 
     acknowledgePriceChanges,
     uploadProductImage, 
-    addProduct, 
     deleteProduct, 
     deleteAllProducts, 
     isDarkMode, 
@@ -1786,85 +1785,81 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   };
 
   return (
-    <div className={`max-w-6xl mx-auto px-2.5 sm:px-4 py-2 sm:py-4 space-y-2.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
-      
-      {/* 1. Gifts Management Table at the Top of Products Page - Hidden for mohammedsauce */}
-      {!isSauceUser && (
-        <GiftsManagementTable
-          giftPromotions={giftPromotions}
-          productsList={productsList}
-          isAdmin={Boolean(isAdmin)}
-          isDarkMode={isDarkMode}
-          onAddGift={addGiftPromotion}
-          onUpdateGift={updateGiftPromotion}
-          onDeleteGift={deleteGiftPromotion}
-        />
-      )}
+    <div className={`max-w-7xl mx-auto px-2.5 sm:px-4 py-2 sm:py-4 space-y-2.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
 
-      {/* Header Container for Admin & Data Entry (Rafat) */}
-      {(isAdmin || isRafat) && (
-        <div className="bg-slate-100/90 dark:bg-emerald-950/90 backdrop-blur-sm -mx-3 sm:-mx-4 px-3 sm:px-4 py-1.5 shadow-sm space-y-1.5">
-          {/* Header & Description */}
-          <div className={`p-3 sm:p-3.5 rounded-xl border shadow-md flex flex-col md:flex-row items-center justify-between gap-3 ${
-            isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
-          }`}>
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-emerald-600/20 flex items-center justify-center border border-emerald-500/30 shrink-0">
-                <Package className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-black tracking-tight leading-tight">قائمة المنتجات والأصناف</h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                  {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
-                </p>
-              </div>
-            </div>
+      {/* Top Dual Header Row (50% قائمة المنتجات والأصناف | 50% جدول عروض الهدايا الترويجية on desktop/laptop) */}
+      {(isAdmin || isRafat || !isSauceUser) && (
+        <div className={(isAdmin || isRafat) && !isSauceUser ? 'grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3 lg:items-stretch' : 'space-y-2.5'}>
+          {/* Header Container for Admin & Data Entry (Rafat) */}
+          {(isAdmin || isRafat) && (
+            <div className="order-2 lg:order-1 h-full bg-emerald-50/80 dark:bg-emerald-950/70 backdrop-blur-sm rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-1.5 shadow-sm">
+              {/* Header & Description */}
+              <div className={`h-full px-3 sm:px-3.5 py-2.5 rounded-xl border shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5 ${
+                isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
+              }`}>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                    <Package className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm sm:text-base font-black tracking-tight leading-tight">قائمة المنتجات والأصناف</h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                      {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
+                    </p>
+                  </div>
+                </div>
 
-            {/* Admin & Data Entry Action Buttons */}
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              {/* Store Notifications Button */}
-              {renderStoreNotificationsButton('text-[10px]')}
+                {/* Admin & Data Entry Action Buttons */}
+                <div className="flex items-center gap-1.5 flex-wrap justify-center sm:justify-end">
+                  {/* Store Notifications Button */}
+                  {renderStoreNotificationsButton('text-[10px]')}
 
-              {!isRafat && (
-                <button
-                  onClick={exportProductCardsPdf}
-                  className="cursor-pointer px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                >
-                  <Package className="w-3 h-3" />
-                  <span>تصدير PDF (بطاقات)</span>
-                </button>
-              )}
-
-              <button
-                onClick={() => document.getElementById('excel-upload')?.click()}
-                className="cursor-pointer px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-              >
-                <Upload className="w-3 h-3" />
-                <span>رفع جرد</span>
-              </button>
-              <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
-              
-              {!isRafat && (
-                <>
-                  <button
-                    onClick={() => setShowImageUploadModal(true)}
-                    className="cursor-pointer px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                  >
-                    <ImagePlus className="w-3 h-3" />
-                    <span>تغيير صورة</span>
-                  </button>
+                  {!isRafat && (
+                    <button
+                      onClick={exportProductCardsPdf}
+                      className="cursor-pointer px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                    >
+                      <Package className="w-3 h-3" />
+                      <span>تصدير PDF (بطاقات)</span>
+                    </button>
+                  )}
 
                   <button
-                    onClick={addProduct}
-                    className="cursor-pointer px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                    onClick={() => document.getElementById('excel-upload')?.click()}
+                    className="cursor-pointer px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
                   >
-                    <Plus className="w-3 h-3" />
-                    <span>إضافة منتج</span>
+                    <Upload className="w-3 h-3" />
+                    <span>رفع جرد</span>
                   </button>
-                </>
-              )}
+                  <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
+
+                  {!isRafat && (
+                    <button
+                      onClick={() => setShowImageUploadModal(true)}
+                      className="cursor-pointer px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                    >
+                      <ImagePlus className="w-3 h-3" />
+                      <span>تغيير صورة</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* 1. Gifts Management Table - Hidden for mohammedsauce */}
+          {!isSauceUser && (
+            <GiftsManagementTable
+              giftPromotions={giftPromotions}
+              productsList={productsList}
+              isAdmin={Boolean(isAdmin)}
+              isDarkMode={isDarkMode}
+              onAddGift={addGiftPromotion}
+              onUpdateGift={updateGiftPromotion}
+              onDeleteGift={deleteGiftPromotion}
+              splitHeaderMode={Boolean(isAdmin || isRafat)}
+            />
+          )}
         </div>
       )}
 

@@ -281,12 +281,15 @@ const mapDelegateName = (name: string): string => {
 export const isExcludedReportDelegate = (name?: string | null): boolean => {
   if (!name) return false;
   const n = name.trim();
+  const norm = normalizeArabicText(n);
   return (
     n === 'مندوب عام 1' ||
     n === 'مندوب عام 2' ||
     n === 'رأفت جمال' ||
     n === 'محمد الصلصات' ||
-    n.toLowerCase().includes('sauce')
+    n.toLowerCase().includes('sauce') ||
+    norm.includes('شرقاط') ||
+    n.toLowerCase() === 'del6'
   );
 };
 
@@ -336,6 +339,14 @@ interface SalesContextType {
   isLoggedIn: boolean;
   isOnline: boolean;
   pendingSyncCount: number;
+  syncProgress: {
+    isSyncing: boolean;
+    total: number;
+    completed: number;
+    remaining: number;
+    remainingPercentage: number;
+    completedPercentage: number;
+  };
   syncFailureAlert: boolean;
   isPowerSavingMode: boolean;
   isFirestoreQuotaExceeded: boolean;
@@ -3102,6 +3113,34 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const syncInFlightRef = useRef<boolean>(false);
+  const [syncProgress, setSyncProgress] = useState<{
+    isSyncing: boolean;
+    total: number;
+    completed: number;
+    remaining: number;
+    remainingPercentage: number;
+    completedPercentage: number;
+  }>(() => {
+    const initialCount = (() => {
+      try {
+        const raw = localStorage.getItem('pending_sales_entries');
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr.length : 0;
+      } catch {
+        return 0;
+      }
+    })();
+    return {
+      isSyncing: false,
+      total: initialCount,
+      completed: 0,
+      remaining: initialCount,
+      remainingPercentage: initialCount > 0 ? 100 : 0,
+      completedPercentage: 0,
+    };
+  });
+
   const getPendingQueue = (): SalesEntry[] => {
     try {
       const raw = localStorage.getItem('pending_sales_entries');
@@ -3116,56 +3155,94 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       localStorage.setItem('pending_sales_entries', JSON.stringify(queue));
       setPendingSyncCount(queue.length);
+      if (!syncInFlightRef.current) {
+        setSyncProgress({
+          isSyncing: false,
+          total: queue.length,
+          completed: 0,
+          remaining: queue.length,
+          remainingPercentage: queue.length > 0 ? 100 : 0,
+          completedPercentage: 0,
+        });
+      }
     } catch (e) {
       console.error('Error saving pending queue:', e);
     }
   };
 
   const syncPendingEntries = async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || syncInFlightRef.current) return;
     const pending = getPendingQueue();
     if (pending.length === 0) return;
 
+    syncInFlightRef.current = true;
+    const totalPending = pending.length;
+    setSyncProgress({
+      isSyncing: true,
+      total: totalPending,
+      completed: 0,
+      remaining: totalPending,
+      remainingPercentage: 100,
+      completedPercentage: 0,
+    });
+
     try {
-      const remaining: SalesEntry[] = [];
-      
-      // Process pending entries in batches
-      let batch = writeBatch(db);
-      let batchCount = 0;
-      const CHUNK_SIZE = 450;
+      const failedEntries: SalesEntry[] = [];
+      const CHUNK_SIZE = 15;
       let committedCount = 0;
 
-      for (const entry of pending) {
+      for (let i = 0; i < totalPending; i += CHUNK_SIZE) {
+        const chunk = pending.slice(i, i + CHUNK_SIZE);
         try {
-          const entryRef = doc(db, 'sales_entries', entry.id);
-          batch.set(entryRef, entry, { merge: true });
-          batchCount++;
-
-          if (batchCount === CHUNK_SIZE) {
-            await batch.commit();
-            batch = writeBatch(db);
-            committedCount += batchCount;
-            batchCount = 0;
+          const batch = writeBatch(db);
+          for (const entry of chunk) {
+            const entryRef = doc(db, 'sales_entries', entry.id);
+            batch.set(entryRef, entry, { merge: true });
           }
+          await batch.commit();
+          committedCount += chunk.length;
         } catch (err) {
-          console.error('Failed to add entry to batch:', entry.id, err);
-          remaining.push(entry);
+          console.error('Failed to commit pending sync chunk:', err);
+          failedEntries.push(...chunk);
         }
+
+        const unprocessed = pending.slice(i + chunk.length);
+        const remainingQueue = [...failedEntries, ...unprocessed];
+        savePendingQueue(remainingQueue);
+
+        const processedCount = Math.min(totalPending, i + chunk.length);
+        const completedPct = Math.round((processedCount / totalPending) * 100);
+        const remainingPct = Math.max(0, 100 - completedPct);
+
+        setSyncProgress({
+          isSyncing: true,
+          total: totalPending,
+          completed: committedCount,
+          remaining: remainingQueue.length,
+          remainingPercentage: remainingPct,
+          completedPercentage: completedPct,
+        });
       }
 
-      if (batchCount > 0) {
-        await batch.commit();
-        committedCount += batchCount;
-      }
-
-      savePendingQueue(remaining);
-      if (remaining.length === 0 && pending.length > 0) {
+      const finalRemaining = getPendingQueue().length;
+      if (finalRemaining === 0 && totalPending > 0) {
         setUserMessage(`تمت مزامنة ${committedCount} مبيعة معلقة مع قاعدة البيانات بنجاح 🔄✅`);
-      } else if (remaining.length > 0) {
-        setUserMessage(`تمت مزامنة ${committedCount} مبيعة بنجاح، وفشل مزامنة ${remaining.length} مبيعة 🔄⚠️`);
+      } else if (finalRemaining > 0) {
+        setUserMessage(`تمت مزامنة ${committedCount} مبيعة بنجاح، وفشل مزامنة ${finalRemaining} مبيعة 🔄⚠️`);
       }
     } catch (e) {
       console.error('Error in syncPendingEntries:', e);
+    } finally {
+      syncInFlightRef.current = false;
+      const finalRemaining = getPendingQueue().length;
+      setSyncProgress({
+        isSyncing: false,
+        total: finalRemaining,
+        completed: 0,
+        remaining: finalRemaining,
+        remainingPercentage: finalRemaining > 0 ? 100 : 0,
+        completedPercentage: 0,
+      });
     }
   };
 
@@ -3880,6 +3957,10 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         snapshot.forEach((docSnap: any) => {
           const data = docSnap.data() as DelegateAccount;
           if (data && data.username) {
+            const normName = normalizeArabicText(data.delegateName);
+            if (normName.includes('شرقاط') || data.username.trim().toLowerCase() === 'del6') {
+              return;
+            }
             const fixedPhone = getFixedDelegatePhone(data.delegateName, data.delegateCode, data.username);
             accs.push({
               ...data,
@@ -4896,12 +4977,30 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteDelegateAccount = async (username: string) => {
     try {
-      const docId = username.trim().toLowerCase();
-      // Delete the account document completely
+      const cleanUsername = username.trim();
+      const docId = cleanUsername.toLowerCase();
+      // Delete the account document by expected docId
       await deleteDoc(doc(db, 'delegate_accounts', docId));
 
+      // Also delete any Firestore docs matching username (in case doc was stored with an auto-generated ID or different casing)
+      try {
+        const allAccountsSnap = await getDocs(collection(db, 'delegate_accounts'));
+        const deletePromises: Promise<void>[] = [];
+        allAccountsSnap.forEach((d) => {
+          const data = d.data() as DelegateAccount;
+          if (data?.username && data.username.trim().toLowerCase() === docId && d.id !== docId) {
+            deletePromises.push(deleteDoc(d.ref));
+          }
+        });
+        if (deletePromises.length > 0) {
+          await Promise.all(deletePromises);
+        }
+      } catch (cleanupErr) {
+        console.warn('Secondary delegate_accounts cleanup warning:', cleanupErr);
+      }
+
       // Update local state to remove the deleted account
-      setDelegateAccounts(prev => prev.filter(acc => acc.username.toLowerCase() !== docId));
+      setDelegateAccounts(prev => prev.filter(acc => acc.username.trim().toLowerCase() !== docId));
       
       setUserMessage('تم حذف حساب المندوب تماماً من النظام');
     } catch (e) {
@@ -5055,7 +5154,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const accs: DelegateAccount[] = [];
       accountsSnap.forEach((docSnap) => {
         const data = docSnap.data() as DelegateAccount;
-        if (data && data.username) accs.push(data);
+        if (data && data.username) {
+          const normName = normalizeArabicText(data.delegateName);
+          if (normName.includes('شرقاط') || data.username.trim().toLowerCase() === 'del6') {
+            return;
+          }
+          accs.push(data);
+        }
       });
       if (accs.length > 0) {
         const merged = [...accs];
@@ -5419,6 +5524,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isLoggedIn,
         isOnline,
         pendingSyncCount,
+        syncProgress,
         isPowerSavingMode,
         isFirestoreQuotaExceeded,
         powerSavingSyncConfig,

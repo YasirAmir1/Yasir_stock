@@ -1671,6 +1671,59 @@ export const Report11Screen: React.FC = () => {
     }).sort((a, b) => b.dailySalesWeight - a.dailySalesWeight);
   }, [delegateNamesList, getDelegateTableData, unifiedStats]);
 
+  // Scoped metrics for Comprehensive Daily Sales Report KPI cards (branch totals for admin, personal metrics for delegates)
+  const comprehensiveSummaryMetrics = useMemo(() => {
+    if (isAdmin) {
+      return {
+        count: totalAllStats.count,
+        retailCount: totalRetailStats.count,
+        wholesaleCount: totalWholesaleStats.count,
+        weight: totalAllStats.weight,
+        retailWeight: totalRetailStats.weight,
+        wholesaleWeight: totalWholesaleStats.weight,
+        amount: totalAllStats.amount,
+        retailAmount: totalRetailStats.amount,
+        wholesaleAmount: totalWholesaleStats.amount,
+        dailyTarget: supervisorTableData.totals.totalDailyTarget,
+        dailyPct: supervisorTableData.totals.totalDailyPct,
+      };
+    }
+
+    const normUser = normalizeArabic(currentUser?.name || '');
+    const myRetail = retailSalesList.find(s => normalizeArabic(s.name) === normUser) || { count: 0, weight: 0, amount: 0 };
+    const myWholesale = wholesaleSalesList.find(s => normalizeArabic(s.name) === normUser) || { count: 0, weight: 0, amount: 0 };
+    const myAll = allSalesList.find(s => normalizeArabic(s.name) === normUser) || { count: 0, weight: 0, amount: 0 };
+    const myDaily = delegateDailySummaryList.find(d => normalizeArabic(d.name) === normUser);
+    const dailyTarget = myDaily ? myDaily.dailyTarget : getDelegateTableData(currentUser?.name || '').totals.totalDailyTarget;
+    const dailyPct = dailyTarget > 0 ? (myAll.weight / dailyTarget) * 100 : 0;
+
+    return {
+      count: myAll.count,
+      retailCount: myRetail.count,
+      wholesaleCount: myWholesale.count,
+      weight: myAll.weight,
+      retailWeight: myRetail.weight,
+      wholesaleWeight: myWholesale.weight,
+      amount: myAll.amount,
+      retailAmount: myRetail.amount,
+      wholesaleAmount: myWholesale.amount,
+      dailyTarget,
+      dailyPct,
+    };
+  }, [
+    isAdmin,
+    currentUser?.name,
+    totalAllStats,
+    totalRetailStats,
+    totalWholesaleStats,
+    supervisorTableData,
+    retailSalesList,
+    wholesaleSalesList,
+    allSalesList,
+    delegateDailySummaryList,
+    getDelegateTableData,
+  ]);
+
   // Active delegate's total summary for today
   const activeDelegateDailySummary = useMemo(() => {
     const targetName = activeDelegate === '__SUPERVISOR__'
@@ -3215,7 +3268,7 @@ export const Report11Screen: React.FC = () => {
 
   return (
     <PullToRefresh onRefresh={async () => { await refreshAllData(); await new Promise(r => setTimeout(r, 500)); }}>
-      <div className="max-w-7xl mx-auto px-2 sm:px-4 py-4 space-y-5 animate-in fade-in duration-200">
+      <div className="w-full min-w-0 overflow-x-clip max-w-7xl mx-auto px-2 sm:px-4 py-4 space-y-5 animate-in fade-in duration-200">
       
       {/* Daily Sales Completion Bar & Priority Table (Moved from ReportsScreen) */}
       <DailySalesCompletionBar />
@@ -3432,105 +3485,225 @@ export const Report11Screen: React.FC = () => {
       )}
 
       {/* 📊 1. تقرير مبيعات اليوم الشامل (Comprehensive Daily Sales Report) */}
-      <div className="space-y-3 p-3 sm:p-5 bg-slate-900 rounded-2xl border border-slate-800 shadow-xl w-full text-white">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-slate-800/90 p-3 sm:p-4 rounded-xl border border-slate-700 shadow-md">
-          <div>
-            <h3 className="font-black text-white text-base sm:text-lg flex items-center gap-2 flex-wrap">
-              <span>📊 تقرير مبيعات اليوم الشامل</span>
-              <span className="text-xs font-black text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-lg border border-amber-500/30">
-                مفرد + جملة + الكل
-              </span>
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300 font-bold mt-1">
-              التاريخ: {todayDateString}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
-            {/* View Selector Tabs */}
-            <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-700 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setComprehensiveViewTab('three_tables')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  comprehensiveViewTab === 'three_tables'
-                    ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                الجداول الثلاثة
-              </button>
-              <button
-                type="button"
-                onClick={() => setComprehensiveViewTab('all')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  comprehensiveViewTab === 'all'
-                    ? 'bg-amber-600 text-white font-black shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                الكل
-              </button>
-              <button
-                type="button"
-                onClick={() => setComprehensiveViewTab('retail')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  comprehensiveViewTab === 'retail'
-                    ? 'bg-emerald-600 text-white font-black shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                المفرد
-              </button>
-              <button
-                type="button"
-                onClick={() => setComprehensiveViewTab('wholesale')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  comprehensiveViewTab === 'wholesale'
-                    ? 'bg-indigo-600 text-white font-black shadow-xs'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                الجملة
-              </button>
+      <div
+        className={`space-y-4 p-2.5 sm:p-5 rounded-2xl border shadow-sm w-full min-w-0 transition-colors ${
+          isDarkMode
+            ? 'bg-slate-900 border-slate-800 text-slate-100'
+            : 'bg-white border-slate-200/90 text-slate-900'
+        }`}
+      >
+        {/* Header Row */}
+        <div
+          className={`flex flex-col gap-3 pb-3.5 border-b ${
+            isDarkMode ? 'border-slate-800' : 'border-slate-100'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <TrendingUp className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white leading-snug truncate">
+                  {isAdmin ? 'تقرير مبيعات اليوم الشامل' : 'تقرير مبيعاتك اليومي'}
+                </h3>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 flex-wrap mt-0.5">
+                  {!isAdmin && currentUser?.name && (
+                    <>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                        {currentUser.name}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
+                  <span>مفرد وجملة</span>
+                  <span aria-hidden="true">·</span>
+                  <span dir="ltr" className="font-mono tabular-nums">
+                    {todayDateString}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Collapse/Expand Toggle */}
             <button
               type="button"
               onClick={() => setIsComprehensiveCollapsed(prev => !prev)}
-              className="p-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors cursor-pointer"
-              title={isComprehensiveCollapsed ? 'توسيع التقرير الشامل' : 'طي التقرير الشامل'}
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                  : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+              }`}
+              title={isComprehensiveCollapsed ? 'عرض جداول التفاصيل' : 'إخفاء جداول التفاصيل'}
             >
-              {isComprehensiveCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+              <span>{isComprehensiveCollapsed ? 'عرض الجداول' : 'إخفاء الجداول'}</span>
+              {isComprehensiveCollapsed ? (
+                <ChevronDown className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronUp className="w-4 h-4 shrink-0" />
+              )}
             </button>
+          </div>
+
+          {/* Segmented View Tabs */}
+          <div
+            className={`flex items-center gap-1 p-1 rounded-xl border w-full sm:w-fit ${
+              isDarkMode
+                ? 'bg-slate-950/80 border-slate-800'
+                : 'bg-slate-100/90 border-slate-200/80'
+            }`}
+          >
+            {[
+              { id: 'all' as const, label: 'الكل', activeClass: 'bg-amber-500 text-slate-950 shadow-xs' },
+              { id: 'retail' as const, label: 'المفرد', activeClass: 'bg-emerald-600 text-white shadow-xs' },
+              { id: 'wholesale' as const, label: 'الجملة', activeClass: 'bg-indigo-600 text-white shadow-xs' },
+              {
+                id: 'three_tables' as const,
+                label: 'الجداول الثلاثة',
+                activeClass: isDarkMode
+                  ? 'bg-slate-800 text-white shadow-xs'
+                  : 'bg-white text-slate-900 shadow-xs',
+              },
+            ].map(tab => {
+              const isActive = comprehensiveViewTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setComprehensiveViewTab(tab.id);
+                    setIsComprehensiveCollapsed(false);
+                  }}
+                  className={`flex-1 sm:flex-initial min-h-[36px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition-all cursor-pointer text-center ${
+                    isActive
+                      ? tab.activeClass
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Quick KPI stats row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 text-center">
-          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-800/90 border border-slate-700/80">
-            <span className="text-[11px] text-slate-400 block font-bold">إجمالي الفواتير</span>
-            <span className="text-base sm:text-xl font-black text-white">{totalAllStats.count}</span>
-            <span className="text-[10px] text-slate-400 block">مفرد ({totalRetailStats.count}) + جملة ({totalWholesaleStats.count})</span>
+        {/* KPI Metric Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          {/* Card 1: Invoices */}
+          <div
+            className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between gap-2 text-right ${
+              isDarkMode
+                ? 'bg-slate-800/50 border-slate-700/70'
+                : 'bg-slate-50/70 border-slate-200/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                {isAdmin ? 'إجمالي الفواتير' : 'فواتير اليوم'}
+              </span>
+              <Receipt className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white leading-none">
+              {comprehensiveSummaryMetrics.count}
+              <span className="font-sans text-[11px] font-bold text-slate-400 mr-1">فاتورة</span>
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+              مفرد {comprehensiveSummaryMetrics.retailCount} · جملة {comprehensiveSummaryMetrics.wholesaleCount}
+            </div>
           </div>
 
-          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-800/90 border border-slate-700/80">
-            <span className="text-[11px] text-slate-400 block font-bold">إجمالي الوزن لليوم</span>
-            <span className="text-base sm:text-xl font-black text-amber-400">{formatWithCommas(Math.round(totalAllStats.weight), true)} <span className="text-xs font-normal">كغم</span></span>
-            <span className="text-[10px] text-slate-400 block">مفرد ({formatWithCommas(Math.round(totalRetailStats.weight))}) + جملة ({formatWithCommas(Math.round(totalWholesaleStats.weight))})</span>
+          {/* Card 2: Weight */}
+          <div
+            className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between gap-2 text-right ${
+              isDarkMode
+                ? 'bg-slate-800/50 border-slate-700/70'
+                : 'bg-slate-50/70 border-slate-200/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                {isAdmin ? 'إجمالي الوزن لليوم' : 'وزن مبيعاتك'}
+              </span>
+              <Scale className="w-4 h-4 text-amber-500 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-none">
+              {formatWithCommas(Math.round(comprehensiveSummaryMetrics.weight), true)}
+              <span className="font-sans text-[11px] font-bold text-slate-400 mr-1">كغم</span>
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              مفرد {formatWithCommas(Math.round(comprehensiveSummaryMetrics.retailWeight))} · جملة {formatWithCommas(Math.round(comprehensiveSummaryMetrics.wholesaleWeight))}
+            </div>
           </div>
 
-          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-800/90 border border-slate-700/80">
-            <span className="text-[11px] text-slate-400 block font-bold">إجمالي المبيعات نقدياً</span>
-            <span className="text-base sm:text-xl font-black text-emerald-400">{formatWithCommas(totalAllStats.amount, true)} <span className="text-xs font-normal">د.ع</span></span>
-            <span className="text-[10px] text-slate-400 block">حسب أسعار المنتجات</span>
+          {/* Card 3: Cash Total */}
+          <div
+            className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between gap-2 text-right ${
+              isDarkMode
+                ? 'bg-slate-800/50 border-slate-700/70'
+                : 'bg-slate-50/70 border-slate-200/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                {isAdmin ? 'إجمالي المبيعات نقدياً' : 'مبيعاتك نقدياً'}
+              </span>
+              <Coins className="w-4 h-4 text-emerald-500 shrink-0" />
+            </div>
+            <div className="text-lg sm:text-2xl font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400 leading-none truncate">
+              {formatWithCommas(comprehensiveSummaryMetrics.amount, true)}
+              <span className="font-sans text-[11px] font-bold text-slate-400 mr-1">د.ع</span>
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              حسب أسعار المنتجات
+            </div>
           </div>
 
-          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-800/90 border border-slate-700/80">
-            <span className="text-[11px] text-slate-400 block font-bold">الهدف اليومي للفرع</span>
-            <span className="text-base sm:text-xl font-black text-indigo-400">{formatWithCommas(Math.round(supervisorTableData.totals.totalDailyTarget), true)} <span className="text-xs font-normal">كغم</span></span>
-            <span className="text-[10px] text-slate-400 block">نسبة التحقيق: {supervisorTableData.totals.totalDailyPct.toFixed(0)}%</span>
+          {/* Card 4: Daily Target & Achievement Bar */}
+          <div
+            className={`p-3 sm:p-3.5 rounded-xl border flex flex-col justify-between gap-2 text-right ${
+              isDarkMode
+                ? 'bg-slate-800/50 border-slate-700/70'
+                : 'bg-slate-50/70 border-slate-200/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                {isAdmin ? 'الهدف اليومي للفرع' : 'هدفك اليومي'}
+              </span>
+              <Target className="w-4 h-4 text-indigo-500 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400 leading-none">
+              {formatWithCommas(Math.round(comprehensiveSummaryMetrics.dailyTarget), true)}
+              <span className="font-sans text-[11px] font-bold text-slate-400 mr-1">كغم</span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400">نسبة التحقيق</span>
+                <span
+                  className={`font-black ${
+                    comprehensiveSummaryMetrics.dailyPct >= 100
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : comprehensiveSummaryMetrics.dailyPct >= 50
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {comprehensiveSummaryMetrics.dailyPct.toFixed(0)}%
+                </span>
+              </div>
+              <div className={`h-1.5 w-full rounded-full overflow-hidden ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}>
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    comprehensiveSummaryMetrics.dailyPct >= 100
+                      ? 'bg-emerald-500'
+                      : comprehensiveSummaryMetrics.dailyPct >= 50
+                      ? 'bg-amber-500'
+                      : 'bg-indigo-500'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(0, comprehensiveSummaryMetrics.dailyPct))}%` }}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -3539,54 +3712,66 @@ export const Report11Screen: React.FC = () => {
           <div className="space-y-4 pt-1 animate-in fade-in duration-200">
             {/* 1. Retail Sales Table */}
             {(comprehensiveViewTab === 'three_tables' || comprehensiveViewTab === 'retail') && (
-              <div className="bg-slate-800 rounded-xl p-2 sm:p-4 text-white shadow-lg border border-slate-700/60 w-full">
-                <h4 className="font-black mb-2 text-sm sm:text-base text-emerald-400 flex items-center gap-1.5">
-                  <span>🛒</span>
+              <div
+                className={`rounded-xl p-2 sm:p-4 border w-full min-w-0 ${
+                  isDarkMode
+                    ? 'bg-slate-800/60 border-slate-700/80 text-white'
+                    : 'bg-slate-50/70 border-slate-200 text-slate-900'
+                }`}
+              >
+                <h4 className="font-black mb-2 text-sm sm:text-base text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                  <ShoppingBag className="w-4 h-4 shrink-0" />
                   <span>جدول مبيعات المفرد (لليوم)</span>
                 </h4>
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full min-w-full text-xs sm:text-sm font-bold text-center border-collapse border border-white/30">
+                <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                  <table className="w-full table-fixed sm:table-auto text-[11px] sm:text-sm font-bold text-center border-collapse">
                     <thead>
-                      <tr className="border-b border-white/30 text-white bg-slate-900/80 font-black">
-                        <th className="py-2 px-2 border border-white/30">المندوب</th>
-                        <th className="py-2 px-2 border border-white/30">عدد الفواتير</th>
-                        <th className="py-2 px-2 border border-white/30">الوزن (كجم)</th>
-                        <th className="py-2 px-2 border border-white/30">المبلغ</th>
+                      <tr className={isDarkMode ? 'bg-slate-900/90 text-slate-200 border-b border-slate-700' : 'bg-slate-100 text-slate-800 border-b border-slate-200'}>
+                        <th className="w-[34%] sm:w-auto py-2 px-1.5 sm:px-3 text-right sm:text-center">المندوب</th>
+                        <th className="w-[15%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden">فواتير</span>
+                          <span className="hidden sm:inline">عدد الفواتير</span>
+                        </th>
+                        <th className="w-[22%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden leading-tight block">الوزن<span className="block text-[9px] font-semibold opacity-75">(كجم)</span></span>
+                          <span className="hidden sm:inline">الوزن (كجم)</span>
+                        </th>
+                        <th className="w-[29%] sm:w-auto py-2 px-1 sm:px-2.5">المبلغ</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700/70">
                       {(isAdmin ? retailSalesList : retailSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))).map(s => (
-                        <tr key={s.name} className={`border-b border-white/20 font-bold transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-950/40 hover:bg-emerald-900/50' : 'hover:bg-slate-700/50'}`}>
-                          <td className={`py-2 px-2 font-black border border-white/20 transition-colors ${
-                            isDelegateCompleted(s.name) ? 'bg-emerald-500/25 text-emerald-300' : ''
+                        <tr key={s.name} className={`transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-500/10' : isDarkMode ? 'hover:bg-slate-700/40' : 'hover:bg-white'}`}>
+                          <td className={`py-2 px-1.5 sm:px-3 font-black text-right sm:text-center ${
+                            isDelegateCompleted(s.name) ? 'text-emerald-600 dark:text-emerald-300' : ''
                           }`}>
-                            <div className="flex items-center justify-center gap-1.5">
-                              <span className={isDelegateCompleted(s.name) ? 'text-emerald-300 font-black' : ''}>{s.name}</span>
+                            <div className="flex flex-col items-start sm:flex-row sm:items-center sm:justify-center gap-0.5 sm:gap-1.5 min-w-0">
+                              <span className="truncate max-w-full">{s.name}</span>
                               {isDelegateCompleted(s.name) && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500 text-slate-950 shrink-0 shadow-xs">
-                                  <Check className="w-3 h-3 text-slate-950 font-black" />
+                                <span className="inline-flex items-center gap-0.5 text-[9.5px] sm:text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                  <Check className="w-3 h-3" />
                                   <span>مكتمل</span>
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className={`py-2 px-2 font-black border border-white/20 ${s.count < 1 ? 'text-red-400' : ''}`}>{s.count}</td>
-                          <td className="py-2 px-2 font-bold border border-white/20">{formatWithCommas(Number(s.weight.toFixed(0)), true)}</td>
-                          <td className="py-2 px-2 font-black border border-white/20">{formatWithCommas(s.amount, true)}</td>
+                          <td className={`py-2 px-1 sm:px-2.5 font-black tabular-nums ${s.count < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{s.count}</td>
+                          <td className="py-2 px-1 sm:px-2.5 font-bold tabular-nums">{formatWithCommas(Number(s.weight.toFixed(0)), true)}</td>
+                          <td className="py-2 px-1 sm:px-2.5 font-black tabular-nums">{formatWithCommas(s.amount, true)}</td>
                         </tr>
                       ))}
-                      <tr className="border-t-2 border-white/40 bg-slate-900 font-black text-xs sm:text-sm">
-                        <td className="py-2 px-2 text-emerald-300 border border-white/30">
-                          {isAdmin ? 'إجمالي المفرد' : `مبيعات المفرد لـ ${currentUser?.name}`}
+                      <tr className={`border-t-2 font-black text-[11px] sm:text-sm ${isDarkMode ? 'border-slate-600 bg-slate-900 text-emerald-300' : 'border-slate-300 bg-emerald-50/70 text-emerald-800'}`}>
+                        <td className="py-2 px-1.5 sm:px-3 text-right sm:text-center">
+                          {isAdmin ? 'إجمالي المفرد' : `مفرد ${currentUser?.name}`}
                         </td>
-                        <td className={`py-2 px-2 border border-white/30 ${(isAdmin ? totalRetailStats.count : (retailSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.count || 0)) < 1 ? 'text-red-400' : ''}`}>
-                          {isAdmin ? totalRetailStats.count : (retailSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.count || 0)}
+                        <td className={`py-2 px-1 sm:px-2.5 tabular-nums ${comprehensiveSummaryMetrics.retailCount < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
+                          {comprehensiveSummaryMetrics.retailCount}
                         </td>
-                        <td className="py-2 px-2 border border-white/30">
-                          {formatWithCommas(Number((isAdmin ? totalRetailStats.weight : (retailSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.weight || 0)).toFixed(0)), true)}
+                        <td className="py-2 px-1 sm:px-2.5 tabular-nums">
+                          {formatWithCommas(Number(comprehensiveSummaryMetrics.retailWeight.toFixed(0)), true)}
                         </td>
-                        <td className="py-2 px-2 border border-white/30">
-                          {formatWithCommas(isAdmin ? totalRetailStats.amount : (retailSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.amount || 0), true)}
+                        <td className="py-2 px-1 sm:px-2.5 tabular-nums">
+                          {formatWithCommas(comprehensiveSummaryMetrics.retailAmount, true)}
                         </td>
                       </tr>
                     </tbody>
@@ -3597,54 +3782,66 @@ export const Report11Screen: React.FC = () => {
 
             {/* 2. Wholesale Sales Table */}
             {(comprehensiveViewTab === 'three_tables' || comprehensiveViewTab === 'wholesale') && (
-              <div className="bg-slate-800 rounded-xl p-2 sm:p-4 text-white shadow-lg border border-slate-700/60 w-full">
-                <h4 className="font-black mb-2 text-sm sm:text-base text-indigo-400 flex items-center gap-1.5">
-                  <span>📦</span>
+              <div
+                className={`rounded-xl p-2 sm:p-4 border w-full min-w-0 ${
+                  isDarkMode
+                    ? 'bg-slate-800/60 border-slate-700/80 text-white'
+                    : 'bg-slate-50/70 border-slate-200 text-slate-900'
+                }`}
+              >
+                <h4 className="font-black mb-2 text-sm sm:text-base text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                  <Package className="w-4 h-4 shrink-0" />
                   <span>جدول مبيعات الجملة (لليوم)</span>
                 </h4>
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full min-w-full text-xs sm:text-sm font-bold text-center border-collapse border border-white/30">
+                <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                  <table className="w-full table-fixed sm:table-auto text-[11px] sm:text-sm font-bold text-center border-collapse">
                     <thead>
-                      <tr className="border-b border-white/30 text-white bg-slate-900/80 font-black">
-                        <th className="py-2 px-2 border border-white/30">المندوب</th>
-                        <th className="py-2 px-2 border border-white/30">عدد الفواتير</th>
-                        <th className="py-2 px-2 border border-white/30">الوزن (كجم)</th>
-                        <th className="py-2 px-2 border border-white/30">المبلغ</th>
+                      <tr className={isDarkMode ? 'bg-slate-900/90 text-slate-200 border-b border-slate-700' : 'bg-slate-100 text-slate-800 border-b border-slate-200'}>
+                        <th className="w-[34%] sm:w-auto py-2 px-1.5 sm:px-3 text-right sm:text-center">المندوب</th>
+                        <th className="w-[15%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden">فواتير</span>
+                          <span className="hidden sm:inline">عدد الفواتير</span>
+                        </th>
+                        <th className="w-[22%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden leading-tight block">الوزن<span className="block text-[9px] font-semibold opacity-75">(كجم)</span></span>
+                          <span className="hidden sm:inline">الوزن (كجم)</span>
+                        </th>
+                        <th className="w-[29%] sm:w-auto py-2 px-1 sm:px-2.5">المبلغ</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700/70">
                       {(isAdmin ? wholesaleSalesList : wholesaleSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))).map(s => (
-                        <tr key={s.name} className={`border-b border-white/20 font-bold transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-950/40 hover:bg-emerald-900/50' : 'hover:bg-slate-700/50'}`}>
-                          <td className={`py-2 px-2 font-black border border-white/20 transition-colors ${
-                            isDelegateCompleted(s.name) ? 'bg-emerald-500/25 text-emerald-300' : ''
+                        <tr key={s.name} className={`transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-500/10' : isDarkMode ? 'hover:bg-slate-700/40' : 'hover:bg-white'}`}>
+                          <td className={`py-2 px-1.5 sm:px-3 font-black text-right sm:text-center ${
+                            isDelegateCompleted(s.name) ? 'text-emerald-600 dark:text-emerald-300' : ''
                           }`}>
-                            <div className="flex items-center justify-center gap-1.5">
-                              <span className={isDelegateCompleted(s.name) ? 'text-emerald-300 font-black' : ''}>{s.name}</span>
+                            <div className="flex flex-col items-start sm:flex-row sm:items-center sm:justify-center gap-0.5 sm:gap-1.5 min-w-0">
+                              <span className="truncate max-w-full">{s.name}</span>
                               {isDelegateCompleted(s.name) && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500 text-slate-950 shrink-0 shadow-xs">
-                                  <Check className="w-3 h-3 text-slate-950 font-black" />
+                                <span className="inline-flex items-center gap-0.5 text-[9.5px] sm:text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                  <Check className="w-3 h-3" />
                                   <span>مكتمل</span>
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className={`py-2 px-2 font-black border border-white/20 ${s.count < 1 ? 'text-red-400' : ''}`}>{s.count}</td>
-                          <td className="py-2 px-2 font-bold border border-white/20">{formatWithCommas(Number(s.weight.toFixed(0)), true)}</td>
-                          <td className="py-2 px-2 font-black border border-white/20">{formatWithCommas(s.amount, true)}</td>
+                          <td className={`py-2 px-1 sm:px-2.5 font-black tabular-nums ${s.count < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{s.count}</td>
+                          <td className="py-2 px-1 sm:px-2.5 font-bold tabular-nums">{formatWithCommas(Number(s.weight.toFixed(0)), true)}</td>
+                          <td className="py-2 px-1 sm:px-2.5 font-black tabular-nums">{formatWithCommas(s.amount, true)}</td>
                         </tr>
                       ))}
-                      <tr className="border-t-2 border-white/40 bg-slate-900 font-black text-xs sm:text-sm">
-                        <td className="py-2 px-2 text-indigo-300 border border-white/30">
-                          {isAdmin ? 'إجمالي الجملة' : `مبيعات الجملة لـ ${currentUser?.name}`}
+                      <tr className={`border-t-2 font-black text-[11px] sm:text-sm ${isDarkMode ? 'border-slate-600 bg-slate-900 text-indigo-300' : 'border-slate-300 bg-indigo-50/70 text-indigo-800'}`}>
+                        <td className="py-2 px-1.5 sm:px-3 text-right sm:text-center">
+                          {isAdmin ? 'إجمالي الجملة' : `جملة ${currentUser?.name}`}
                         </td>
-                        <td className={`py-2 px-2 border border-white/30 ${(isAdmin ? totalWholesaleStats.count : (wholesaleSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.count || 0)) < 1 ? 'text-red-400' : ''}`}>
-                          {isAdmin ? totalWholesaleStats.count : (wholesaleSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.count || 0)}
+                        <td className={`py-2 px-1 sm:px-2.5 tabular-nums ${comprehensiveSummaryMetrics.wholesaleCount < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
+                          {comprehensiveSummaryMetrics.wholesaleCount}
                         </td>
-                        <td className="py-2 px-2 border border-white/30">
-                          {formatWithCommas(Number((isAdmin ? totalWholesaleStats.weight : (wholesaleSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.weight || 0)).toFixed(0)), true)}
+                        <td className="py-2 px-1 sm:px-2.5 tabular-nums">
+                          {formatWithCommas(Number(comprehensiveSummaryMetrics.wholesaleWeight.toFixed(0)), true)}
                         </td>
-                        <td className="py-2 px-2 border border-white/30">
-                          {formatWithCommas(isAdmin ? totalWholesaleStats.amount : (wholesaleSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.amount || 0), true)}
+                        <td className="py-2 px-1 sm:px-2.5 tabular-nums">
+                          {formatWithCommas(comprehensiveSummaryMetrics.wholesaleAmount, true)}
                         </td>
                       </tr>
                     </tbody>
@@ -3655,17 +3852,24 @@ export const Report11Screen: React.FC = () => {
 
             {/* 3. All Sales Summary Table */}
             {(comprehensiveViewTab === 'three_tables' || comprehensiveViewTab === 'all') && (
-              <div ref={allSalesTableRef} className="bg-amber-950/70 border border-amber-600/60 rounded-xl p-2 sm:p-4 text-white shadow-lg w-full">
+              <div
+                ref={allSalesTableRef}
+                className={`rounded-xl p-2 sm:p-4 border w-full min-w-0 ${
+                  isDarkMode
+                    ? 'bg-amber-950/35 border-amber-500/40 text-white'
+                    : 'bg-amber-50/50 border-amber-200 text-slate-900'
+                }`}
+              >
                 <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-                  <h4 className="font-black text-sm sm:text-base text-amber-400 flex items-center gap-1.5">
-                    <span>🏆</span>
+                  <h4 className="font-black text-sm sm:text-base text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                    <Award className="w-4 h-4 shrink-0" />
                     <span>جدول مبيعات الكل (مفرد + جملة)</span>
                   </h4>
                   {isAdmin && (
                     <button
                       type="button"
                       onClick={handleExportAllSalesTableJpeg}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
                       title="إرسال صورة التقرير بصيغة JPEG إلى واتساب"
                     >
                       <MessageCircle className="w-4 h-4" />
@@ -3673,49 +3877,58 @@ export const Report11Screen: React.FC = () => {
                     </button>
                   )}
                 </div>
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full min-w-full text-xs sm:text-sm font-bold text-center border-collapse border border-white/30">
+                <div className={`w-full overflow-x-auto rounded-lg border ${isDarkMode ? 'border-amber-500/30' : 'border-amber-200'}`}>
+                  <table className="w-full table-fixed sm:table-auto text-[11px] sm:text-sm font-bold text-center border-collapse">
                     <thead>
-                      <tr className="border-b border-white/30 text-amber-200 bg-amber-900/60 font-black">
-                        <th className="py-2 px-2 border border-white/30">المندوب</th>
-                        <th className="py-2 px-2 border border-white/30">إجمالي الفواتير</th>
-                        <th className="py-2 px-2 border border-white/30">إجمالي الوزن (كجم)</th>
-                        <th className="py-2 px-2 border border-white/30">إجمالي المبلغ</th>
+                      <tr className={isDarkMode ? 'bg-amber-900/40 text-amber-200 border-b border-amber-500/30' : 'bg-amber-100/80 text-amber-900 border-b border-amber-200'}>
+                        <th className="w-[34%] sm:w-auto py-2 px-1.5 sm:px-3 text-right sm:text-center">المندوب</th>
+                        <th className="w-[15%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden">فواتير</span>
+                          <span className="hidden sm:inline">إجمالي الفواتير</span>
+                        </th>
+                        <th className="w-[22%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden leading-tight block">الوزن<span className="block text-[9px] font-semibold opacity-75">(كجم)</span></span>
+                          <span className="hidden sm:inline">إجمالي الوزن (كجم)</span>
+                        </th>
+                        <th className="w-[29%] sm:w-auto py-2 px-1 sm:px-2.5">
+                          <span className="sm:hidden">المبلغ</span>
+                          <span className="hidden sm:inline">إجمالي المبلغ</span>
+                        </th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className={`divide-y ${isDarkMode ? 'divide-amber-500/20' : 'divide-amber-200/70'}`}>
                       {(isAdmin ? allSalesList : allSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))).map(s => (
-                        <tr key={s.name} className={`border-b border-white/20 font-bold transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-950/40 hover:bg-emerald-900/50' : 'hover:bg-amber-800/40'}`}>
-                          <td className={`py-2 px-2 font-black border border-white/20 transition-colors ${
-                            isDelegateCompleted(s.name) ? 'bg-emerald-500/25 text-emerald-300' : ''
+                        <tr key={s.name} className={`transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-500/10' : isDarkMode ? 'hover:bg-amber-900/25' : 'hover:bg-white/70'}`}>
+                          <td className={`py-2 px-1.5 sm:px-3 font-black text-right sm:text-center ${
+                            isDelegateCompleted(s.name) ? 'text-emerald-600 dark:text-emerald-300' : ''
                           }`}>
-                            <div className="flex items-center justify-center gap-1.5">
-                              <span className={isDelegateCompleted(s.name) ? 'text-emerald-300 font-black' : ''}>{s.name}</span>
+                            <div className="flex flex-col items-start sm:flex-row sm:items-center sm:justify-center gap-0.5 sm:gap-1.5 min-w-0">
+                              <span className="truncate max-w-full">{s.name}</span>
                               {isDelegateCompleted(s.name) && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500 text-slate-950 shrink-0 shadow-xs">
-                                  <Check className="w-3 h-3 text-slate-950 font-black" />
+                                <span className="inline-flex items-center gap-0.5 text-[9.5px] sm:text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                  <Check className="w-3 h-3" />
                                   <span>مكتمل</span>
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className={`py-2 px-2 font-black border border-white/20 ${s.count < 1 ? 'text-red-400' : ''}`}>{s.count}</td>
-                          <td className="py-2 px-2 font-bold border border-white/20">{formatWithCommas(Number(s.weight.toFixed(0)), true)}</td>
-                          <td className="py-2 px-2 font-black border border-white/20">{formatWithCommas(s.amount, true)}</td>
+                          <td className={`py-2 px-1 sm:px-2.5 font-black tabular-nums ${s.count < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{s.count}</td>
+                          <td className="py-2 px-1 sm:px-2.5 font-bold tabular-nums">{formatWithCommas(Number(s.weight.toFixed(0)), true)}</td>
+                          <td className="py-2 px-1 sm:px-2.5 font-black tabular-nums">{formatWithCommas(s.amount, true)}</td>
                         </tr>
                       ))}
-                      <tr className="border-t-2 border-white/40 bg-amber-950 font-black text-amber-300 text-xs sm:text-sm">
-                        <td className="py-2 px-2 border border-white/30">
-                          {isAdmin ? 'الإجمالي الكلي' : `إجمالي مبيعات ${currentUser?.name}`}
+                      <tr className={`border-t-2 font-black text-[11px] sm:text-sm ${isDarkMode ? 'border-amber-500/40 bg-amber-950 text-amber-300' : 'border-amber-300 bg-amber-100/70 text-amber-900'}`}>
+                        <td className="py-2 px-1.5 sm:px-3 text-right sm:text-center">
+                          {isAdmin ? 'الإجمالي الكلي' : `إجمالي ${currentUser?.name}`}
                         </td>
-                        <td className={`py-2 px-2 border border-white/30 ${(isAdmin ? totalAllStats.count : (allSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.count || 0)) < 1 ? 'text-red-400' : ''}`}>
-                          {isAdmin ? totalAllStats.count : (allSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.count || 0)}
+                        <td className={`py-2 px-1 sm:px-2.5 tabular-nums ${comprehensiveSummaryMetrics.count < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
+                          {comprehensiveSummaryMetrics.count}
                         </td>
-                        <td className="py-2 px-2 border border-white/30">
-                          {formatWithCommas(Number((isAdmin ? totalAllStats.weight : (allSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.weight || 0)).toFixed(0)), true)}
+                        <td className="py-2 px-1 sm:px-2.5 tabular-nums">
+                          {formatWithCommas(Number(comprehensiveSummaryMetrics.weight.toFixed(0)), true)}
                         </td>
-                        <td className="py-2 px-2 border border-white/30">
-                          {formatWithCommas(isAdmin ? totalAllStats.amount : (allSalesList.find(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))?.amount || 0), true)}
+                        <td className="py-2 px-1 sm:px-2.5 tabular-nums">
+                          {formatWithCommas(comprehensiveSummaryMetrics.amount, true)}
                         </td>
                       </tr>
                     </tbody>

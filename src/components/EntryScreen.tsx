@@ -5,7 +5,7 @@ import { db } from '../lib/firebase';
 import { collection, query, where, doc, setDoc } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
 import { GridRow, SalesEntry } from '../types';
-import { Star, Save, Plus, Trash2, Check, AlertCircle, AlertTriangle, Pencil, X, Download, ShoppingCart, Package, Printer, MessageCircle, Clock, RotateCcw, RefreshCw, UserCheck, Shield, Calendar, ChevronDown, ChevronUp, Scale, Phone, Store, ShoppingBag, TrendingUp, MapPin, FileText, CreditCard, Search, ArrowLeftRight, Receipt } from 'lucide-react';
+import { Star, Save, Plus, Trash2, Check, AlertCircle, AlertTriangle, Pencil, X, Download, ShoppingCart, Package, Printer, MessageCircle, Clock, RotateCcw, RefreshCw, UserCheck, Shield, ChevronDown, ChevronUp, Scale, Phone, Store, ShoppingBag, TrendingUp, MapPin, FileText, CreditCard, Search, ArrowLeftRight, Receipt } from 'lucide-react';
 import { DelegateLoginModal } from './DelegateLoginModal';
 import { parseArabicDigits, parseArabicNumber, formatWithCommas, getInvoiceKey } from '../utils/numberUtils';
 import { getFormattedWeekday } from '../utils/dateUtils';
@@ -1872,295 +1872,220 @@ export const EntryScreen: React.FC = () => {
 
   return (
     <PullToRefresh onRefresh={async () => { await refreshAllData(); await new Promise(r => setTimeout(r, 500)); }}>
-      <div className="p-2.5 sm:p-4 max-w-5xl mx-auto space-y-2.5 sm:space-y-3.5 dir-rtl text-slate-900 dark:text-slate-100">
+      <div className="w-full min-w-0 overflow-x-clip p-2 sm:p-4 max-w-5xl mx-auto space-y-2.5 sm:space-y-3.5 dir-rtl text-slate-900 dark:text-slate-100">
       <DelegateLoginModal isOpen={showLoginModal} onClose={() => setShowLoginModal(false)} />
       {/* Comprehensive Live Daily Performance Card */}
-      <div className={`w-full rounded-2xl shadow-sm border transition-all duration-300 overflow-hidden ${
+      <div className={`w-full min-w-0 rounded-2xl shadow-sm border transition-all duration-300 overflow-hidden ${
         isDarkMode 
           ? 'bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950/80 border-emerald-500/30 text-white' 
           : 'bg-white border-slate-200/90 text-slate-800 shadow-sm'
       }`}>
-        {/* Card Header */}
-        <div className={`px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 border-b transition-colors ${
+        {/* Compact Single-Row Card Header */}
+        <div className={`px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 border-b transition-colors ${
           isDarkMode 
             ? 'border-white/10 bg-black/25' 
             : 'border-emerald-100 bg-emerald-50/70'
         }`}>
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          <div className="min-w-0 flex-1 flex items-center gap-1.5 flex-wrap">
+            <span className={`font-black text-xs sm:text-sm tracking-tight shrink-0 ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
+              ملخص مبيعات اليوم
             </span>
-            <span className={`font-black text-xs sm:text-sm tracking-wide ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
-              ملخص مبيعات وفواتير اليوم
-            </span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold border truncate max-w-[150px] ${
-              isDarkMode 
-                ? 'bg-white/15 text-white border-white/20 backdrop-blur-xs' 
-                : 'bg-white text-emerald-800 border-emerald-200 shadow-2xs'
+            <span className={`text-[10px] sm:text-xs font-bold truncate ${
+              isDarkMode ? 'text-emerald-200/85' : 'text-emerald-800/80'
             }`}>
-              {dailyPerformanceStats.activeDelegateDisplay}
-            </span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold border ${
-              isDarkMode 
-                ? 'bg-emerald-400/20 text-emerald-200 border-emerald-400/30' 
-                : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-            }`}>
-              مسار {dailyPerformanceStats.todayDayName}
+              · {dailyPerformanceStats.activeDelegateDisplay} · مسار {dailyPerformanceStats.todayDayName}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsDashboardCardExpanded(prev => !prev)}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
-                isDarkMode 
-                  ? 'bg-white/10 hover:bg-white/20 text-white' 
-                  : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs'
-              }`}
-              title={isDashboardCardExpanded ? "طي البطاقة" : "عرض التفاصيل"}
-            >
-              <span>{isDashboardCardExpanded ? 'تصغير' : 'توسيع'}</span>
-              {isDashboardCardExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsDashboardCardExpanded(prev => !prev)}
+            className={`shrink-0 flex items-center gap-0.5 px-2 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+              isDarkMode 
+                ? 'bg-white/10 hover:bg-white/20 text-white' 
+                : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs'
+            }`}
+            title={isDashboardCardExpanded ? "طي البطاقة" : "عرض التفاصيل"}
+          >
+            <span>{isDashboardCardExpanded ? 'تصغير' : 'توسيع'}</span>
+            {isDashboardCardExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
         </div>
 
         {/* Collapsible Content */}
         {isDashboardCardExpanded ? (
-          <div className="p-3 sm:p-4 space-y-3.5">
+          <div className="p-2 sm:p-3 space-y-1.5 sm:space-y-2">
             {/* 4 Main Performance Metrics */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2">
               {/* 1. Total Daily Sales (Weight & Price) */}
-              <div className={`p-2.5 sm:p-3 rounded-xl border flex flex-col justify-between transition-colors ${
+              <div className={`min-w-0 px-2 py-1.5 sm:p-2.5 rounded-xl border transition-colors ${
                 isDarkMode 
                   ? 'bg-white/10 hover:bg-white/15 border-white/10 backdrop-blur-xs' 
-                  : 'bg-emerald-50/70 hover:bg-emerald-50 border-emerald-100 shadow-2xs'
+                  : 'bg-emerald-50/70 hover:bg-emerald-50 border-emerald-100'
               }`}>
-                <div className="flex items-center justify-between gap-1 mb-1.5">
+                <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className={`text-[10px] sm:text-[11px] font-bold truncate ${
                     isDarkMode ? 'text-emerald-200' : 'text-emerald-800'
                   }`}>
                     إجمالي مبيعات اليوم
                   </span>
-                  <div className={`p-1 rounded-md shrink-0 ${
-                    isDarkMode ? 'bg-emerald-500/30 text-emerald-200' : 'bg-emerald-600 text-white shadow-2xs'
-                  }`}>
-                    <TrendingUp className="w-3.5 h-3.5" />
-                  </div>
+                  <TrendingUp className={`w-3.5 h-3.5 shrink-0 ${
+                    isDarkMode ? 'text-emerald-300' : 'text-emerald-600'
+                  }`} />
                 </div>
-                <div>
-                  <div className={`text-sm sm:text-base font-black tracking-tight truncate ${
-                    isDarkMode ? 'text-white' : 'text-emerald-950'
-                  }`} title={`${formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} د.ع`}>
-                    {formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} <span className="text-[10px] font-normal opacity-80">د.ع</span>
-                  </div>
-                  <div className={`text-[10px] sm:text-[11px] font-bold mt-0.5 truncate ${
-                    isDarkMode ? 'text-emerald-200/90' : 'text-emerald-700'
-                  }`}>
-                    الوزن: {formatWithCommas(parseFloat(dailyPerformanceStats.totalSalesWeight.toFixed(1)), true)} كجم
-                  </div>
+                <div className={`text-xs sm:text-sm font-black tabular-nums leading-tight truncate ${
+                  isDarkMode ? 'text-white' : 'text-emerald-950'
+                }`} title={`${formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} د.ع`}>
+                  {formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} <span className="text-[9px] font-normal opacity-80">د.ع</span>
+                </div>
+                <div className={`text-[9.5px] sm:text-[10.5px] font-bold tabular-nums leading-tight mt-0.5 truncate ${
+                  isDarkMode ? 'text-emerald-200/85' : 'text-emerald-700'
+                }`}>
+                  الوزن: {formatWithCommas(parseFloat(dailyPerformanceStats.totalSalesWeight.toFixed(1)), true)} كجم
                 </div>
               </div>
 
               {/* 2. Total Invoices Count */}
-              <div className={`p-2.5 sm:p-3 rounded-xl border flex flex-col justify-between transition-colors ${
+              <div className={`min-w-0 px-2 py-1.5 sm:p-2.5 rounded-xl border transition-colors ${
                 isDarkMode 
                   ? 'bg-white/10 hover:bg-white/15 border-white/10 backdrop-blur-xs' 
-                  : 'bg-sky-50/70 hover:bg-sky-50 border-sky-100 shadow-2xs'
+                  : 'bg-sky-50/70 hover:bg-sky-50 border-sky-100'
               }`}>
-                <div className="flex items-center justify-between gap-1 mb-1.5">
+                <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className={`text-[10px] sm:text-[11px] font-bold truncate ${
                     isDarkMode ? 'text-sky-200' : 'text-sky-800'
                   }`}>
-                    عدد الفواتير المنشأة
+                    عدد الفواتير
                   </span>
-                  <div className={`p-1 rounded-md shrink-0 ${
-                    isDarkMode ? 'bg-sky-500/30 text-sky-200' : 'bg-sky-600 text-white shadow-2xs'
-                  }`}>
-                    <FileText className="w-3.5 h-3.5" />
-                  </div>
+                  <FileText className={`w-3.5 h-3.5 shrink-0 ${
+                    isDarkMode ? 'text-sky-300' : 'text-sky-600'
+                  }`} />
                 </div>
-                <div>
-                  <div className={`text-sm sm:text-base font-black tracking-tight truncate ${
-                    isDarkMode ? 'text-white' : 'text-sky-950'
-                  }`}>
-                    {formatWithCommas(dailyPerformanceStats.totalInvoicesCount, true)} <span className="text-[10px] font-normal opacity-80">فاتورة</span>
-                  </div>
-                  <div className={`text-[10px] sm:text-[11px] font-bold mt-0.5 truncate ${
-                    isDarkMode ? 'text-sky-200/90' : 'text-sky-700'
-                  }`}>
-                    مباشر لحظي ⚡
-                  </div>
+                <div className={`text-xs sm:text-sm font-black tabular-nums leading-tight truncate ${
+                  isDarkMode ? 'text-white' : 'text-sky-950'
+                }`}>
+                  {formatWithCommas(dailyPerformanceStats.totalInvoicesCount, true)} <span className="text-[9px] font-normal opacity-80">فاتورة</span>
+                </div>
+                <div className={`text-[9.5px] sm:text-[10.5px] font-bold leading-tight mt-0.5 truncate ${
+                  isDarkMode ? 'text-sky-200/85' : 'text-sky-700'
+                }`}>
+                  تحديث لحظي
                 </div>
               </div>
 
               {/* 3. Total Amount of Invoices */}
-              <div className={`p-2.5 sm:p-3 rounded-xl border flex flex-col justify-between transition-colors ${
+              <div className={`min-w-0 px-2 py-1.5 sm:p-2.5 rounded-xl border transition-colors ${
                 isDarkMode 
                   ? 'bg-white/10 hover:bg-white/15 border-white/10 backdrop-blur-xs' 
-                  : 'bg-amber-50/70 hover:bg-amber-50 border-amber-100 shadow-2xs'
+                  : 'bg-amber-50/70 hover:bg-amber-50 border-amber-100'
               }`}>
-                <div className="flex items-center justify-between gap-1 mb-1.5">
+                <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className={`text-[10px] sm:text-[11px] font-bold truncate ${
                     isDarkMode ? 'text-amber-200' : 'text-amber-800'
                   }`}>
-                    المبلغ الكلي للفواتير
+                    مبلغ الفواتير
                   </span>
-                  <div className={`p-1 rounded-md shrink-0 ${
-                    isDarkMode ? 'bg-amber-500/30 text-amber-200' : 'bg-amber-600 text-white shadow-2xs'
-                  }`}>
-                    <CreditCard className="w-3.5 h-3.5" />
-                  </div>
+                  <CreditCard className={`w-3.5 h-3.5 shrink-0 ${
+                    isDarkMode ? 'text-amber-300' : 'text-amber-600'
+                  }`} />
                 </div>
-                <div>
-                  <div className={`text-sm sm:text-base font-black tracking-tight truncate ${
-                    isDarkMode ? 'text-amber-200' : 'text-amber-950'
-                  }`} title={`${formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} د.ع`}>
-                    {formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} <span className="text-[10px] font-normal opacity-80">د.ع</span>
-                  </div>
-                  <div className={`text-[10px] sm:text-[11px] font-bold mt-0.5 truncate ${
-                    isDarkMode ? 'text-amber-200/80' : 'text-amber-700'
-                  }`}>
-                    صافي مبيعات مسجلة
-                  </div>
+                <div className={`text-xs sm:text-sm font-black tabular-nums leading-tight truncate ${
+                  isDarkMode ? 'text-amber-200' : 'text-amber-950'
+                }`} title={`${formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} د.ع`}>
+                  {formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)} <span className="text-[9px] font-normal opacity-80">د.ع</span>
+                </div>
+                <div className={`text-[9.5px] sm:text-[10.5px] font-bold leading-tight mt-0.5 truncate ${
+                  isDarkMode ? 'text-amber-200/80' : 'text-amber-700'
+                }`}>
+                  صافي مبيعات مسجلة
                 </div>
               </div>
 
               {/* 4. Remaining Stores in Today's Route */}
-              <div className={`p-2.5 sm:p-3 rounded-xl border flex flex-col justify-between transition-colors ${
+              <div className={`min-w-0 px-2 py-1.5 sm:p-2.5 rounded-xl border transition-colors ${
                 isDarkMode 
                   ? 'bg-white/10 hover:bg-white/15 border-white/10 backdrop-blur-xs' 
-                  : 'bg-rose-50/70 hover:bg-rose-50 border-rose-100 shadow-2xs'
+                  : 'bg-rose-50/70 hover:bg-rose-50 border-rose-100'
               }`}>
-                <div className="flex items-center justify-between gap-1 mb-1.5">
+                <div className="flex items-center justify-between gap-1 mb-0.5">
                   <span className={`text-[10px] sm:text-[11px] font-bold truncate ${
                     isDarkMode ? 'text-rose-200' : 'text-rose-800'
                   }`}>
-                    المحلات المتبقية بالمسار
+                    المحلات المتبقية
                   </span>
-                  <div className={`p-1 rounded-md shrink-0 ${
-                    isDarkMode ? 'bg-rose-500/30 text-rose-200' : 'bg-rose-600 text-white shadow-2xs'
-                  }`}>
-                    <MapPin className="w-3.5 h-3.5" />
-                  </div>
+                  <MapPin className={`w-3.5 h-3.5 shrink-0 ${
+                    isDarkMode ? 'text-rose-300' : 'text-rose-600'
+                  }`} />
                 </div>
-                <div>
-                  <div className={`text-sm sm:text-base font-black tracking-tight truncate ${
-                    isDarkMode ? 'text-white' : 'text-rose-950'
-                  }`}>
-                    {formatWithCommas(dailyPerformanceStats.remainingStoresCount, true)} <span className="text-[10px] font-normal opacity-80">محل متبقي</span>
-                  </div>
-                  <div className={`text-[10px] sm:text-[11px] font-bold mt-0.5 truncate ${
-                    isDarkMode ? 'text-rose-200/90' : 'text-rose-700'
-                  }`} title={`من أصل ${dailyPerformanceStats.totalRouteStoresCount} محل (${dailyPerformanceStats.visitedRouteStoresCount} تمت زيارتهم)`}>
-                    من أصل {dailyPerformanceStats.totalRouteStoresCount} ({dailyPerformanceStats.visitedRouteStoresCount} تمت زيارتهم)
-                  </div>
+                <div className={`text-xs sm:text-sm font-black tabular-nums leading-tight truncate ${
+                  isDarkMode ? 'text-white' : 'text-rose-950'
+                }`}>
+                  {formatWithCommas(dailyPerformanceStats.remainingStoresCount, true)} <span className="text-[9px] font-normal opacity-80">متبقي</span>
+                </div>
+                <div className={`text-[9.5px] sm:text-[10.5px] font-bold tabular-nums leading-tight mt-0.5 truncate ${
+                  isDarkMode ? 'text-rose-200/85' : 'text-rose-700'
+                }`} title={`من أصل ${dailyPerformanceStats.totalRouteStoresCount} محل (${dailyPerformanceStats.visitedRouteStoresCount} تمت زيارتهم)`}>
+                  من {dailyPerformanceStats.totalRouteStoresCount} · زيارات {dailyPerformanceStats.visitedRouteStoresCount}
                 </div>
               </div>
             </div>
 
-            {/* 2 Sub-boxes: Retail (المفرد) & Wholesale (الجملة) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+            {/* Compact Retail (المفرد) & Wholesale (الجملة) Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
               {/* Sub-box 1: المفرد (Retail) */}
-              <div className={`p-2.5 sm:p-3 rounded-xl border space-y-2 ${
+              <div className={`min-w-0 px-2.5 py-1.5 sm:p-2 rounded-xl border ${
                 isDarkMode 
-                  ? 'bg-sky-950/40 border-sky-400/30 backdrop-blur-xs' 
-                  : 'bg-gradient-to-br from-sky-50/80 to-blue-50/40 border-sky-200 shadow-2xs'
+                  ? 'bg-sky-950/35 border-sky-400/25' 
+                  : 'bg-sky-50/70 border-sky-200/80'
               }`}>
-                <div className={`flex items-center justify-between pb-1.5 border-b ${
-                  isDarkMode ? 'border-sky-400/20' : 'border-sky-200'
-                }`}>
-                  <div className={`flex items-center gap-1.5 font-bold text-xs ${
+                <div className="flex items-center justify-between gap-x-2 gap-y-0.5 flex-wrap">
+                  <div className={`flex items-center gap-1 font-black text-[11px] sm:text-xs min-w-0 ${
                     isDarkMode ? 'text-sky-200' : 'text-sky-900'
                   }`}>
-                    <Store className={`w-4 h-4 ${isDarkMode ? 'text-sky-300' : 'text-sky-600'}`} />
-                    <span>فواتير المفرد (تجزئة)</span>
+                    <Store className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-sky-300' : 'text-sky-600'}`} />
+                    <span className="truncate">فواتير المفرد</span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
-                    isDarkMode 
-                      ? 'bg-sky-400/20 text-sky-100 border-sky-300/30' 
-                      : 'bg-sky-100 text-sky-800 border-sky-200'
+                  <div className={`flex items-center gap-1.5 sm:gap-2 text-[10.5px] sm:text-xs font-bold tabular-nums shrink-0 ${
+                    isDarkMode ? 'text-slate-200' : 'text-slate-700'
                   }`}>
-                    {formatWithCommas(dailyPerformanceStats.retailInvoicesCount, true)} فاتورة
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5 text-center pt-0.5">
-                  <div className={`rounded-lg p-1.5 ${
-                    isDarkMode ? 'bg-white/5' : 'bg-white border border-sky-100 shadow-2xs'
-                  }`}>
-                    <div className={`text-[9px] font-bold ${isDarkMode ? 'text-sky-200/80' : 'text-slate-500'}`}>عدد الفواتير</div>
-                    <div className={`text-xs sm:text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>
-                      {formatWithCommas(dailyPerformanceStats.retailInvoicesCount, true)}
-                    </div>
-                  </div>
-                  <div className={`rounded-lg p-1.5 ${
-                    isDarkMode ? 'bg-white/5' : 'bg-white border border-sky-100 shadow-2xs'
-                  }`}>
-                    <div className={`text-[9px] font-bold ${isDarkMode ? 'text-sky-200/80' : 'text-slate-500'}`}>الوزن</div>
-                    <div className={`text-xs sm:text-sm font-black truncate ${isDarkMode ? 'text-sky-200' : 'text-sky-700'}`}>
+                    <span>{formatWithCommas(dailyPerformanceStats.retailInvoicesCount, true)} فاتورة</span>
+                    <span className="opacity-40">|</span>
+                    <span className={isDarkMode ? 'text-sky-300' : 'text-sky-700'}>
                       {formatWithCommas(parseFloat(dailyPerformanceStats.retailSalesWeight.toFixed(1)), true)} كجم
-                    </div>
-                  </div>
-                  <div className={`rounded-lg p-1.5 ${
-                    isDarkMode ? 'bg-white/5' : 'bg-white border border-sky-100 shadow-2xs'
-                  }`}>
-                    <div className={`text-[9px] font-bold ${isDarkMode ? 'text-sky-200/80' : 'text-slate-500'}`}>المبلغ</div>
-                    <div className={`text-xs sm:text-sm font-black truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`} title={`${formatWithCommas(dailyPerformanceStats.retailSalesPrice, true)} د.ع`}>
+                    </span>
+                    <span className="opacity-40">|</span>
+                    <span className={`font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       {formatWithCommas(dailyPerformanceStats.retailSalesPrice, true)}
-                    </div>
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Sub-box 2: الجملة (Wholesale) */}
-              <div className={`p-2.5 sm:p-3 rounded-xl border space-y-2 ${
+              <div className={`min-w-0 px-2.5 py-1.5 sm:p-2 rounded-xl border ${
                 isDarkMode 
-                  ? 'bg-amber-950/40 border-amber-400/30 backdrop-blur-xs' 
-                  : 'bg-gradient-to-br from-amber-50/80 to-orange-50/40 border-amber-200 shadow-2xs'
+                  ? 'bg-amber-950/35 border-amber-400/25' 
+                  : 'bg-amber-50/70 border-amber-200/80'
               }`}>
-                <div className={`flex items-center justify-between pb-1.5 border-b ${
-                  isDarkMode ? 'border-amber-400/20' : 'border-amber-200'
-                }`}>
-                  <div className={`flex items-center gap-1.5 font-bold text-xs ${
+                <div className="flex items-center justify-between gap-x-2 gap-y-0.5 flex-wrap">
+                  <div className={`flex items-center gap-1 font-black text-[11px] sm:text-xs min-w-0 ${
                     isDarkMode ? 'text-amber-200' : 'text-amber-900'
                   }`}>
-                    <Package className={`w-4 h-4 ${isDarkMode ? 'text-amber-300' : 'text-amber-600'}`} />
-                    <span>فواتير الجملة</span>
+                    <Package className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-amber-300' : 'text-amber-600'}`} />
+                    <span className="truncate">فواتير الجملة</span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
-                    isDarkMode 
-                      ? 'bg-amber-400/20 text-amber-100 border-amber-300/30' 
-                      : 'bg-amber-100 text-amber-800 border-amber-200'
+                  <div className={`flex items-center gap-1.5 sm:gap-2 text-[10.5px] sm:text-xs font-bold tabular-nums shrink-0 ${
+                    isDarkMode ? 'text-slate-200' : 'text-slate-700'
                   }`}>
-                    {formatWithCommas(dailyPerformanceStats.wholesaleInvoicesCount, true)} فاتورة
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5 text-center pt-0.5">
-                  <div className={`rounded-lg p-1.5 ${
-                    isDarkMode ? 'bg-white/5' : 'bg-white border border-amber-100 shadow-2xs'
-                  }`}>
-                    <div className={`text-[9px] font-bold ${isDarkMode ? 'text-amber-200/80' : 'text-slate-500'}`}>عدد الفواتير</div>
-                    <div className={`text-xs sm:text-sm font-black ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>
-                      {formatWithCommas(dailyPerformanceStats.wholesaleInvoicesCount, true)}
-                    </div>
-                  </div>
-                  <div className={`rounded-lg p-1.5 ${
-                    isDarkMode ? 'bg-white/5' : 'bg-white border border-amber-100 shadow-2xs'
-                  }`}>
-                    <div className={`text-[9px] font-bold ${isDarkMode ? 'text-amber-200/80' : 'text-slate-500'}`}>الوزن</div>
-                    <div className={`text-xs sm:text-sm font-black truncate ${isDarkMode ? 'text-amber-200' : 'text-amber-700'}`}>
+                    <span>{formatWithCommas(dailyPerformanceStats.wholesaleInvoicesCount, true)} فاتورة</span>
+                    <span className="opacity-40">|</span>
+                    <span className={isDarkMode ? 'text-amber-300' : 'text-amber-700'}>
                       {formatWithCommas(parseFloat(dailyPerformanceStats.wholesaleSalesWeight.toFixed(1)), true)} كجم
-                    </div>
-                  </div>
-                  <div className={`rounded-lg p-1.5 ${
-                    isDarkMode ? 'bg-white/5' : 'bg-white border border-amber-100 shadow-2xs'
-                  }`}>
-                    <div className={`text-[9px] font-bold ${isDarkMode ? 'text-amber-200/80' : 'text-slate-500'}`}>المبلغ</div>
-                    <div className={`text-xs sm:text-sm font-black truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`} title={`${formatWithCommas(dailyPerformanceStats.wholesaleSalesPrice, true)} د.ع`}>
+                    </span>
+                    <span className="opacity-40">|</span>
+                    <span className={`font-black ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       {formatWithCommas(dailyPerformanceStats.wholesaleSalesPrice, true)}
-                    </div>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -2168,87 +2093,80 @@ export const EntryScreen: React.FC = () => {
           </div>
         ) : (
           /* Compact Collapsed View for Small Screens */
-          <div className={`px-3.5 py-2 grid grid-cols-3 sm:grid-cols-5 gap-2 text-center text-xs ${
+          <div className={`px-2.5 py-1.5 grid grid-cols-3 sm:grid-cols-5 gap-2 text-center text-xs ${
             isDarkMode ? 'text-white' : 'text-slate-800 bg-slate-50/70'
           }`}>
-            <div>
+            <div className="min-w-0">
               <span className={`text-[10px] block ${isDarkMode ? 'opacity-80' : 'text-slate-500'}`}>المبيعات</span>
-              <span className="font-bold truncate block">{formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)}</span>
+              <span className="font-bold tabular-nums truncate block">{formatWithCommas(dailyPerformanceStats.totalSalesPrice, true)}</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className={`text-[10px] block ${isDarkMode ? 'opacity-80' : 'text-slate-500'}`}>الوزن</span>
-              <span className="font-bold truncate block">{formatWithCommas(parseFloat(dailyPerformanceStats.totalSalesWeight.toFixed(0)), true)} كجم</span>
+              <span className="font-bold tabular-nums truncate block">{formatWithCommas(parseFloat(dailyPerformanceStats.totalSalesWeight.toFixed(0)), true)} كجم</span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className={`text-[10px] block ${isDarkMode ? 'opacity-80' : 'text-slate-500'}`}>الفواتير</span>
-              <span className="font-bold truncate block">{dailyPerformanceStats.totalInvoicesCount}</span>
+              <span className="font-bold tabular-nums truncate block">{dailyPerformanceStats.totalInvoicesCount}</span>
             </div>
-            <div className="hidden sm:block">
+            <div className="hidden sm:block min-w-0">
               <span className={`text-[10px] block ${isDarkMode ? 'opacity-80' : 'text-slate-500'}`}>المفرد</span>
-              <span className="font-bold truncate block">{dailyPerformanceStats.retailInvoicesCount} ({formatWithCommas(dailyPerformanceStats.retailSalesPrice, true)})</span>
+              <span className="font-bold tabular-nums truncate block">{dailyPerformanceStats.retailInvoicesCount} ({formatWithCommas(dailyPerformanceStats.retailSalesPrice, true)})</span>
             </div>
-            <div className="hidden sm:block">
+            <div className="hidden sm:block min-w-0">
               <span className={`text-[10px] block ${isDarkMode ? 'opacity-80' : 'text-slate-500'}`}>الجملة</span>
-              <span className="font-bold truncate block">{dailyPerformanceStats.wholesaleInvoicesCount} ({formatWithCommas(dailyPerformanceStats.wholesaleSalesPrice, true)})</span>
+              <span className="font-bold tabular-nums truncate block">{dailyPerformanceStats.wholesaleInvoicesCount} ({formatWithCommas(dailyPerformanceStats.wholesaleSalesPrice, true)})</span>
             </div>
           </div>
         )}
       </div>
 
-      {/* 1. New Top Section: Representatives First Invoice Timestamps & Status (Admin & Data Entry Only) */}
+      {/* 1. Representatives First Invoice Timestamps & Status (Admin & Data Entry Only) */}
       {isPrivilegedRole && (
-        <div className={`p-3 sm:p-4 rounded-2xl border-2 shadow-md space-y-3 ${
-          isDarkMode 
-            ? 'bg-slate-900 border-emerald-500/40 text-white' 
-            : 'bg-white border-emerald-300 text-slate-900'
-        }`}>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b pb-2.5 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-emerald-600 text-white shadow-xs">
-                <Clock className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-black flex items-center gap-1.5 flex-wrap">
-                  <span>مواعيد بدء مبيعات المندوبين اليوم (توقيت أول فاتورة)</span>
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold border border-slate-300 dark:border-slate-600" dir="ltr">
-                    {new Date().toLocaleDateString('en-CA')}
-                  </span>
-                </h3>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">
-                  مرتبة من أول توقيت فاتورة بدأ بها المندوب إلى أبعد توقيت • يتم تصفير العداد فور إغلاق المبيعات ({formattedLockTime12h || targetAutoLockTime}) أو عند ضغط المندوب على "أكملت مبيعات اليوم".
-                </p>
-              </div>
+        <div
+          className={`p-2 sm:p-3 rounded-2xl border shadow-sm space-y-2 ${
+            isDarkMode
+              ? 'bg-slate-900 border-emerald-500/40 text-white'
+              : 'bg-white border-emerald-200 text-slate-900'
+          }`}
+        >
+          {/* Compact Single-Row Header */}
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h3 className="text-xs sm:text-sm font-black truncate">
+                مواعيد بدء مبيعات المندوبين اليوم
+              </h3>
+              <span
+                className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400 font-bold shrink-0 hidden sm:inline"
+                dir="ltr"
+              >
+                · {new Date().toLocaleDateString('en-CA')}
+              </span>
             </div>
 
-            {isPastClosing ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40">
-                <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                تم تجاوز وقت الإغلاق (تم التصفير)
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-black">
+              {isPastClosing ? (
+                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                  <RotateCcw className="w-3 h-3" />
+                  <span>تم التصفير ({formattedLockTime12h || targetAutoLockTime})</span>
                 </span>
-                متابعة حية للبدء
-              </span>
-            )}
+              ) : (
+                <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  إغلاق <span dir="ltr" className="font-mono">{formattedLockTime12h || targetAutoLockTime}</span>
+                </span>
+              )}
+            </div>
           </div>
 
-          </div>
-        )}
-
-        {/* Grid of Delegates (Sorted from earliest first invoice to furthest) */}
-        {isPrivilegedRole && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mt-4">
+          {/* Compact Grid of Delegates (Sorted from earliest first invoice to furthest) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
             {sortedDelegatesByFirstInvoice.map((del, index) => {
               const info = delegateFirstInvoicesToday[del] || {
                 firstTimestamp: null,
                 firstTimeFormatted: '---',
                 firstDateFormatted: '---',
                 isReset: false,
-                totalInvoicesToday: 0
+                totalInvoicesToday: 0,
               };
 
               const rank = info.firstTimestamp ? index + 1 : null;
@@ -2256,81 +2174,76 @@ export const EntryScreen: React.FC = () => {
               return (
                 <div
                   key={`del-start-${del}`}
-                  className={`p-2.5 rounded-xl border flex flex-col justify-between transition-all ${
+                  className={`px-2 py-1.5 rounded-xl border flex flex-col justify-between gap-1 transition-colors ${
                     info.isReset
                       ? isDarkMode
                         ? 'bg-slate-800/50 border-slate-700/60 opacity-80'
                         : 'bg-slate-100 border-slate-200 opacity-80'
                       : info.firstTimestamp
                       ? isDarkMode
-                        ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-100 shadow-sm'
-                        : 'bg-emerald-50/80 border-emerald-300 text-emerald-950 shadow-sm'
+                        ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-100'
+                        : 'bg-emerald-50/75 border-emerald-200 text-emerald-950'
                       : isDarkMode
-                        ? 'bg-slate-800/70 border-slate-700 text-slate-300'
+                        ? 'bg-slate-800/60 border-slate-700 text-slate-300'
                         : 'bg-slate-50 border-slate-200 text-slate-700'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 mb-1">
+                  {/* Line 1: Rank + Delegate Name + Status */}
+                  <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1 min-w-0">
                       {rank && (
-                        <span 
-                          className="text-[9px] font-black w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs" 
+                        <span
+                          className="text-[9px] font-black w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 tabular-nums"
                           title={`المرتبة ${rank} في بدء المبيعات`}
                         >
                           {rank}
                         </span>
                       )}
-                      <span className="font-black text-xs truncate max-w-[90px]" title={del}>
+                      <span className="font-black text-[11px] truncate" title={del}>
                         {del}
                       </span>
                     </div>
                     {info.isReset ? (
-                      <span className="text-[9px] font-black px-1 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                      <span className="text-[9px] font-black text-amber-600 dark:text-amber-400 shrink-0">
                         مصفّر
                       </span>
                     ) : info.firstTimestamp ? (
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                    ) : (
-                      <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
-                    )}
+                      <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                        {info.totalInvoicesToday} ف
+                      </span>
+                    ) : null}
                   </div>
 
-                  <div className="mt-1">
-                    {info.isReset ? (
-                      <div className="flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                        <RotateCcw className="w-3 h-3" />
-                        <span>تم تصفير العداد</span>
+                  {/* Line 2: First Invoice Time or State */}
+                  {info.isReset ? (
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                      <RotateCcw className="w-3 h-3 shrink-0" />
+                      <span>تم التصفير</span>
+                    </div>
+                  ) : info.firstTimestamp ? (
+                    <div className="flex items-center justify-between gap-1">
+                      <div
+                        className="font-mono tabular-nums font-black text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+                        dir="ltr"
+                      >
+                        <Clock className="w-3 h-3 text-emerald-500 shrink-0" />
+                        <span>{info.firstTimeFormatted}</span>
                       </div>
-                    ) : info.firstTimestamp ? (
-                      <div className="space-y-1">
-                        <div className="text-[9px] text-slate-500 dark:text-slate-400 font-bold">توقيت أول فاتورة:</div>
-                        <div className="flex flex-col gap-0.5">
-                          {/* التاريخ بالانكليزي */}
-                          <div className="font-mono font-bold text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1" dir="ltr">
-                            <Calendar className="w-3 h-3 text-emerald-500 shrink-0" />
-                            <span>{info.firstDateFormatted}</span>
-                          </div>
-                          {/* التوقيت بالانكليزي بنظام 12 ساعة (الساعة 1 تكتب 1 وليس 13) */}
-                          <div className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-300 flex items-center gap-1" dir="ltr">
-                            <Clock className="w-3 h-3 text-emerald-500 shrink-0" />
-                            <span>{info.firstTimeFormatted}</span>
-                          </div>
-                        </div>
-                        <div className="text-[9px] font-extrabold text-slate-600 dark:text-slate-300 pt-0.5">
-                          {info.totalInvoicesToday} فواتير مسجلة
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-[10px] font-bold text-slate-400 py-1">
-                        بانتظار أول فاتورة ⏳
-                      </div>
-                    )}
-                  </div>
+                      <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                        أول فاتورة
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="text-[10px] font-bold text-slate-400 truncate">
+                      بانتظار أول فاتورة
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
-        )}
+        </div>
+      )}
 
         {/* 1.2 Category Sales & Targets Summary Grid */}
         {(isPrivilegedRole || (!currentUser?.isAdmin && currentUser?.name)) && (
@@ -2358,7 +2271,7 @@ export const EntryScreen: React.FC = () => {
                 const isAchieved = target > 0 && actual >= target;
                 
                 return (
-                  <div key={cat} className={`px-1.5 py-1 rounded-lg border flex flex-col items-center justify-center text-center transition-all ${
+                  <div key={cat} className={`min-w-0 px-1.5 py-1 rounded-lg border flex flex-col items-center justify-center text-center transition-all ${
                     isAchieved
                       ? 'bg-blue-800 dark:bg-blue-900 border-blue-900 shadow-sm ring-1 ring-blue-500/20' 
                       : actual > 0 
@@ -2474,9 +2387,9 @@ export const EntryScreen: React.FC = () => {
               </>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
             {/* Customer Search Bar */}
-            <div className="relative flex-1 sm:w-56 min-w-[140px]">
+            <div className="relative flex-1 min-w-0 sm:w-56 basis-[calc(50%-0.25rem)] sm:basis-auto">
               <input
                 type="text"
                 placeholder="بحث باسم الزبون..."
@@ -2501,7 +2414,7 @@ export const EntryScreen: React.FC = () => {
             </div>
 
             {/* Product Filter Dropdown Component */}
-            <div className="relative flex-1 sm:w-60 min-w-[180px]">
+            <div className="relative flex-1 min-w-0 sm:w-60 basis-[calc(50%-0.25rem)] sm:basis-auto">
               <div className="relative flex items-center">
                 <select
                   value={selectedProductFilter}
@@ -2948,20 +2861,20 @@ export const EntryScreen: React.FC = () => {
                     {/* Mobile Sub-Header (< sm) */}
                     <div className="sm:hidden border-b border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-1.5 text-[10px]">
                       <div className="grid grid-cols-2 gap-1 text-right">
-                        <div className="flex items-center justify-between bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700">
-                          <span className="font-black text-[#1f4e78] dark:text-blue-300">كود الزبون:</span>
-                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{entries[0]?.customerCode || '---'}</span>
+                        <div className="min-w-0 flex items-center justify-between gap-1 bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700">
+                          <span className="font-black text-[#1f4e78] dark:text-blue-300 shrink-0">الكود:</span>
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate">{entries[0]?.customerCode || '---'}</span>
                         </div>
-                        <div className="flex items-center justify-between bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700">
-                          <span className="font-black text-[#1f4e78] dark:text-blue-300">نوع الزبون:</span>
-                          <span className="font-bold text-slate-800 dark:text-slate-100">{entries[0]?.priceMode === 'wholesale' ? 'جملة' : 'مفرد'}</span>
+                        <div className="min-w-0 flex items-center justify-between gap-1 bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700">
+                          <span className="font-black text-[#1f4e78] dark:text-blue-300 shrink-0">النوع:</span>
+                          <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{entries[0]?.priceMode === 'wholesale' ? 'جملة' : 'مفرد'}</span>
                         </div>
-                        <div className="flex items-center justify-between bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700">
-                          <span className="font-black text-[#1f4e78] dark:text-blue-300">وقت وتاريخ:</span>
-                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100 text-[9px]" dir="ltr">{invoiceDateTimeStr}</span>
+                        <div className="min-w-0 flex items-center justify-between gap-1 bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700">
+                          <span className="font-black text-[#1f4e78] dark:text-blue-300 shrink-0">التوقيت:</span>
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-100 text-[9px] truncate" dir="ltr">{invoiceDateTimeStr}</span>
                         </div>
                         <div 
-                          className={`flex items-center justify-between bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700 ${
+                          className={`min-w-0 flex items-center justify-between gap-1 bg-white dark:bg-slate-800 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700 ${
                             currentUser?.isAdmin ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50' : ''
                           }`}
                           onClick={() => {
@@ -2976,8 +2889,8 @@ export const EntryScreen: React.FC = () => {
                             }
                           }}
                         >
-                          <span className="font-black text-[#1f4e78] dark:text-blue-300">اسم المندوب:</span>
-                          <span className="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[85px]">{entries[0]?.delegateName || 'غير محدد'}</span>
+                          <span className="font-black text-[#1f4e78] dark:text-blue-300 shrink-0">المندوب:</span>
+                          <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{entries[0]?.delegateName || 'غير محدد'}</span>
                         </div>
                       </div>
                     </div>
@@ -3435,8 +3348,8 @@ export const EntryScreen: React.FC = () => {
                             </td>
 
                             {/* إجمالي الكمية في الموبايل: كارتون (قطع) */}
-                            <td className="sm:hidden py-1.5 px-0.5 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[8.5px] whitespace-nowrap leading-tight">
-                              <div>{formatWithCommas(totalInvoiceCartons)} كارتون</div>
+                            <td className="sm:hidden py-1.5 px-0.5 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[8.5px] leading-tight">
+                              <div>{formatWithCommas(totalInvoiceCartons)} ك</div>
                               <div className="text-[8px] opacity-80">({formatWithCommas(totalInvoicePieces)})</div>
                             </td>
 
@@ -3451,18 +3364,18 @@ export const EntryScreen: React.FC = () => {
                             </td>
 
                             {/* إجمالي الوزن الكلي */}
-                            <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 whitespace-nowrap text-[9px] sm:text-xs">
-                              {formatWithCommas(parseFloat(totalInvoiceWeight.toFixed(0)), true)} كجم
+                            <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
+                              {formatWithCommas(parseFloat(totalInvoiceWeight.toFixed(0)), true)} <span className="hidden sm:inline">كجم</span>
                             </td>
 
                             {/* سعر القطعة */}
-                            <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 whitespace-nowrap text-[9px] sm:text-xs">
+                            <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
                               —
                             </td>
 
                             {/* إجمالي المبلغ */}
-                            <td className="py-1 sm:py-2 px-0.5 sm:px-1.5 text-center font-mono font-black text-rose-700 dark:text-rose-300 border-l border-slate-300 dark:border-slate-700 whitespace-nowrap text-[9px] sm:text-xs">
-                              {formatPriceValue(totalInvoiceAmount)} د.ع
+                            <td className="py-1 sm:py-2 px-0.5 sm:px-1.5 text-center font-mono font-black text-rose-700 dark:text-rose-300 border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
+                              {formatPriceValue(totalInvoiceAmount)} <span className="hidden sm:inline">د.ع</span>
                             </td>
                           </tr>
                         </tfoot>

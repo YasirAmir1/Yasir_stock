@@ -38,7 +38,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       ]
     : [
         { id: 'entry', label: 'الفواتير', icon: FileText },
-        ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
         { id: 'routes', label: 'المسارات', icon: MapPin },
 
         { id: 'report_11', label: 'التقارير', icon: FileSpreadsheet },
@@ -46,6 +45,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         ...(canAccessItemTracking ? [{ id: 'item_tracking', label: 'الأصناف', icon: Layers }] : []),
         { id: 'products', label: 'المنتجات', icon: Package },
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'forecast', label: 'فوركاست', icon: TrendingUp }] : []),
+        ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
         { id: 'returns', label: 'المرتجعات', icon: RotateCcw },
         { id: 'qc', label: 'QC', icon: AlertTriangle },
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'admin', label: 'الإدارة', icon: Shield }] : []),

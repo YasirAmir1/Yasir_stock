@@ -550,102 +550,6 @@
       "dailyTargetWeightKg": 50
     },
     {
-      "id": "81",
-      "delegateName": "شرقاط",
-      "categoryName": "قشطة",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "82",
-      "delegateName": "شرقاط",
-      "categoryName": "جبن",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "83",
-      "delegateName": "شرقاط",
-      "categoryName": "جبن بيتزا",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "84",
-      "delegateName": "شرقاط",
-      "categoryName": "عجين بيتزا",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "85",
-      "delegateName": "شرقاط",
-      "categoryName": "عصير",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "86",
-      "delegateName": "شرقاط",
-      "categoryName": "دوغ",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "87",
-      "delegateName": "شرقاط",
-      "categoryName": "صلصات",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "88",
-      "delegateName": "شرقاط",
-      "categoryName": "حلويات",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "89",
-      "delegateName": "شرقاط",
-      "categoryName": "جبن ويلي",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "90",
-      "delegateName": "شرقاط",
-      "categoryName": "خاثر",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "91",
-      "delegateName": "شرقاط",
-      "categoryName": "خضراوات وفنكر",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "92",
-      "delegateName": "شرقاط",
-      "categoryName": "صوصج",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "93",
-      "delegateName": "شرقاط",
-      "categoryName": "بركر ومقرمش",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "94",
-      "delegateName": "شرقاط",
-      "categoryName": "دانيت",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "95",
-      "delegateName": "شرقاط",
-      "categoryName": "حليب بطل",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "96",
-      "delegateName": "شرقاط",
-      "categoryName": "حليب كارتون",
-      "dailyTargetWeightKg": 50
-    },
-    {
       "id": "97",
       "delegateName": "مندوب عام 1",
       "categoryName": "قشطة",
@@ -928,24 +832,6 @@
       "dailyTargetWeightKg": 50
     },
     {
-      "id": "243",
-      "delegateName": "شرقاط",
-      "categoryName": "بروتين",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "244",
-      "delegateName": "شرقاط",
-      "categoryName": "جبن عادي",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "245",
-      "delegateName": "شرقاط",
-      "categoryName": "حليب باكيت",
-      "dailyTargetWeightKg": 50
-    },
-    {
       "id": "246",
       "delegateName": "مندوب عام 1",
       "categoryName": "بروتين",
@@ -1192,48 +1078,6 @@
       "dailyTargetWeightKg": 50
     },
     {
-      "id": "287",
-      "delegateName": "شرقاط",
-      "categoryName": "جبن 1",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "288",
-      "delegateName": "شرقاط",
-      "categoryName": "جبن 2",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "289",
-      "delegateName": "شرقاط",
-      "categoryName": "لبن",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "290",
-      "delegateName": "شرقاط",
-      "categoryName": "بيتزا جاهز وبركر ومقرمش",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "291",
-      "delegateName": "شرقاط",
-      "categoryName": "خضراوات مجمدة و فنكر",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "292",
-      "delegateName": "شرقاط",
-      "categoryName": "منتجات بروتين",
-      "dailyTargetWeightKg": 50
-    },
-    {
-      "id": "293",
-      "delegateName": "شرقاط",
-      "categoryName": "منتج جديد",
-      "dailyTargetWeightKg": 50
-    },
-    {
       "id": "294",
       "delegateName": "مندوب عام 1",
       "categoryName": "جبن 1",
@@ -1325,14 +1169,6 @@
       "delegateName": "الأدمن",
       "monthlyTargetKg": 0,
       "isAdmin": true,
-      "targetSetTimestamp": 0
-    },
-    {
-      "username": "del6",
-      "password": "1234",
-      "delegateName": "شرقاط",
-      "monthlyTargetKg": 1500,
-      "isAdmin": false,
       "targetSetTimestamp": 0
     },
     {
