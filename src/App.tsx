@@ -15,6 +15,8 @@ import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { HeaderDelegateActivityBar } from './components/HeaderDelegateActivityBar';
 import { CalculatorModal } from './components/CalculatorModal';
 
+const ReportSnapshotViewer = lazy(() => import('./components/ReportSnapshotViewer').then(m => ({ default: m.ReportSnapshotViewer })));
+
 // Silent hover-prefetch helper so speculative preloads never cause unhandled rejections
 const prefetchModule = (loader: () => Promise<unknown>) => {
   try {
@@ -1139,6 +1141,25 @@ const MainAppContent: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const reportSnapshotId =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('reportSnapshot')
+      : null;
+
+  if (reportSnapshotId) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-600 font-bold text-sm">
+            جاري تحميل التقرير...
+          </div>
+        }
+      >
+        <ReportSnapshotViewer snapshotId={reportSnapshotId} />
+      </Suspense>
+    );
+  }
+
   return (
     <SalesProvider>
       <MainAppContent />

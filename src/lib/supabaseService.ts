@@ -1102,6 +1102,60 @@ export async function uploadNewCustomerMediaToStorage(
 }
 
 /**
+ * Upload a static report snapshot image to Supabase Storage and return its permanent public URL
+ */
+export async function uploadReportImageToStorage(
+  blob: Blob,
+  tag: string
+): Promise<SupabaseUploadResult> {
+  try {
+    const timestamp = Date.now();
+    const rand = Math.random().toString(36).slice(2, 6);
+    const cleanTag = sanitizeFileName(tag) || `report_${timestamp}`;
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png';
+    const filePath = `total-delegates-reports/${cleanTag}_${timestamp}_${rand}.${ext}`;
+
+    let bucketName = BUCKET_SALES;
+    let { data, error } = await supabase.storage
+      .from(bucketName)
+      .upload(filePath, blob, {
+        cacheControl: '86400',
+        upsert: true,
+        contentType: blob.type || 'image/png',
+      });
+
+    if (error) {
+      bucketName = BUCKET_INVOICE_IMAGES;
+      const fallback = await supabase.storage
+        .from(bucketName)
+        .upload(filePath, blob, {
+          cacheControl: '86400',
+          upsert: true,
+          contentType: blob.type || 'image/png',
+        });
+      data = fallback.data;
+      error = fallback.error;
+    }
+
+    if (error || !data) {
+      return { success: false, error: error?.message || 'فشل رفع صورة التقرير' };
+    }
+
+    const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(data.path);
+    return {
+      success: true,
+      publicUrl: urlData.publicUrl,
+      path: data.path,
+      bucket: bucketName,
+      fileSize: blob.size,
+      uploadedAt: new Date().toISOString(),
+    };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'خطأ أثناء رفع صورة التقرير' };
+  }
+}
+
+/**
  * Upload General Excel to 'sales-bucket'
  */
 export async function uploadExcelToSupabaseStorage(

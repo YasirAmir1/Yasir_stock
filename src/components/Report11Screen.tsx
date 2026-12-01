@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DailySalesCompletionBar } from './DailySalesCompletionBar';
 import { PullToRefresh } from './PullToRefresh';
-import { useSales } from '../context/SalesContext';
-import { db } from '../lib/firebase';
+import { useSales, getFixedDelegatePhone } from '../context/SalesContext';
+import { db, storage } from '../lib/firebase';
 import { collection, doc, setDoc, writeBatch, query, where } from 'firebase/firestore';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { safeOnSnapshot, logFirestoreErrorGracefully, isGlobalQuotaExceeded } from '../lib/firestoreUtils';
 import { SalesEntry, Report11CategoryTarget, Report11Config } from '../types';
 import { formatWithCommas, parseArabicDigits } from '../utils/numberUtils';
 import { showConfirm } from '../utils/dialogService';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
-import { uploadExcelToSupabaseStorage } from '../lib/supabaseService';
+import { uploadExcelToSupabaseStorage, uploadReportImageToStorage } from '../lib/supabaseService';
 import {
   FileSpreadsheet,
   Calendar,
@@ -53,7 +54,13 @@ import {
   Shield,
   Trash2,
   Crown,
-  X
+  X,
+  Copy,
+  ExternalLink,
+  Image as ImageIcon,
+  Link2,
+  Phone,
+  Loader2
 } from 'lucide-react';
 import logoImg from '../assets/images/logo.png';
 
@@ -677,6 +684,17 @@ export const Report11Screen: React.FC = () => {
   const allSalesTableRef = useRef<HTMLDivElement>(null);
   const totalDelegatesSummaryRef = useRef<HTMLDivElement>(null);
   const [isSendingTotalDelegatesWhatsApp, setIsSendingTotalDelegatesWhatsApp] = useState(false);
+  const [reportShareModalData, setReportShareModalData] = useState<{
+    imageUrl: string;
+    previewUrl: string;
+    fileName: string;
+    caption: string;
+    blob: Blob;
+    createdAtLabel: string;
+  } | null>(null);
+  const [shareRecipientMode, setShareRecipientMode] = useState<string>('picker');
+  const [shareCustomPhone, setShareCustomPhone] = useState<string>('');
+  const [copiedShareType, setCopiedShareType] = useState<'image' | 'whatsapp' | null>(null);
 
   const handleExportAllSalesTableJpeg = async () => {
     if (!allSalesTableRef.current) return;
@@ -745,12 +763,55 @@ export const Report11Screen: React.FC = () => {
   );
   const isStrictAdmin = Boolean(isAdmin && !isDataEntry && !isRafatJamal);
 
-  // Send "جدول التقرير الكلي لجميع المندوبين (اليوم الحالي)" as an image to WhatsApp (Strict Admin Only)
+  const formatWhatsAppPhoneInput = (phone: string): string => {
+    if (!phone) return '';
+    const normalized = parseArabicDigits(String(phone));
+    let cleaned = normalized.replace(/\D/g, '');
+    if (cleaned.startsWith('00964')) {
+      cleaned = cleaned.substring(2);
+    } else if (cleaned.startsWith('07') && cleaned.length >= 10) {
+      cleaned = '964' + cleaned.substring(1);
+    } else if (cleaned.startsWith('7') && cleaned.length === 10) {
+      cleaned = '964' + cleaned;
+    }
+    return cleaned;
+  };
+
+  const whatsappRecipientAccounts = useMemo(() => {
+    const items: Array<{ id: string; name: string; phone: string; formattedPhone: string }> = [];
+    const seen = new Set<string>();
+    delegateAccounts.forEach((acc) => {
+      const name = String(acc.delegateName || acc.username || '').trim();
+      if (!name) return;
+      const delKey = acc.delegateCode || name;
+      let storedPhone = '';
+      try {
+        storedPhone = localStorage.getItem(`del_phone_${delKey}`) || '';
+      } catch {}
+      const rawPhone =
+        getFixedDelegatePhone(acc.delegateName, acc.delegateCode, acc.username) ||
+        (acc as any)?.phone ||
+        storedPhone ||
+        '';
+      const formattedPhone = formatWhatsAppPhoneInput(rawPhone);
+      if (!formattedPhone || seen.has(formattedPhone)) return;
+      seen.add(formattedPhone);
+      items.push({
+        id: acc.delegateCode || acc.username || name,
+        name,
+        phone: rawPhone,
+        formattedPhone,
+      });
+    });
+    return items;
+  }, [delegateAccounts]);
+
+  // Send "جدول التقرير الكلي لجميع المندوبين (اليوم الحالي)" as a permanent static image link to WhatsApp (Strict Admin Only)
   const handleSendTotalDelegatesImageWhatsApp = async () => {
     if (!isStrictAdmin || !totalDelegatesSummaryRef.current || isSendingTotalDelegatesWhatsApp) return;
 
     setIsSendingTotalDelegatesWhatsApp(true);
-    setUserMessage('جاري التقاط صورة التقرير الحالية لإرسالها إلى واتساب... 📸');
+    setUserMessage('جاري تحويل التقرير الحالي إلى صورة ثابتة وإنشاء رابط واتساب... 📸');
 
     try {
       const targetEl = totalDelegatesSummaryRef.current;
@@ -787,6 +848,7 @@ export const Report11Screen: React.FC = () => {
           clonedEl.style.width = `${captureWidth}px`;
           clonedEl.style.minWidth = `${captureWidth}px`;
           clonedEl.style.maxWidth = 'none';
+          clonedEl.style.direction = 'rtl';
 
           clonedEl.querySelectorAll('.overflow-x-auto').forEach((wrapper) => {
             (wrapper as HTMLElement).style.overflow = 'visible';
@@ -808,79 +870,70 @@ export const Report11Screen: React.FC = () => {
         throw new Error('Failed to generate report image blob');
       }
 
+      const previewUrl = canvas.toDataURL('image/png');
       const fileName = `جدول_التقرير_الكلي_للمندوبين_${todayDateString}.png`;
       const caption = `📊 جدول التقرير الكلي لجميع المندوبين (اليوم الحالي) - ${todayDateString}`;
-
-      // 1. Try native OS share sheet with image file (Mobile WhatsApp direct image attach)
-      if (typeof navigator !== 'undefined' && navigator.share) {
-        const file = new File([blob], fileName, { type: 'image/png' });
-        const canShareFiles = navigator.canShare ? navigator.canShare({ files: [file] }) : false;
-
-        if (canShareFiles) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: 'جدول التقرير الكلي لجميع المندوبين',
-              text: caption,
-            });
-            setUserMessage('تم إرسال صورة التقرير إلى واتساب بنجاح ✅📲');
-            addToast?.({
-              title: 'تمت المشاركة',
-              message: 'تم إرسال صورة جدول التقرير الكلي لجميع المندوبين بنجاح ✅',
-              type: 'success',
-              percentage: 100,
-              delegateName: currentUser?.name || 'الأدمن',
-            });
-            return;
-          } catch (shareErr: any) {
-            if (shareErr?.name === 'AbortError') {
-              setUserMessage('تم إلغاء المشاركة.');
-              return;
-            }
-          }
-        }
-      }
-
-      // 2. Desktop / Fallback: Copy image to clipboard + Download PNG + Open WhatsApp
-      let copiedToClipboard = false;
-      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof window !== 'undefined' && 'ClipboardItem' in window) {
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          copiedToClipboard = true;
-        } catch {
-          copiedToClipboard = false;
-        }
-      }
-
-      const downloadUrl = URL.createObjectURL(blob);
-      const dlLink = document.createElement('a');
-      dlLink.href = downloadUrl;
-      dlLink.download = fileName;
-      document.body.appendChild(dlLink);
-      dlLink.click();
-      document.body.removeChild(dlLink);
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 2000);
-
-      const waLink = document.createElement('a');
-      waLink.href = `https://api.whatsapp.com/send?text=${encodeURIComponent(caption)}`;
-      waLink.target = '_blank';
-      waLink.rel = 'noopener noreferrer';
-      document.body.appendChild(waLink);
-      waLink.click();
-      document.body.removeChild(waLink);
-
-      const feedbackMsg = copiedToClipboard
-        ? 'تم نسخ صورة التقرير للحافظة وتنزيلها وفتح واتساب — يمكنك لصق الصورة مباشرة (Ctrl+V) وإرسالها 🖼️📲'
-        : 'تم تنزيل صورة التقرير وفتح واتساب — يمكنك إرفاق الصورة المنزّلة وإرسالها مباشرة 🖼️📲';
-
-      setUserMessage(feedbackMsg);
-      addToast?.({
-        title: 'صورة التقرير جاهزة للواتساب',
-        message: feedbackMsg,
-        type: 'success',
-        percentage: 100,
-        delegateName: currentUser?.name || 'الأدمن',
+      const createdAtLabel = new Date().toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Baghdad',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
       });
+
+      let publicImageUrl = '';
+
+      // 1. Upload static PNG to Supabase Storage for a direct permanent image link
+      try {
+        const supaRes = await uploadReportImageToStorage(blob, `total_delegates_${todayDateString}`);
+        if (supaRes.success && supaRes.publicUrl) {
+          publicImageUrl = supaRes.publicUrl;
+        }
+      } catch (supaErr) {
+        console.warn('Supabase report image upload fallback:', supaErr);
+      }
+
+      // 2. Fallback to Firebase Storage if Supabase upload did not return a URL
+      if (!publicImageUrl) {
+        try {
+          const snapKey = `total_delegates_${todayDateString}_${Date.now()}.png`;
+          const fbRef = storageRef(storage, `report_snapshots/${snapKey}`);
+          await uploadBytes(fbRef, blob, { contentType: 'image/png' });
+          publicImageUrl = await getDownloadURL(fbRef);
+        } catch (fbStorageErr) {
+          console.warn('Firebase Storage report image upload fallback:', fbStorageErr);
+        }
+      }
+
+      // 3. Final guaranteed fallback: store compressed static JPEG snapshot in Firestore + public viewer URL
+      if (!publicImageUrl) {
+        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const snapshotId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await setDoc(doc(db, 'report_snapshots', snapshotId), {
+          id: snapshotId,
+          title: 'جدول التقرير الكلي لجميع المندوبين (اليوم الحالي)',
+          dateString: todayDateString,
+          imageDataUrl: jpegDataUrl,
+          createdAt: Date.now(),
+          createdBy: currentUser?.name || 'الأدمن',
+        });
+        const baseOrigin =
+          typeof window !== 'undefined' && window.location?.origin
+            ? window.location.origin
+            : '';
+        publicImageUrl = `${baseOrigin}/?reportSnapshot=${encodeURIComponent(snapshotId)}`;
+      }
+
+      setReportShareModalData({
+        imageUrl: publicImageUrl,
+        previewUrl,
+        fileName,
+        caption,
+        blob,
+        createdAtLabel,
+      });
+      setShareRecipientMode('picker');
+      setCopiedShareType(null);
+      setUserMessage('تم تحويل التقرير إلى صورة ثابتة وإنشاء رابط واتساب بنجاح — اختر الحساب للإرسال 🔗📲');
     } catch (err) {
       console.error('Error capturing total delegates summary as image:', err);
       setUserMessage('حدث خطأ أثناء تحويل التقرير إلى صورة.');
@@ -3964,10 +4017,14 @@ export const Report11Screen: React.FC = () => {
                   disabled={isSendingTotalDelegatesWhatsApp}
                   onClick={handleSendTotalDelegatesImageWhatsApp}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-black shadow-md flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                  title="إرسال التقرير الحالي بصورته الحالية إلى واتساب"
+                  title="تحويل التقرير الحالي إلى صورة ثابتة وإرسال رابطها عبر واتساب"
                 >
-                  <MessageCircle className="w-4 h-4 shrink-0" />
-                  <span>{isSendingTotalDelegatesWhatsApp ? 'جاري تجهيز الصورة...' : 'إرسال للواتساب (صورة)'}</span>
+                  {isSendingTotalDelegatesWhatsApp ? (
+                    <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{isSendingTotalDelegatesWhatsApp ? 'جاري تجهيز الرابط والصورة...' : 'إرسال للواتساب (صورة)'}</span>
                 </button>
               )}
             </div>
@@ -5626,6 +5683,293 @@ export const Report11Screen: React.FC = () => {
           </div>
         </div>
       )}
+      {/* WhatsApp Static Report Image Link & Recipient Chooser Modal */}
+      {reportShareModalData && (() => {
+        const selectedAccount =
+          shareRecipientMode !== 'picker' && shareRecipientMode !== 'custom'
+            ? whatsappRecipientAccounts.find((a) => a.id === shareRecipientMode)
+            : null;
+        const formattedTargetPhone =
+          shareRecipientMode === 'custom'
+            ? formatWhatsAppPhoneInput(shareCustomPhone)
+            : selectedAccount
+            ? selectedAccount.formattedPhone
+            : '';
+        const recipientLabel =
+          shareRecipientMode === 'custom'
+            ? (shareCustomPhone.trim() || 'الرقم المخصص')
+            : selectedAccount
+            ? selectedAccount.name
+            : '';
+
+        const whatsappText = `${reportShareModalData.caption}\n🖼️ رابط صورة التقرير الثابتة:\n${reportShareModalData.imageUrl}`;
+        const whatsappHref = formattedTargetPhone
+          ? `https://api.whatsapp.com/send?phone=${formattedTargetPhone}&text=${encodeURIComponent(whatsappText)}`
+          : `https://api.whatsapp.com/send?text=${encodeURIComponent(whatsappText)}`;
+
+        const handleCopyText = async (text: string, type: 'image' | 'whatsapp') => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopiedShareType(type);
+            setTimeout(() => setCopiedShareType(null), 2200);
+          } catch {}
+        };
+
+        const handleDownloadStaticImage = () => {
+          const dlUrl = URL.createObjectURL(reportShareModalData.blob);
+          const link = document.createElement('a');
+          link.href = dlUrl;
+          link.download = reportShareModalData.fileName;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
+        };
+
+        const canNativeShareFile =
+          typeof navigator !== 'undefined' &&
+          typeof navigator.share === 'function' &&
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({
+            files: [new File([reportShareModalData.blob], reportShareModalData.fileName, { type: 'image/png' })],
+          });
+
+        const handleNativeFileShare = async () => {
+          try {
+            const file = new File([reportShareModalData.blob], reportShareModalData.fileName, { type: 'image/png' });
+            await navigator.share({
+              files: [file],
+              title: reportShareModalData.caption,
+              text: whatsappText,
+            });
+          } catch {}
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200"
+            onClick={() => setReportShareModalData(null)}
+            dir="rtl"
+          >
+            <div
+              className={`w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border shadow-2xl p-4 sm:p-5 space-y-4 text-right ${
+                isDarkMode
+                  ? 'bg-slate-900 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-emerald-600 text-white shadow-sm">
+                    <MessageCircle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-sm sm:text-base">
+                      إرسال صورة التقرير الثابتة عبر واتساب
+                    </h3>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      التاريخ: {todayDateString} • وقت اللقطة: {reportShareModalData.createdAtLabel}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportShareModalData(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Static Image Preview */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-black text-slate-700 dark:text-slate-300">
+                  <span className="flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-emerald-500" />
+                    <span>معاينة الصورة الثابتة للتقرير (بنفس شكله الحالي):</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDownloadStaticImage}
+                    className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>تنزيل الصورة</span>
+                  </button>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 p-2 max-h-60 overflow-auto">
+                  <img
+                    src={reportShareModalData.previewUrl}
+                    alt={reportShareModalData.caption}
+                    className="w-full h-auto rounded-lg shadow-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Generated Image Link */}
+              <div className={`p-3 rounded-xl border space-y-2 ${isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                    <Link2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>رابط الصورة الثابتة:</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={reportShareModalData.imageUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-[11px] font-black transition-colors"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>فتح</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(reportShareModalData.imageUrl, 'image')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-colors cursor-pointer"
+                    >
+                      {copiedShareType === 'image' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedShareType === 'image' ? 'تم النسخ' : 'نسخ رابط الصورة'}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="text-[11px] font-mono break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-600 dark:text-slate-300" dir="ltr">
+                  {reportShareModalData.imageUrl}
+                </div>
+              </div>
+
+              {/* Choose Recipient WhatsApp Account */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-black text-slate-800 dark:text-slate-200">
+                  اختر حساب الواتساب الذي تريد إرسال صورة التقرير إليه:
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShareRecipientMode('picker')}
+                    className={`p-2.5 rounded-xl border text-right text-xs font-black transition-all cursor-pointer flex items-center justify-between ${
+                      shareRecipientMode === 'picker'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : isDarkMode
+                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-750'
+                        : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>اختيار الحساب أو المجموعة داخل واتساب</span>
+                    {shareRecipientMode === 'picker' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShareRecipientMode('custom')}
+                    className={`p-2.5 rounded-xl border text-right text-xs font-black transition-all cursor-pointer flex items-center justify-between ${
+                      shareRecipientMode === 'custom'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : isDarkMode
+                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-750'
+                        : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 shrink-0" />
+                      <span>إدخال رقم واتساب مخصص</span>
+                    </span>
+                    {shareRecipientMode === 'custom' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                  </button>
+                </div>
+
+                {shareRecipientMode === 'custom' && (
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={shareCustomPhone}
+                    onChange={(e) => setShareCustomPhone(e.target.value)}
+                    placeholder="0770xxxxxxx أو 964770xxxxxxx"
+                    className={`w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                      isDarkMode
+                        ? 'bg-slate-800 border-slate-600 text-white'
+                        : 'bg-white border-slate-300 text-slate-900'
+                    }`}
+                  />
+                )}
+
+                {whatsappRecipientAccounts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      أو اختر مباشرة من حسابات المندوبين المسجلة:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                      {whatsappRecipientAccounts.map((acc) => {
+                        const isSelected = shareRecipientMode === acc.id;
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            onClick={() => setShareRecipientMode(acc.id)}
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                              isSelected
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : isDarkMode
+                                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:border-emerald-500/60'
+                                : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-emerald-400'
+                            }`}
+                          >
+                            <User className="w-3 h-3 shrink-0" />
+                            <span>{acc.name}</span>
+                            <span className="font-mono text-[10px] opacity-80" dir="ltr">{acc.phone}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all ${
+                    shareRecipientMode === 'custom' && !formattedTargetPhone ? 'opacity-60 pointer-events-none' : ''
+                  }`}
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>
+                    {recipientLabel
+                      ? `إرسال رابط الصورة إلى (${recipientLabel}) عبر واتساب`
+                      : 'فتح واتساب واختيار الحساب لإرسال الرابط'}
+                  </span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(whatsappHref, 'whatsapp')}
+                  className="px-3.5 py-3 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedShareType === 'whatsapp' ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedShareType === 'whatsapp' ? 'تم نسخ رابط واتساب' : 'نسخ رابط واتساب'}</span>
+                </button>
+
+                {canNativeShareFile && (
+                  <button
+                    type="button"
+                    onClick={handleNativeFileShare}
+                    className="px-3.5 py-3 rounded-xl border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>مشاركة ملف</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
     </PullToRefresh>
   );

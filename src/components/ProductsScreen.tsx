@@ -279,15 +279,44 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     return Math.max(...inventoryLogs.map(l => l.timestamp || 0));
   }, [inventoryLogs]);
 
-  // Determine if pulse / glow effect is active:
-  // Active when there is a new upload that occurred after the user's last read timestamp
-  const hasUnreadInventory = useMemo(() => {
-    return inventoryLogs.length > 0 && latestUploadTimestamp > userLastReadTimestamp;
-  }, [inventoryLogs.length, latestUploadTimestamp, userLastReadTimestamp]);
+  // Only treat upload logs as unread alerts when they contain newly arrived products (>10 cartons vs old file)
+  const unreadArrivedLogs = useMemo(() => {
+    const isAdminForBadge = Boolean(
+      currentUser?.isAdmin ||
+      currentUser?.name === 'الأدمن' ||
+      currentUser?.email === 'yasiramirit@gmail.com'
+    );
+    const isSauceForBadge = Boolean(
+      currentUser?.username?.toLowerCase() === 'mohammedsauce' ||
+      currentUser?.role === 'sauceOnly' ||
+      currentUser?.role === 'viewer' ||
+      currentUser?.name === 'محمد الصلصات' ||
+      currentUser?.delegateName === 'محمد الصلصات' ||
+      currentUser?.username?.toLowerCase() === 'محمد الصلصات'
+    );
+    return inventoryLogs.filter(log => {
+      if ((log.timestamp || 0) <= userLastReadTimestamp) return false;
+      const items = log.restockedProducts || [];
+      return items.some(p => {
+        const curr = Math.floor(Number(p.stockCartons || 0));
+        const prev = p.previousStock !== undefined ? Math.floor(Number(p.previousStock)) : 0;
+        const added = p.addedCartons !== undefined
+          ? Math.max(0, Math.floor(Number(p.addedCartons)))
+          : (curr > prev ? curr - prev : 0);
+        if (added <= 10) return false;
+        if (!isAdminForBadge) {
+          if (isSauceForBadge && p.categoryName?.trim() !== 'صلصات') return false;
+          if (curr < 3 || p.isAvailable === false || p.isVisible === false) return false;
+        }
+        return true;
+      });
+    });
+  }, [inventoryLogs, userLastReadTimestamp, currentUser]);
 
-  const unreadLogsCount = useMemo(() => {
-    return inventoryLogs.filter(l => (l.timestamp || 0) > userLastReadTimestamp).length;
-  }, [inventoryLogs, userLastReadTimestamp]);
+  // Determine if pulse / glow effect is active:
+  const hasUnreadInventory = unreadArrivedLogs.length > 0;
+
+  const unreadLogsCount = unreadArrivedLogs.length;
 
   const markStoreNotificationsAsRead = async () => {
     const readTs = Math.max(Date.now(), latestUploadTimestamp);
@@ -804,7 +833,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     let outOfStock = 0;
     productsList.forEach(p => {
       const liveStock = getProductLiveStock(p);
-      if (p.isAvailable !== false && liveStock.totalUnits > 0) {
+      if (p.isAvailable !== false && liveStock.cartons >= 2) {
         inStock += 1;
       } else {
         outOfStock += 1;
@@ -822,7 +851,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     productsList.forEach(p => {
       const cat = (p.categoryName || '').trim();
       const liveStock = getProductLiveStock(p);
-      const isAdminAvailable = p.isAvailable !== false && liveStock.totalUnits > 0;
+      const isAdminAvailable = p.isAvailable !== false && liveStock.cartons >= 2;
       const isAvailableInCurrentView = isAdmin
         ? (adminStockTab === 'inStock' ? isAdminAvailable : !isAdminAvailable)
         : (p.isAvailable !== false && liveStock.cartons >= 3);
@@ -951,7 +980,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         const targetProd = productsList.find(p => p.id === idToFocus);
         if (targetProd) {
           const live = getProductLiveStock(targetProd);
-          const isAvail = targetProd.isAvailable !== false && live.totalUnits > 0;
+          const isAvail = targetProd.isAvailable !== false && live.cartons >= 2;
           setAdminStockTab(isAvail ? 'inStock' : 'outOfStock');
         }
       }
@@ -988,7 +1017,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
       const liveStock = getProductLiveStock(p);
       if (isAdmin) {
-        const isAdminAvailable = p.isAvailable !== false && liveStock.totalUnits > 0;
+        const isAdminAvailable = p.isAvailable !== false && liveStock.cartons >= 2;
         if (adminStockTab === 'inStock' && !isAdminAvailable) return false;
         if (adminStockTab === 'outOfStock' && isAdminAvailable) return false;
       } else {
@@ -2959,7 +2988,12 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               const pCode = String(prod.productCode || '').trim().toLowerCase();
               const pName = norm(prod.productName);
 
-              const matchingGiftPromotion = giftPromotions.find(gp => {
+              const activeInvoiceType: 'مفرد' | 'جملة' = priceMode === 'wholesale' ? 'جملة' : 'مفرد';
+              const today = new Date().toISOString().split('T')[0];
+              const baghdadToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+
+              const allMatchingGiftPromotions = giftPromotions.filter(gp => {
+                if (gp.isActive === false) return false;
                 const gCode = String(gp.productCode || '').trim().toLowerCase();
                 const gName = norm(gp.productName);
 
@@ -2969,17 +3003,22 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 return matchCode || matchName;
               });
 
-              const today = new Date().toISOString().split('T')[0];
-              const baghdadToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+              const dateFilteredGiftPromotions = allMatchingGiftPromotions.filter(gp => {
+                const startOk = !gp.startDate || today >= gp.startDate || baghdadToday >= gp.startDate;
+                const endOk = !gp.endDate || today <= gp.endDate || baghdadToday <= gp.endDate;
+                return startOk && endOk;
+              });
 
-              const isGiftActiveAndRunning = Boolean(
-                matchingGiftPromotion &&
-                matchingGiftPromotion.isActive !== false &&
-                (!matchingGiftPromotion.startDate || today >= matchingGiftPromotion.startDate || baghdadToday >= matchingGiftPromotion.startDate) &&
-                (!matchingGiftPromotion.endDate || today <= matchingGiftPromotion.endDate || baghdadToday <= matchingGiftPromotion.endDate)
-              );
+              const activeGiftsSource = dateFilteredGiftPromotions.length > 0 ? dateFilteredGiftPromotions : allMatchingGiftPromotions;
 
-              const isProductInGiftsTable = isGiftActiveAndRunning || Boolean(matchingGiftPromotion && matchingGiftPromotion.isActive !== false);
+              // إظهار هدية الجملة فقط في فاتورة الجملة، وهدية المفرد فقط في فاتورة المفرد
+              const visibleGiftPromotions = activeGiftsSource.filter(gp => {
+                const cType = gp.customerType || 'الكل';
+                return cType === 'الكل' || cType === activeInvoiceType;
+              });
+
+              const matchingGiftPromotion = visibleGiftPromotions[0];
+              const isProductInGiftsTable = visibleGiftPromotions.length > 0;
 
               const { totalUnits, cartons: remainingCartons, unitsPerCarton } = getProductLiveStock(prod);
               const priceStatus = getPriceChangeStatus(prod, priceMode);
@@ -3025,7 +3064,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                     {/* Combined Slim Stock & Category Header Bar */}
                     <div 
                       className={`w-full py-1 px-2 rounded-md flex items-center justify-between gap-1 font-black text-[9px] sm:text-[10px] transition-colors shadow-2xs ${
-                        totalUnits <= 0
+                        remainingCartons < 2 || totalUnits <= 0 || prod.isAvailable === false
                           ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 border border-rose-300 dark:border-rose-800'
                           : totalUnits < (6 * unitsPerCarton)
                           ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-200 border border-amber-300 dark:border-amber-800'
@@ -3041,7 +3080,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {totalUnits <= 0 && (
+                        {(remainingCartons < 2 || totalUnits <= 0 || prod.isAvailable === false) && (
                           <span className="text-[8px] font-black text-rose-600 dark:text-rose-400">
                             نفد
                           </span>
@@ -3305,6 +3344,39 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             </span>
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* نص تفاصيل الهدية أسفل الصورة بخط صغير جداً حسب نوع الفاتورة (مفرد / جملة) */}
+                    {!isEditing && isProductInGiftsTable && (
+                      <div className="w-full flex flex-col items-center gap-0.5 px-0.5">
+                        {visibleGiftPromotions.map((gp, gIdx) => {
+                          const unitLabel = gp.conditionUnit === 'carton' ? 'كارتون' : 'قطعة';
+                          const sameGiftItem = !gp.giftProductName || norm(gp.giftProductName) === pName;
+                          const modeTag = gp.customerType === 'جملة'
+                            ? 'جملة'
+                            : gp.customerType === 'مفرد'
+                              ? 'مفرد'
+                              : activeInvoiceType;
+                          const promoSummary = sameGiftItem
+                            ? `كل ${gp.conditionQuantity} ${unitLabel} هدية ${gp.giftQuantityPieces} قطعة`
+                            : `كل ${gp.conditionQuantity} ${unitLabel} هدية ${gp.giftQuantityPieces} قطعة (${gp.giftProductName})`;
+                          return (
+                            <div
+                              key={gp.id || gIdx}
+                              dir="rtl"
+                              className={`w-full text-center font-black leading-tight rounded px-1 py-0.5 border ${
+                                modeTag === 'جملة'
+                                  ? 'bg-amber-50/90 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60'
+                                  : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60'
+                              }`}
+                              style={{ fontSize: '8px' }}
+                              title={`${modeTag} (${promoSummary})`}
+                            >
+                              🎁 {modeTag} ({promoSummary})
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

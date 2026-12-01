@@ -43,7 +43,6 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
   onMarkAllRead
 }) => {
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
-  const [showOnlyArrivedByLog, setShowOnlyArrivedByLog] = useState<Record<string, boolean>>({});
 
   // Helper: check if a product meets delegate visibility requirements
   const isEligibleForDelegate = (item: RestockedProductItem) => {
@@ -96,14 +95,28 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
     }
   };
 
+  const getArrivedCartons = (p: RestockedProductItem) => {
+    const curr = Math.floor(Number(p.stockCartons || 0));
+    const prev = p.previousStock !== undefined ? Math.floor(Number(p.previousStock)) : 0;
+    return p.addedCartons !== undefined
+      ? Math.max(0, Math.floor(Number(p.addedCartons)))
+      : (curr > prev ? curr - prev : 0);
+  };
+
   // All logs sorted descending by timestamp (no 1-hour auto-hiding so logs remain accessible)
   const sortedLogs = useMemo(() => {
     return [...inventoryLogs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   }, [inventoryLogs]);
 
   const unreadLogsCount = useMemo(() => {
-    return sortedLogs.filter(log => (log.timestamp || 0) > userLastReadTimestamp).length;
-  }, [sortedLogs, userLastReadTimestamp]);
+    return sortedLogs.filter(log => {
+      if ((log.timestamp || 0) <= userLastReadTimestamp) return false;
+      const eligible = isAdmin
+        ? (log.restockedProducts || [])
+        : (log.restockedProducts || []).filter(isEligibleForDelegate);
+      return eligible.some(p => getArrivedCartons(p) > 10);
+    }).length;
+  }, [sortedLogs, userLastReadTimestamp, isAdmin, isSauceUser, productsList]);
 
   if (!isOpen) return null;
 
@@ -195,25 +208,17 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
             ) : (
               sortedLogs.map((log, idx) => {
                 const isExpanded = expandedLogId === log.id;
-                const isUnread = (log.timestamp || 0) > userLastReadTimestamp;
                 const eligibleRestocked = isAdmin 
                   ? (log.restockedProducts || []) 
                   : (log.restockedProducts || []).filter(isEligibleForDelegate);
 
-                const getArrivedCartons = (p: RestockedProductItem) => {
-                  const curr = Math.floor(Number(p.stockCartons || 0));
-                  const prev = p.previousStock !== undefined ? Math.floor(Number(p.previousStock)) : 0;
-                  return p.addedCartons !== undefined
-                    ? Math.max(0, Math.floor(Number(p.addedCartons)))
-                    : (curr > prev ? curr - prev : 0);
-                };
-
-                const arrivedItems = eligibleRestocked.filter(p => getArrivedCartons(p) > 0);
-                const onlyArrivedFilter = showOnlyArrivedByLog[log.id] ?? false;
-                const displayedRestocked = onlyArrivedFilter && arrivedItems.length > 0 ? arrivedItems : eligibleRestocked;
+                // عرض المنتجات الواردة الجديدة فقط (الفارق عن الملف القديم بدون المبيعات أكثر من 10 كارتون)
+                const arrivedItems = eligibleRestocked.filter(p => getArrivedCartons(p) > 10);
+                const displayedRestocked = arrivedItems;
+                const isUnread = (log.timestamp || 0) > userLastReadTimestamp && arrivedItems.length > 0;
 
                 // حساب إجمالي الكراتين الواصلة الجديدة في عملية الجرد هذه
-                const totalArrivedCartons = eligibleRestocked.reduce((acc, p) => {
+                const totalArrivedCartons = arrivedItems.reduce((acc, p) => {
                   return acc + getArrivedCartons(p);
                 }, 0);
 
@@ -250,16 +255,16 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
                                 جديد 🔔
                               </span>
                             )}
-                            {eligibleRestocked.length > 0 ? (
+                            {arrivedItems.length > 0 ? (
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white shadow-xs flex items-center gap-1">
                                   <Sparkles className="w-3 h-3" />
-                                  <span>{eligibleRestocked.length} منتج متاح بالمخزن</span>
+                                  <span>{arrivedItems.length} منتج وارد جديد</span>
                                 </span>
                                 {totalArrivedCartons > 0 && (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-mono flex items-center gap-1">
                                     <Truck className="w-3 h-3" />
-                                    <span>+{totalArrivedCartons.toLocaleString('en-US')} كارتون ({arrivedItems.length} وارد)</span>
+                                    <span>+{totalArrivedCartons.toLocaleString('en-US')} كارتون</span>
                                   </span>
                                 )}
                               </div>
@@ -326,25 +331,10 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
                           <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                             <Truck className="w-4 h-4 text-emerald-500" />
                             {isAdmin 
-                              ? 'الكميات والأصناف في عملية الجرد هذه (سجل كامل للأدمن):' 
-                              : 'المنتجات والأصناف المتوفرة للمندوبين في هذا الجرد:'}
+                              ? 'المنتجات الواردة الجديدة (فارق أكثر من 10 كارتون عن الجرد السابق بدون المبيعات):' 
+                              : 'المنتجات الواردة الجديدة المتوفرة للمندوبين:'}
                           </span>
                           <div className="flex items-center gap-2">
-                            {arrivedItems.length > 0 && arrivedItems.length < eligibleRestocked.length && (
-                              <button
-                                type="button"
-                                onClick={() => setShowOnlyArrivedByLog(prev => ({ ...prev, [log.id]: !onlyArrivedFilter }))}
-                                className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all cursor-pointer ${
-                                  onlyArrivedFilter
-                                    ? 'bg-amber-500 text-slate-950 border-amber-600'
-                                    : isDarkMode
-                                    ? 'bg-slate-800 text-amber-300 border-amber-500/40 hover:bg-slate-700'
-                                    : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                                }`}
-                              >
-                                {onlyArrivedFilter ? `عرض الكل (${eligibleRestocked.length})` : `الوارد الجديد فقط (${arrivedItems.length})`}
-                              </button>
-                            )}
                             <span className="text-emerald-600 dark:text-emerald-400 font-mono font-black">
                               {displayedRestocked.length} منتج
                             </span>
@@ -353,7 +343,7 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
 
                         {displayedRestocked.length === 0 ? (
                           <p className="text-xs text-slate-400 font-bold italic py-2 text-center">
-                            تم تحديث ومطابقة كميات المخزون لكافة الأصناف بنجاح.
+                            لا توجد منتجات واردة جديدة (الفارق أكثر من 10 كارتون عن الجرد السابق بدون المبيعات) — تم تحديث ومطابقة المخزون بنجاح.
                           </p>
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

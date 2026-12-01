@@ -1899,13 +1899,19 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const parsedProducts = Array.from(dedupedByIdMap.values());
 
       if (parsedProducts.length > 0) {
-        // Compare previous authoritative products state (Firestore + local state) with new inventory
+        // مقارنة الملف المرفوع الآن مع الملف المرفوع القديم مباشرةً (بدون خصم المبيعات)
+        const prevProductsById = new Map<string, ProductItem>();
         const prevProductsByCode = new Map<string, ProductItem>();
         const prevProductsByName = new Map<string, ProductItem>();
-        const prevProductsSource = firestoreProducts.length > 0 ? [...productsList, ...firestoreProducts] : productsList;
+        const prevProductsByNormName = new Map<string, ProductItem>();
+        const prevProductsSource = firestoreProducts.length > 0 ? firestoreProducts : productsList;
         prevProductsSource.forEach(p => {
+          if (p.id) prevProductsById.set(p.id, p);
           if (p.productCode) prevProductsByCode.set(normalizeCodeKey(p.productCode), p);
-          if (p.productName) prevProductsByName.set(String(p.productName).trim().toLowerCase(), p);
+          if (p.productName) {
+            prevProductsByName.set(String(p.productName).trim().toLowerCase(), p);
+            prevProductsByNormName.set(normalizeNameKey(p.productName), p);
+          }
         });
 
         const restockedList: RestockedProductItem[] = [];
@@ -1914,72 +1920,48 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const codeKey = normalizeCodeKey(newProd.productCode || '');
           const isNewAutoCode = !codeKey || /^prd-\d+$/i.test(codeKey);
           const nameKey = (newProd.productName || '').trim().toLowerCase();
+          const normNameKey = normalizeNameKey(newProd.productName || '');
+
+          const prevById = prevProductsById.get(newProd.id);
           const prevByCode = !isNewAutoCode ? prevProductsByCode.get(codeKey) : undefined;
-          const prevByName = prevProductsByName.get(nameKey);
+          const prevByName = prevProductsByName.get(nameKey) || prevProductsByNormName.get(normNameKey);
           const prevNameCode = prevByName ? normalizeCodeKey(prevByName.productCode || '') : '';
           const prevNameIsAuto = !prevNameCode || /^prd-\d+$/i.test(prevNameCode);
-          const prevProd = prevByCode || (isNewAutoCode || prevNameIsAuto || prevNameCode === codeKey ? prevByName : undefined);
+          const prevProd =
+            prevById ||
+            prevByCode ||
+            (isNewAutoCode || prevNameIsAuto || prevNameCode === codeKey ? prevByName : undefined);
 
           const newTotalPieces = newProd.totalPieces;
           const unitsPerCarton = newProd.unitsPerCarton || 12;
           const newCartons = Math.floor(newTotalPieces / unitsPerCarton);
 
-          let prevBaseCartons = 0;
-          let prevRemainingCartons = 0;
-          let isNewProduct = true;
-
+          // كمية الملف المرفوع القديم بدون خصم المبيعات (0 للمنتج المضاف لأول مرة)
+          let prevUploadedCartons = 0;
           if (prevProd) {
-            isNewProduct = false;
             const prevUnitsPerCarton = Number(prevProd.unitsPerCarton || prevProd.cartonQuantity) || 12;
-            prevBaseCartons = Number(
-              prevProd.initialStockCartons ??
-              prevProd.totalCartons ??
-              prevProd.stockCartons ??
-              Math.floor((prevProd.totalPieces || prevProd.totalUnits || 0) / prevUnitsPerCarton)
-            ) || 0;
-
-            const prevLive = getProductLiveStock(prevProd);
-            prevRemainingCartons = prevLive.cartons;
+            prevUploadedCartons = Math.floor(
+              Number(
+                prevProd.initialStockCartons ??
+                prevProd.totalCartons ??
+                prevProd.stockCartons ??
+                Math.floor((prevProd.totalPieces || prevProd.totalUnits || 0) / prevUnitsPerCarton)
+              ) || 0
+            );
           }
 
-          let addedCartons = 0;
-          let previousStock = isNewProduct ? 0 : Math.max(0, prevRemainingCartons || prevBaseCartons);
+          // الفارق بين الملف المرفوع الآن والملف المرفوع القديم (بدون المبيعات)
+          const diffFromOldFile = newCartons - Math.max(0, prevUploadedCartons);
 
-          if (isNewProduct) {
-            // منتج جديد بالكامل يضاف لأول مرة للمخزن
-            addedCartons = newCartons;
-            previousStock = 0;
-          } else {
-            // منتج كان مسجلاً مسبقاً بالمخزن: حساب الكمية الواصلة الجديدة بدقة
-            const diffRem = newCartons - prevRemainingCartons;
-            const diffBase = newCartons - prevBaseCartons;
-
-            if (diffRem > 0 || diffBase > 0) {
-              if (diffBase > 0 && (diffBase % 10 === 0 || diffBase % 5 === 0) && (diffRem % 10 !== 0 && diffRem % 5 !== 0)) {
-                addedCartons = diffBase;
-                previousStock = prevBaseCartons;
-              } else if (diffRem > 0 && (diffRem % 10 === 0 || diffRem % 5 === 0) && (diffBase % 10 !== 0 && diffBase % 5 !== 0)) {
-                addedCartons = diffRem;
-                previousStock = prevRemainingCartons;
-              } else if (diffRem > 0) {
-                addedCartons = diffRem;
-                previousStock = prevRemainingCartons;
-              } else {
-                addedCartons = diffBase;
-                previousStock = prevBaseCartons;
-              }
-            }
-          }
-
-          // توثيق المنتجات المتوفرة في سجل الإشعارات (بدون صور Base64 لتفادي تجاوز حد 1MB في Firestore)
-          if (newCartons > 0 && newProd.isAvailable !== false) {
+          // يُذكر المنتج كمنتج وارد/واصل جديد فقط إذا كان الفارق عن الملف القديم أكثر من 10 كارتون
+          if (newCartons > 0 && newProd.isAvailable !== false && diffFromOldFile > 10) {
             restockedList.push({
               productName: newProd.productName,
               productCode: newProd.productCode,
               categoryName: newProd.categoryName,
               stockCartons: newCartons,
-              previousStock: Math.max(0, previousStock),
-              addedCartons: Math.max(0, addedCartons),
+              previousStock: Math.max(0, prevUploadedCartons),
+              addedCartons: diffFromOldFile,
               imageUrl: '',
               pieceWeightKg: newProd.pieceWeightKg,
               isAvailable: newProd.isAvailable,
@@ -2156,9 +2138,9 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         if (restockedList.length > 0) {
-          setUserMessage(`تم استيراد ${parsedProducts.length} منتج بنجاح، وتوثيق وصول (${restockedList.length}) منتجات متوفرة جديدة في إشعارات المخزن 📦🌟`);
+          setUserMessage(`تم استيراد ${parsedProducts.length} منتج بنجاح، وتوثيق وصول (${restockedList.length}) منتج وارد جديد (فارق أكثر من 10 كارتون) في إشعارات المخزن 📦🌟`);
         } else {
-          setUserMessage(`تم استيراد وتحديث ${parsedProducts.length} منتج بنجاح من ملف الإكسل 📊✅`);
+          setUserMessage(`تم استيراد وتحديث ${parsedProducts.length} منتج بنجاح من ملف الإكسل (لا توجد منتجات واردة جديدة تتجاوز 10 كارتون) 📊✅`);
         }
       } else {
         setUserMessage('لم يتم العثور على بيانات صالحة في ملف الإكسل المرفق.');
