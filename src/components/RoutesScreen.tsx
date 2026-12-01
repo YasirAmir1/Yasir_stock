@@ -5702,25 +5702,27 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                                     type="button"
                                     disabled={togglingExemptRouteId === r.id}
                                     onClick={(e) => handleToggleLocationExemption(r, e)}
-                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-black border transition-all cursor-pointer disabled:opacity-50 ${
+                                    className={`p-0.5 rounded transition-all cursor-pointer disabled:opacity-50 ${
                                       isStandaloneLocationExemptActive(r)
-                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs hover:bg-indigo-500'
-                                        : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
+                                        ? 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-2xs'
+                                        : 'hover:bg-indigo-100 dark:hover:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
                                     }`}
                                     title={
                                       isStandaloneLocationExemptActive(r)
                                         ? 'إلغاء استثناء الموقع والمسافة لهذا المحل'
                                         : 'استثناء المحل الحالي للمندوب من شرط الموقع والمسافة وإدخال الفاتورة حتى 9:00 مساءً'
                                     }
+                                    aria-label={
+                                      isStandaloneLocationExemptActive(r)
+                                        ? 'إلغاء استثناء الموقع'
+                                        : 'استثناء الموقع'
+                                    }
                                   >
                                     {togglingExemptRouteId === r.id ? (
-                                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                                    ) : isStandaloneLocationExemptActive(r) ? (
-                                      <Lock className="w-2.5 h-2.5" />
+                                      <Loader2 className="w-3 h-3 animate-spin" />
                                     ) : (
-                                      <Unlock className="w-2.5 h-2.5" />
+                                      <Unlock className="w-3 h-3" />
                                     )}
-                                    <span>{isStandaloneLocationExemptActive(r) ? 'مستثنى 9 م • إلغاء' : 'استثناء الموقع'}</span>
                                   </button>
                                 </>
                               )}
@@ -5962,25 +5964,27 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                                       type="button"
                                       disabled={togglingExemptRouteId === r.id}
                                       onClick={(e) => handleToggleLocationExemption(r, e)}
-                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-black border transition-all cursor-pointer disabled:opacity-50 ${
+                                      className={`p-0.5 rounded transition-all cursor-pointer disabled:opacity-50 ${
                                         isStandaloneLocationExemptActive(r)
-                                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs hover:bg-indigo-500'
-                                          : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
+                                          ? 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-2xs'
+                                          : 'hover:bg-indigo-100 dark:hover:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
                                       }`}
                                       title={
                                         isStandaloneLocationExemptActive(r)
                                           ? 'إلغاء استثناء الموقع والمسافة لهذا المحل'
                                           : 'استثناء المحل الحالي للمندوب من شرط الموقع والمسافة وإدخال الفاتورة حتى 9:00 مساءً (للأدمن فقط)'
                                       }
+                                      aria-label={
+                                        isStandaloneLocationExemptActive(r)
+                                          ? 'إلغاء استثناء الموقع'
+                                          : 'استثناء الموقع'
+                                      }
                                     >
                                       {togglingExemptRouteId === r.id ? (
-                                        <Loader2 className="w-3 h-3 animate-spin" />
-                                      ) : isStandaloneLocationExemptActive(r) ? (
-                                        <Lock className="w-3 h-3" />
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                       ) : (
-                                        <Unlock className="w-3 h-3" />
+                                        <Unlock className="w-3.5 h-3.5" />
                                       )}
-                                      <span>{isStandaloneLocationExemptActive(r) ? 'إلغاء الاستثناء' : 'استثناء الموقع'}</span>
                                     </button>
                                   </>
                                 )}
