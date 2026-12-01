@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useSales, getCategoryPriorityIndex, getBaghdadDateAndSeconds } from '../context/SalesContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { ProductItem, GiftPromotion } from '../types';
-import { Package, Upload, Search, Edit3, Check, X, Shield, Plus, Minus, Trash2, Camera, ImagePlus, AlertTriangle, HelpCircle, Info, Scale, ShoppingCart, Gift, Boxes, Tag, Filter, History, TrendingUp, TrendingDown, CheckCheck, RefreshCw, Loader2, Banknote, Receipt, Lock } from 'lucide-react';
+import { Package, Upload, Search, Edit3, Check, X, Shield, Plus, Minus, Trash2, Camera, ImagePlus, AlertTriangle, HelpCircle, Info, Scale, ShoppingCart, Gift, Boxes, Tag, Filter, History, TrendingUp, TrendingDown, CheckCheck, RefreshCw, Loader2, Banknote, Receipt, Lock, Calendar, Hash } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
@@ -571,6 +571,68 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [uploadingImageIds, setUploadingImageIds] = useState<Record<string, boolean>>({});
 
   const [isStandaloneUploading, setIsStandaloneUploading] = useState(false);
+
+  // >5s Long-Press Product Details Modal
+  const LONG_PRESS_DURATION_MS = 5100;
+  const [longPressProduct, setLongPressProduct] = useState<ProductItem | null>(null);
+  const [holdingProgress, setHoldingProgress] = useState<{ prodId: string; progress: number } | null>(null);
+  const longPressTimerRef = React.useRef<number | null>(null);
+  const longPressTickRef = React.useRef<number | null>(null);
+  const longPressStartRef = React.useRef<{ x: number; y: number; prodId: string } | null>(null);
+  const longPressTriggeredRef = React.useRef<boolean>(false);
+
+  const clearLongPressTimers = React.useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    if (longPressTickRef.current !== null) {
+      window.clearInterval(longPressTickRef.current);
+      longPressTickRef.current = null;
+    }
+    longPressStartRef.current = null;
+    setHoldingProgress(null);
+  }, []);
+
+  React.useEffect(() => () => clearLongPressTimers(), [clearLongPressTimers]);
+
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>, prod: ProductItem, isEditingCard: boolean) => {
+    if (isEditingCard) return;
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('button, input, select, textarea, label, a')) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+
+    clearLongPressTimers();
+    longPressTriggeredRef.current = false;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startedAt = Date.now();
+    longPressStartRef.current = { x: startX, y: startY, prodId: prod.id };
+
+    longPressTickRef.current = window.setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 400) return;
+      const pct = Math.min(100, Math.round(((elapsed - 400) / (LONG_PRESS_DURATION_MS - 400)) * 100));
+      setHoldingProgress({ prodId: prod.id, progress: pct });
+    }, 80);
+
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      clearLongPressTimers();
+      setLongPressProduct(prod);
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try { navigator.vibrate(40); } catch {}
+      }
+    }, LONG_PRESS_DURATION_MS);
+  };
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = longPressStartRef.current;
+    if (!start) return;
+    if (Math.abs(e.clientX - start.x) > 12 || Math.abs(e.clientY - start.y) > 12) {
+      clearLongPressTimers();
+    }
+  };
 
   const updateProductImage = async (productId: string, file: File) => {
     try {
@@ -1667,8 +1729,17 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           }
         }));
       }
-      setSelectedQuantities({ ...selectedQuantities, [prodId]: val });
+      setSelectedQuantities(prev => ({ ...prev, [prodId]: val }));
     }
+  };
+
+  const handleUpdateModalPieces = (prodId: string, piecesCount: number) => {
+    if (isNaN(piecesCount) || piecesCount <= 0) {
+      handleUpdateQuantity(prodId, '');
+      return;
+    }
+    setEntryModes(prev => ({ ...prev, [prodId]: 'piece' }));
+    handleUpdateQuantity(prodId, String(piecesCount));
   };
 
   const openQuantityEditor = (prod: ProductItem) => {
@@ -1784,7 +1855,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   };
 
   return (
-    <div className={`max-w-7xl mx-auto px-2.5 sm:px-4 py-2 sm:py-4 space-y-2.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
+    <div className={`max-w-7xl mx-auto px-2 sm:px-4 py-1.5 sm:py-4 space-y-1.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
 
       {/* Top Dual Header Row (50% قائمة المنتجات والأصناف | 50% جدول عروض الهدايا الترويجية on desktop/laptop) */}
       {(isAdmin || isRafat || !isSauceUser) && (
@@ -1991,46 +2062,46 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       {/* Conditions Explanation Modal */}
       {showConditionsModal && (
         <div 
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[110] p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[110] p-2.5 sm:p-4 animate-in fade-in duration-200"
           onClick={() => setShowConditionsModal(false)}
         >
           <div 
             onClick={e => e.stopPropagation()}
-            className={`w-full max-w-md rounded-2xl p-5 sm:p-6 shadow-2xl border text-right space-y-4 ${
+            className={`w-full max-w-md max-h-[88vh] overflow-y-auto rounded-2xl p-3 sm:p-6 shadow-2xl border text-right space-y-2 sm:space-y-4 ${
               isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
             }`}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className={`p-2.5 rounded-xl ${isEditingInvoice ? 'bg-amber-500/15 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'}`}>
-                  <Info className="w-5 h-5" />
+            <div className="flex items-center justify-between pb-2 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 sm:gap-2.5">
+                <div className={`p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl ${isEditingInvoice ? 'bg-amber-500/15 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'}`}>
+                  <Info className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-black">حالة الفاتورة وشروط الحفظ</h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">توضيح نظام الفواتير الجديدة مقابل التعديل والإضافة</p>
+                  <h3 className="text-xs sm:text-base font-black">حالة الفاتورة وشروط الحفظ</h3>
+                  <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400">توضيح نظام الفواتير الجديدة مقابل التعديل والإضافة</p>
                 </div>
               </div>
               <button 
                 onClick={() => setShowConditionsModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg transition-colors"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg transition-colors cursor-pointer"
                 title="إغلاق"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
 
             {/* Current Selected Customer Status Card */}
-            <div className={`p-3.5 rounded-xl border ${
+            <div className={`p-2.5 sm:p-3.5 rounded-xl border ${
               isEditingInvoice 
                 ? 'bg-amber-500/10 border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200' 
                 : 'bg-emerald-500/10 border-emerald-300 dark:border-emerald-700/60 text-emerald-900 dark:text-emerald-200'
             }`}>
-              <div className="flex items-center gap-2 font-black text-xs sm:text-sm mb-1.5">
-                <span className="text-base">{isEditingInvoice ? '✏️' : '🆕'}</span>
+              <div className="flex items-center gap-1.5 sm:gap-2 font-black text-[11px] sm:text-sm mb-0.5 sm:mb-1.5">
+                <span className="text-sm sm:text-base">{isEditingInvoice ? '✏️' : '🆕'}</span>
                 <span>الزبون: {customerName.trim() || 'غير محدد حتى الآن'}</span>
               </div>
-              <div className="text-xs font-bold mb-2">
+              <div className="text-[11px] sm:text-xs font-bold mb-1 sm:mb-2">
                 الحالة المطبقة: <span className="underline">
                   {currentUser?.isAdmin 
                     ? 'إدخال من قبل الإدارة (معفى بالكامل من الشروط 👑)'
@@ -2039,7 +2110,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                       : 'فاتورة جديدة خاضعة للشروط'}
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs leading-relaxed opacity-90">
+              <p className="text-[10.5px] sm:text-xs leading-snug sm:leading-relaxed opacity-90">
                 {currentUser?.isAdmin
                   ? `بصفتك مسؤول النظام (الأدمن)، تم رفع شرط الحد الأدنى (25,000 د.ع) وشرط عدد الأصناف (2 أصناف) بالكامل. يمكنك حفظ أي فاتورة بأي كمية أو مبلغ بحرية تامّة.`
                   : isEditingInvoice 
@@ -2049,46 +2120,46 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
             </div>
 
             {/* Detailed Conditions Comparison */}
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-1.5 sm:space-y-2.5 text-[11px] sm:text-xs">
               {currentUser?.isAdmin && (
-                <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-300 dark:border-purple-700 space-y-1.5 text-purple-900 dark:text-purple-200">
+                <div className="p-2 sm:p-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-300 dark:border-purple-700 space-y-0.5 sm:space-y-1.5 text-purple-900 dark:text-purple-200">
                   <div className="flex items-center gap-1.5 font-black text-purple-700 dark:text-purple-300">
                     <span>👑 إعفاء حساب الأدمن (مرفوع الشرط):</span>
                   </div>
-                  <p className="text-[11px] leading-relaxed pr-2">
+                  <p className="text-[10.5px] sm:text-[11px] leading-snug sm:leading-relaxed pr-2">
                     تم رفع وتجاوز شرط الـ 25 ألف و 2 أصناف تلقائياً لحساب الإدارة (الأدمن)، مما يتيح إدخال أي فاتورة بحرية تامة دون قيود.
                   </p>
                 </div>
               )}
-              <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+              <div className="p-2 sm:p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-0.5 sm:space-y-1.5">
                 <div className="flex items-center gap-1.5 font-black text-emerald-600 dark:text-emerald-400">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+                  <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-500 inline-block"></span>
                   <span>1. الفاتورة الافتتاحية الجديدة (تخضع للشرطين): لجميع المندوبين</span>
                 </div>
-                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 pr-2 space-y-1 text-[11px] leading-relaxed">
+                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 pr-2 space-y-0.5 sm:space-y-1 text-[10.5px] sm:text-[11px] leading-snug sm:leading-relaxed">
                   <li><strong>الحد الأدنى للمبلغ:</strong> لا يقل إجمالي قيمة الفاتورة عن <span className="font-black text-emerald-600 dark:text-emerald-400">25,000 د.ع</span>.</li>
                   <li><strong>الحد الأدنى للأصناف:</strong> يجب أن تحتوي على <span className="font-black text-emerald-600 dark:text-emerald-400">2 أصناف مختلفة</span> على الأقل.</li>
                   <li className="text-[10px] text-slate-500 dark:text-slate-400">الهدف: ضمان الكفاءة والجدوى البيعية لزيارة الزبون الأولى.</li>
                 </ul>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5">
+              <div className="p-2 sm:p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-0.5 sm:space-y-1.5">
                 <div className="flex items-center gap-1.5 font-black text-amber-600 dark:text-amber-400">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                  <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-500 inline-block"></span>
                   <span>2. التعديل والإضافة الملحقة (مستثناة بالكامل):</span>
                 </div>
-                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 pr-2 space-y-1 text-[11px] leading-relaxed">
+                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 pr-2 space-y-0.5 sm:space-y-1 text-[10.5px] sm:text-[11px] leading-snug sm:leading-relaxed">
                   <li>تُطبّق تلقائياً عند طلب الزبون منتجاً إضافياً لاحقاً أو تعديل كمية مادة.</li>
                   <li><strong>مستثناة تماماً:</strong> يُسمح بحفظ حتى صنف واحد وبأي مبلغ دون قيود.</li>
                 </ul>
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-0.5 sm:pt-2">
               <button 
                 type="button"
                 onClick={() => setShowConditionsModal(false)}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg transition-all active:scale-95"
+                className="w-full py-2 sm:py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg transition-all active:scale-95 cursor-pointer"
               >
                 حسناً، فهمت ذلك
               </button>
@@ -2171,48 +2242,67 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
       {/* Quick Add Customer Info Box */}
       {showQuickAdd && !isSauceUser && (
-        <div className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-3 sm:p-4 shadow-sm relative">
-          <div className="mb-2 flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className={`px-2 py-1 rounded-lg text-[10px] font-bold ${priceMode === 'wholesale' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`}>
+        <div
+          dir="rtl"
+          className={`rounded-xl sm:rounded-2xl border p-2 sm:p-4 shadow-sm space-y-1.5 sm:space-y-3 transition-all ${
+            isDarkMode
+              ? 'bg-slate-900/95 border-slate-700/80 text-white'
+              : 'bg-white border-slate-200/90 text-slate-900'
+          }`}
+        >
+          {/* Header Row: Title + Applied Price + Invoice Conditions Badge */}
+          <div className={`flex items-center justify-between gap-1 sm:gap-2 pb-1.5 sm:pb-2.5 border-b flex-wrap ${
+            isDarkMode ? 'border-slate-800' : 'border-slate-100'
+          }`}>
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              <div className="w-5 h-5 sm:w-7 sm:h-7 rounded-md sm:rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Receipt className="w-3 h-3 sm:w-4 sm:h-4" />
+              </div>
+              <h3 className="text-[11px] sm:text-sm font-black text-slate-800 dark:text-slate-100">
+                إضافة سريعة للمنتجات
+              </h3>
+              <span className={`px-1.5 sm:px-2 py-0.2 sm:py-0.5 rounded-md text-[9px] sm:text-[10px] font-black border ${
+                priceMode === 'wholesale'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                  : 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800'
+              }`}>
                 السعر المطبق: {priceMode === 'wholesale' ? 'جملة' : 'مفرد'}
               </span>
-              
-              {/* Clickable Status Badge with Info Icon */}
-              <button
-                type="button"
-                onClick={() => setShowConditionsModal(true)}
-                className={`cursor-pointer px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 transition-all shadow-xs ${
-                  currentUser?.isAdmin
-                    ? 'bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700'
-                    : isEditingInvoice 
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700' 
-                      : 'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-700'
-                }`}
-                title="انقر لفتح توضيح شروط الفاتورة"
-              >
-                <span>
-                  {currentUser?.isAdmin
-                    ? '👑 إدخال أدمن (مستثنى من الشروط)'
-                    : isEditingInvoice 
-                      ? '✏️ تعديل / إضافة (مستثناة من الشروط)' 
-                      : '🆕 فاتورة جديدة (شرط الـ 25 ألف و 2 أصناف)'}
-                </span>
-                <HelpCircle className="w-3.5 h-3.5 opacity-80" />
-              </button>
             </div>
-            <button onClick={() => setShowQuickAdd(false)} className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200" title="إغلاق">
-              <X className="w-4 h-4" />
+
+            {/* Clickable Status Badge with Info Icon */}
+            <button
+              type="button"
+              onClick={() => setShowConditionsModal(true)}
+              className={`cursor-pointer px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[9px] sm:text-[10px] font-black flex items-center gap-1 transition-all shadow-2xs ${
+                currentUser?.isAdmin
+                  ? 'bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700'
+                  : isEditingInvoice
+                    ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700'
+                    : 'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-700'
+              }`}
+              title="انقر لفتح توضيح شروط الفاتورة"
+            >
+              <span>
+                {currentUser?.isAdmin
+                  ? '👑 إدخال أدمن (مستثنى من الشروط)'
+                  : isEditingInvoice
+                    ? '✏️ تعديل / إضافة (مستثناة من الشروط)'
+                    : '🆕 فاتورة جديدة (شرط الـ 25 ألف و 2 أصناف)'}
+              </span>
+              <HelpCircle className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-80 shrink-0" />
             </button>
           </div>
+
           {errorMessage && (
-            <div className="mb-3 p-2.5 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs font-bold rounded-lg flex items-center justify-between">
+            <div className="p-2.5 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs font-bold rounded-xl flex items-center justify-between">
               <span>{errorMessage}</span>
-              <button onClick={() => setErrorMessage(null)} className="text-red-500 hover:text-red-700 font-bold p-1">&times;</button>
+              <button onClick={() => setErrorMessage(null)} className="text-red-500 hover:text-red-700 font-bold p-1 cursor-pointer">&times;</button>
             </div>
           )}
+
           {!isEditingInvoice && isBlockedByCustomerDebt && (
-            <div className="mb-3 p-3 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-start gap-2">
+            <div className="p-3 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs font-bold flex items-start gap-2">
               <Lock className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <div className="font-black">ممنوع إنشاء فاتورة لهذا الزبون:</div>
@@ -2225,8 +2315,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               </div>
             </div>
           )}
+
           {cartStockIssues.length > 0 && (
-            <div className="mb-3 p-3 rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-100 space-y-2 shadow-sm">
+            <div className="p-3 rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-100 space-y-2 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
@@ -2284,86 +2375,49 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               </div>
             </div>
           )}
-          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${priceMode === 'wholesale' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`}>
-                السعر المطبق: {priceMode === 'wholesale' ? 'جملة' : 'مفرد'}
-              </span>
-              
-              {/* Clickable Status Badge with Info Icon */}
-              <button
-                type="button"
-                onClick={() => setShowConditionsModal(true)}
-                className={`cursor-pointer px-2.5 py-0.5 rounded-lg text-[10px] font-black flex items-center gap-1 transition-all shadow-xs ${
-                  currentUser?.isAdmin
-                    ? 'bg-purple-100 text-purple-900 border border-purple-300 hover:bg-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700'
-                    : isEditingInvoice 
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700' 
-                      : 'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-700'
-                }`}
-                title="انقر لفتح توضيح شروط الفاتورة"
-              >
-                <span>
-                  {currentUser?.isAdmin
-                    ? '👑 إدخال أدمن (مستثنى من الشروط)'
-                    : isEditingInvoice 
-                      ? '✏️ تعديل / إضافة (مستثناة من الشروط)' 
-                      : '🆕 فاتورة جديدة'}
-                </span>
-                <HelpCircle className="w-3 h-3 opacity-80" />
-              </button>
-            </div>
 
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-black text-slate-800 dark:text-slate-200">
-                إضافة سريعة للمنتجات
-              </h3>
-              <button onClick={() => setShowQuickAdd(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer p-1" title="إغلاق">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center my-2">
-            <button
-              onClick={prepareSave}
-              className="w-full max-w-xs py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Check className="w-4 h-4" />
-              <span>حفظ المنتجات</span>
-            </button>
-          </div>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {/* Customer Info Inputs */}
+          <div className={`grid grid-cols-3 gap-1.5 sm:gap-3 p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl border ${
+            isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50/80 border-slate-200/80'
+          }`}>
             <div>
-              <label className="block text-[10px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">اسم الزبون (إلزامي)</label>
+              <label className="block text-[9.5px] sm:text-xs font-black text-slate-600 dark:text-slate-300 mb-0.5 sm:mb-1 truncate">
+                اسم الزبون (إلزامي)
+              </label>
               <input
                 type="text"
                 value={customerName}
                 readOnly={!!prefilledEntryData}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="اسم الزبون..."
-                className="w-full px-2 py-1.5 sm:px-3 sm:py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-[10px] sm:text-xs font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-2 py-1 sm:px-3 sm:py-2 border border-slate-200 dark:border-slate-700 rounded-md sm:rounded-lg text-[10.5px] sm:text-xs font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
               />
             </div>
             <div>
-              <label className="block text-[10px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">كود الزبون</label>
+              <label className="block text-[9.5px] sm:text-xs font-black text-slate-600 dark:text-slate-300 mb-0.5 sm:mb-1 truncate">
+                كود الزبون
+              </label>
               <input
                 type="text"
                 value={customerCode}
                 readOnly={!!prefilledEntryData}
                 onChange={(e) => setCustomerCode(e.target.value)}
                 placeholder="الكود..."
-                className="w-full px-2 py-1.5 sm:px-3 sm:py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-[10px] sm:text-xs font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-2 py-1 sm:px-3 sm:py-2 border border-slate-200 dark:border-slate-700 rounded-md sm:rounded-lg text-[10.5px] sm:text-xs font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 tabular-nums"
               />
             </div>
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[10px] sm:text-xs font-bold text-slate-700 dark:text-slate-300">العنوان</label>
-                <div className="flex items-center bg-slate-200 dark:bg-slate-800 p-0.5 rounded-md">
-                    <span className={`px-2 py-0.5 rounded-sm text-[8px] font-black ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                        {customerType}
-                    </span>
-                </div>
+              <div className="flex items-center justify-between gap-1 mb-0.5 sm:mb-1">
+                <label className="block text-[9.5px] sm:text-xs font-black text-slate-600 dark:text-slate-300 truncate">
+                  العنوان
+                </label>
+                <span className={`px-1 sm:px-1.5 py-0.2 rounded text-[8px] sm:text-[8.5px] font-black shrink-0 ${
+                  customerType === 'جملة'
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                }`}>
+                  {customerType}
+                </span>
               </div>
               <input
                 type="text"
@@ -2371,9 +2425,34 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 readOnly={!!prefilledEntryData}
                 onChange={(e) => setCustomerAddress(e.target.value)}
                 placeholder="العنوان..."
-                className="w-full px-2 py-1.5 sm:px-3 sm:py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-[10px] sm:text-xs font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-2 py-1 sm:px-3 sm:py-2 border border-slate-200 dark:border-slate-700 rounded-md sm:rounded-lg text-[10.5px] sm:text-xs font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
               />
             </div>
+          </div>
+
+          {/* 50/50 Split Action Row: Save Products (Right Half) + Cancel (Left Half) */}
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5 pt-0 sm:pt-0.5">
+            <button
+              type="button"
+              onClick={prepareSave}
+              className="w-full py-1.5 sm:py-2.5 px-2.5 sm:px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg sm:rounded-xl font-black text-[11px] sm:text-sm shadow-md shadow-emerald-600/20 transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5"
+            >
+              <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>حفظ المنتجات</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowQuickAdd(false)}
+              className={`w-full py-1.5 sm:py-2.5 px-2.5 sm:px-3 rounded-lg sm:rounded-xl font-black text-[11px] sm:text-sm border transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-rose-950/50 border-slate-700 hover:border-rose-700 text-slate-200 hover:text-rose-300'
+                  : 'bg-slate-100 hover:bg-rose-50 border-slate-200 hover:border-rose-300 text-slate-700 hover:text-rose-700'
+              }`}
+            >
+              <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>إلغاء</span>
+            </button>
           </div>
         </div>
       )}
@@ -2703,8 +2782,24 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 <div
                   key={prod.id || idx}
                   id={`product-card-${prod.id}`}
-                  onClick={() => !isEditing && setExpandedId(expandedId === prod.id ? null : prod.id)}
-                  className={`relative overflow-hidden flex flex-col gap-1 p-1.5 sm:p-2 rounded-lg border shadow-sm ${prod.isAvailable === false && !isEditing && !isCardIssue ? 'opacity-60 grayscale-[30%]' : ''} ${
+                  onPointerDown={(e) => handleCardPointerDown(e, prod, isEditing)}
+                  onPointerMove={handleCardPointerMove}
+                  onPointerUp={clearLongPressTimers}
+                  onPointerCancel={clearLongPressTimers}
+                  onPointerLeave={clearLongPressTimers}
+                  onContextMenu={(e) => {
+                    if (longPressStartRef.current || longPressTriggeredRef.current) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onClick={() => {
+                    if (longPressTriggeredRef.current) {
+                      longPressTriggeredRef.current = false;
+                      return;
+                    }
+                    if (!isEditing) setExpandedId(expandedId === prod.id ? null : prod.id);
+                  }}
+                  className={`relative overflow-hidden select-none flex flex-col justify-between gap-1.5 p-2 rounded-lg border shadow-sm ${prod.isAvailable === false && !isEditing && !isCardIssue ? 'opacity-60 grayscale-[30%]' : ''} ${
                     isCardIssue
                       ? `${isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50/70'} border-2 border-rose-500 ring-2 ${highlightedIssueId === prod.id ? 'ring-rose-500 shadow-lg shadow-rose-500/20' : 'ring-rose-500/40'}`
                       : isDarkMode 
@@ -2712,9 +2807,18 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         : `bg-white ${hasQuantity ? 'border-emerald-600' : priceStatus.hasAnyChange ? (priceStatus.isIncrease ? 'border-amber-400 ring-1 ring-amber-400/60 shadow-amber-500/10' : 'border-emerald-400 ring-1 ring-emerald-400/60 shadow-emerald-500/10') : 'border-slate-200'}`
                   } ${expandedId === prod.id ? (isDarkMode ? 'ring-1 ring-emerald-500/50' : 'ring-1 ring-emerald-400') : ''} sm:hover:shadow-md sm:cursor-pointer`}
                 >
+                    {/* >5s Long-Press Hold Progress Indicator */}
+                    {holdingProgress?.prodId === prod.id && (
+                      <div className="absolute top-0 left-0 right-0 h-1 bg-slate-200/90 dark:bg-slate-800/90 z-30 pointer-events-none">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 to-amber-500 transition-[width] duration-75"
+                          style={{ width: `${holdingProgress.progress}%` }}
+                        />
+                      </div>
+                    )}
                     {/* Combined Slim Stock & Category Header Bar */}
                     <div 
-                      className={`w-full py-0.5 px-1.5 rounded-md flex items-center justify-between gap-1 font-black text-[9px] sm:text-[10px] transition-colors shadow-2xs ${
+                      className={`w-full py-1 px-2 rounded-md flex items-center justify-between gap-1 font-black text-[9px] sm:text-[10px] transition-colors shadow-2xs ${
                         totalUnits <= 0
                           ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 border border-rose-300 dark:border-rose-800'
                           : totalUnits < (6 * unitsPerCarton)
@@ -2946,8 +3050,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                     )}
 
                   {/* Compact Product Name, Code & Image */}
-                  <div className="flex flex-col gap-0.5 items-center justify-center w-full">
-                    <div className="text-center w-full flex items-center justify-center gap-1.5 flex-wrap">
+                  <div className="flex flex-col gap-1.5 items-center justify-center my-1 w-full">
+                    <div className="text-center w-full flex items-center justify-center gap-1 flex-wrap">
                       {isEditing ? (
                         <input
                           type="text"
@@ -2958,7 +3062,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           placeholder="اسم المنتج"
                         />
                       ) : (
-                        <h3 id="product-name-label" className="font-black leading-tight text-orange-500 dark:text-white text-center text-[11px] sm:text-xs">
+                        <h3 id="product-name-label" className="font-black leading-tight text-orange-500 dark:text-white text-center text-xs sm:text-sm">
                           {prod.productName}
                         </h3>
                       )}
@@ -2971,7 +3075,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           <img 
                             src={pendingImageFiles[prod.id].previewUrl} 
                             alt={prod.productName} 
-                            className={`${mobileGridCols === '1' ? 'w-[285px] h-[323px]' : 'w-[150px] h-[170px]'} object-contain rounded-md shadow-sm border-2 border-amber-500 bg-white p-1`}
+                            draggable={false}
+                            style={{ WebkitTouchCallout: 'none' }}
+                            className={`${mobileGridCols === '1' ? 'w-[285px] max-w-full h-[323px]' : 'w-[150px] max-w-full h-[170px]'} object-contain rounded-md shadow-sm border-2 border-amber-500 bg-white p-1`}
                           />
                         ) : prod.imageUrl && failedImageUrls[prod.id] !== prod.imageUrl ? (
                           <img 
@@ -2980,13 +3086,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             alt={prod.productName} 
                             loading="lazy"
                             decoding="async"
-                            className={`${mobileGridCols === '1' ? 'w-[285px] h-[323px]' : 'w-[150px] h-[170px]'} object-contain rounded-md shadow-sm border border-slate-200 dark:border-slate-700 bg-white p-1`}
+                            draggable={false}
+                            style={{ WebkitTouchCallout: 'none' }}
+                            className={`${mobileGridCols === '1' ? 'w-[285px] max-w-full h-[323px]' : 'w-[150px] max-w-full h-[170px]'} object-contain rounded-md shadow-sm border border-slate-200 dark:border-slate-700 bg-white p-1`}
                             onError={() => setFailedImageUrls(prev => ({ ...prev, [prod.id]: prod.imageUrl || '' }))}
                           />
                         ) : (
-                          <div className={`${mobileGridCols === '1' ? 'w-[285px] h-[323px]' : 'w-[150px] h-[170px]'} flex flex-col items-center justify-center rounded-md shadow-sm border border-slate-200 dark:border-slate-700 text-white ${getAvatarProps(prod.productName).colorClass} p-3 text-center select-none`}>
-                            <span className="text-5xl font-black opacity-90 drop-shadow-md mb-1">{getAvatarProps(prod.productName).initial}</span>
-                            <span className="text-[11px] font-black truncate max-w-full px-2 py-0.5 rounded bg-black/25 text-white">
+                          <div className={`${mobileGridCols === '1' ? 'w-[285px] max-w-full h-[323px]' : 'w-[150px] max-w-full h-[170px]'} flex flex-col items-center justify-center rounded-md shadow-sm border border-slate-200 dark:border-slate-700 text-white ${getAvatarProps(prod.productName).colorClass} p-2 text-center select-none`}>
+                            <span className="text-4xl font-black opacity-90 drop-shadow-md mb-0.5">{getAvatarProps(prod.productName).initial}</span>
+                            <span className="text-[10px] font-black truncate max-w-full px-2 py-0.5 rounded bg-black/25 text-white">
                               {prod.categoryName || 'منتج'}
                             </span>
                           </div>
@@ -2996,10 +3104,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   </div>
 
                   {/* Compact Stats Grid */}
-                  <div className={`grid grid-cols-2 gap-1 px-1.5 py-1 rounded-md border ${
+                  <div className={`grid grid-cols-2 gap-1.5 p-1.5 rounded-md border ${
                     isDarkMode ? 'bg-slate-950/50 border-slate-800/80' : 'bg-slate-50 border-slate-200/80'
                   }`}>
-                    <div className="flex flex-col items-center justify-center text-center border-l border-slate-200 dark:border-slate-800 leading-tight">
+                    <div className="flex flex-col items-center justify-center text-center border-l border-slate-200 dark:border-slate-800">
                       <span className="text-[8px] font-bold text-slate-400 dark:text-slate-500">العدد بالكرتون</span>
                       {isEditing ? (
                         <input
@@ -3010,13 +3118,13 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           className="w-10 px-0.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center mt-0.5"
                         />
                       ) : (
-                        <span className="font-black text-amber-600 dark:text-amber-400 text-[11px] sm:text-xs">
+                        <span className="font-black text-amber-600 dark:text-amber-400 text-xs mt-0.5">
                           {prod.cartonQuantity}
                         </span>
                       )}
                     </div>
                     
-                    <div className="flex flex-col items-center justify-center text-center leading-tight">
+                    <div className="flex flex-col items-center justify-center text-center">
                       <span className="text-[8px] font-bold text-slate-400 dark:text-slate-500">وزن القطعة</span>
                       {isEditing ? (
                         <input
@@ -3028,7 +3136,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           className="w-10 px-0.5 py-0.5 text-[10px] rounded border border-emerald-500 bg-slate-800 text-white font-extrabold text-center mt-0.5"
                         />
                       ) : (
-                        <span className="font-black text-emerald-600 dark:text-emerald-400 text-[11px] sm:text-xs">
+                        <span className="font-black text-emerald-600 dark:text-emerald-400 text-xs mt-0.5">
                           {Math.round(Number(prod.pieceWeightKg) * 1000)} غ
                         </span>
                       )}
@@ -3037,7 +3145,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   
                   {/* Compact Price Section - Hidden for mohammedsauce */}
                   {!isSauceUser && (
-                    <div className={`grid grid-cols-2 gap-1 px-1.5 py-1 rounded-md border transition-colors leading-tight ${
+                    <div className={`grid grid-cols-2 gap-1.5 p-1.5 rounded-md border transition-colors ${
                       priceStatus.hasCurrentModeChange
                         ? (isDarkMode ? 'bg-amber-950/25 border-amber-800/60 text-slate-300' : 'bg-amber-50/80 border-amber-300 text-slate-700')
                         : (isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700')
@@ -3056,11 +3164,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         ) : (
                           <div className="flex flex-col items-center">
                             {priceStatus.hasCurrentModeChange && priceStatus.prevModePrice ? (
-                              <div className="flex items-center gap-0.5 leading-none">
-                                <span className="line-through text-slate-400 dark:text-slate-500 text-[8px] font-bold">
+                              <div className="flex items-center gap-0.5 mt-0.5">
+                                <span className="line-through text-slate-400 dark:text-slate-500 text-[8.5px] font-bold">
                                   {Number(priceStatus.prevModePrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
                                 </span>
-                                <span className={`text-[7.5px] font-black px-0.5 rounded ${
+                                <span className={`text-[8px] font-black px-0.5 rounded ${
                                   priceStatus.isIncrease ? 'bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-300' : 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-300'
                                 }`}>
                                   {priceStatus.isIncrease ? '▲+' : '▼'}
@@ -3068,7 +3176,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                                 </span>
                               </div>
                             ) : null}
-                            <span className={`font-black text-sm sm:text-base ${
+                            <span className={`font-black text-sm sm:text-base mt-0.5 ${
                               priceStatus.hasCurrentModeChange
                                 ? (priceStatus.isIncrease ? 'text-amber-600 dark:text-amber-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold')
                                 : 'text-emerald-600 dark:text-emerald-400'
@@ -3076,7 +3184,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                               {Number(priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
                             {priceMode === 'retail' && (
-                              <span className="text-[6.5px] font-extrabold text-slate-400 dark:text-slate-500 leading-none mt-0.5" style={{ fontSize: '6.5px' }}>
+                              <span className="text-[6.5px] font-extrabold text-slate-400 dark:text-slate-500 leading-none" style={{ fontSize: '6.5px' }}>
                                 جملة: {Number(prod.wholesalePrice || 0).toLocaleString('en-US', {maximumFractionDigits: 2})}
                               </span>
                             )}
@@ -3088,11 +3196,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         <span className="text-[8px] font-bold text-slate-400">الكارتون</span>
                         <div className="flex flex-col items-center">
                           {priceStatus.hasCurrentModeChange && priceStatus.prevCartonPrice ? (
-                            <span className="line-through text-slate-400 dark:text-slate-500 text-[8px] font-bold leading-none">
+                            <span className="line-through text-slate-400 dark:text-slate-500 text-[8.5px] font-bold mt-0.5">
                               {Number(priceStatus.prevCartonPrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
                           ) : null}
-                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base">
+                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base mt-0.5">
                             {Number((priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
                           </span>
                         </div>
@@ -3102,7 +3210,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   
                   {/* Quick Add Section - Hidden for mohammedsauce */}
                   {!isEditing && showQuickAdd && !isSauceUser && (
-                    <div className="mt-0.5 flex flex-col gap-1 w-full">
+                    <div className="mt-1 flex flex-col gap-1 w-full">
                       {(() => {
                         const { totalUnits: cardTotalUnits, unitsPerCarton } = getProductLiveStock(prod);
                         const cardQtyVal = parseInt(selectedQuantities[prod.id] || '0', 10);
@@ -3328,13 +3436,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           </div>
                         ) : (
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               openQuantityEditor(prod);
                             }}
-                            className="w-full py-1.5 bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-900/30 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg flex items-center justify-center gap-1 transition-all relative cursor-pointer"
+                            className="w-full py-1.5 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-md flex items-center justify-center gap-1.5 text-slate-600 dark:text-slate-300 transition-colors relative cursor-pointer"
                           >
                             <Plus className="w-4 h-4" />
+                            <span className="text-[10px] font-bold">إضافة</span>
                             {totalUnits < (5 * unitsPerCarton) && (
                               <span title="الكمية قاربت على النفاد بالمخزن" className="absolute left-2">
                                 <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
@@ -3537,9 +3647,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
             </div>
 
             {/* Scrollable Items List */}
-            <div className="p-2.5 space-y-2 overflow-y-auto flex-1">
+            <div className="p-2 space-y-1.5 overflow-y-auto flex-1">
               {liveInvoiceItems.length === 0 ? (
-                <div className={`rounded-xl border p-5 text-center space-y-1.5 ${
+                <div className={`rounded-xl border p-4 text-center space-y-1.5 ${
                   isDarkMode ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
                 }`}>
                   <ShoppingCart className="w-7 h-7 mx-auto opacity-30" />
@@ -3551,14 +3661,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   isDarkMode ? 'bg-slate-950 border-slate-800 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'
                 }`}>
                   {liveInvoiceItems.map(item => {
-                    const maxInUnit = item.entryUnit === 'carton'
-                      ? Math.floor(item.availableUnits / item.cartonQuantity)
-                      : item.availableUnits;
-
                     return (
                       <div
                         key={item.prodId}
-                        className={`px-2.5 py-2 transition-colors flex items-center gap-2.5 ${
+                        className={`px-2 py-1 transition-colors flex items-center gap-2 ${
                           item.isOversold ? (isDarkMode ? 'bg-rose-950/30' : 'bg-rose-50/70') : ''
                         }`}
                       >
@@ -3570,33 +3676,28 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             loading="lazy"
                             decoding="async"
                             onError={() => setFailedImageUrls(prev => ({ ...prev, [item.prodId]: item.imageUrl }))}
-                            className="w-11 h-11 rounded-lg object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0 shadow-2xs"
+                            className="w-9 h-9 rounded-lg object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0 shadow-2xs"
                           />
                         ) : (
-                          <div className={`w-11 h-11 rounded-lg flex items-center justify-center text-white font-black text-base shrink-0 border border-slate-200/40 dark:border-slate-700 select-none ${getAvatarProps(item.productName).colorClass}`}>
+                          <div className={`w-9 h-9 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0 border border-slate-200/40 dark:border-slate-700 select-none ${getAvatarProps(item.productName).colorClass}`}>
                             {getAvatarProps(item.productName).initial}
                           </div>
                         )}
 
                         <div className="min-w-0 flex-1">
-                          {/* Top row: Product Name + Unit on right, Trash button on left */}
-                          <div className="flex items-center justify-between gap-1.5">
+                          {/* Top row: Product Name + Pieces indicator on right, Trash button on left */}
+                          <div className="flex items-center justify-between gap-1.5 leading-tight">
                             <div className="min-w-0 flex-1 text-right truncate">
                               <span className="text-xs font-black text-slate-900 dark:text-white">
                                 {item.productName}
                               </span>
-                              <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 mr-1">
-                                · {item.entryUnit === 'carton' ? 'كارتون' : 'قطعة'}
+                              <span className="text-[10.5px] font-bold text-slate-400 dark:text-slate-500 mr-1">
+                                · قطعة
                               </span>
-                              {item.entryUnit === 'piece' && item.totalPieces >= item.cartonQuantity && item.cartonQuantity > 1 && (
+                              {item.totalPieces >= item.cartonQuantity && item.cartonQuantity > 1 && (
                                 <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mr-1">
                                   ({Math.floor(item.totalPieces / item.cartonQuantity)} ك
-                                  {item.totalPieces % item.cartonQuantity > 0 ? `+ ${item.totalPieces % item.cartonQuantity} ق` : ''})
-                                </span>
-                              )}
-                              {item.entryUnit === 'carton' && (
-                                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mr-1">
-                                  ({item.totalPieces} ق)
+                                  {item.totalPieces % item.cartonQuantity > 0 ? ` + ${item.totalPieces % item.cartonQuantity} ق` : ''})
                                 </span>
                               )}
                             </div>
@@ -3613,36 +3714,36 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
                           {/* Warning badge if oversold / removed from inventory */}
                           {item.isOversold && (
-                            <div className="mt-0.5 text-[10px] font-black text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                            <div className="mt-0.5 text-[10px] font-black text-rose-600 dark:text-rose-400 flex items-center gap-1 leading-tight">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
                               <span className="truncate">
                                 {!item.existsInInventory
                                   ? 'اختفى من الجرد — يرجى حذفه'
                                   : item.isUnavailable
                                   ? 'غير متوفر حالياً بالمخزن'
-                                  : `يتجاوز المتوفر (المتاح: ${maxInUnit} ${item.entryUnit === 'carton' ? 'كارتون' : 'قطعة'})`}
+                                  : `يتجاوز المتوفر (المتاح: ${item.availableUnits} قطعة)`}
                               </span>
                             </div>
                           )}
 
-                        {/* Bottom row: [-] [qty] [+]  |  Unit Price Pill  |  Line Total */}
-                        <div className="mt-1 flex items-center justify-between gap-1.5">
+                        {/* Bottom row: [-] [qty in pieces] [+]  |  Piece Price Pill  |  Line Total */}
+                        <div className="mt-0.5 flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() => {
-                                if (item.enteredQty > 1) {
-                                  handleUpdateQuantity(item.prodId, String(item.enteredQty - 1));
+                                if (item.totalPieces > 1) {
+                                  handleUpdateModalPieces(item.prodId, item.totalPieces - 1);
                                 } else {
                                   handleUpdateQuantity(item.prodId, '');
                                 }
                               }}
-                              className={`w-7 h-7 rounded-md border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                              className={`w-6 h-6 rounded-md border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                                 isDarkMode
                                   ? 'bg-slate-900 border-slate-700 hover:bg-slate-800 text-slate-200'
                                   : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700'
                               }`}
-                              title="إنقاص الكمية"
+                              title="إنقاص قطعة"
                             >
                               <Minus className="w-3 h-3" />
                             </button>
@@ -3651,9 +3752,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                               type="text"
                               inputMode="numeric"
                               pattern="[0-9]*"
-                              value={draftModalQty?.prodId === item.prodId ? draftModalQty.value : String(item.enteredQty)}
+                              value={draftModalQty?.prodId === item.prodId ? draftModalQty.value : String(item.totalPieces)}
                               onFocus={(e) => {
-                                setDraftModalQty({ prodId: item.prodId, value: String(item.enteredQty) });
+                                setDraftModalQty({ prodId: item.prodId, value: String(item.totalPieces) });
                                 e.target.select();
                               }}
                               onChange={(e) => {
@@ -3663,18 +3764,18 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                                 setDraftModalQty({ prodId: item.prodId, value: clean });
                                 const num = parseInt(clean, 10);
                                 if (!isNaN(num) && num > 0) {
-                                  handleUpdateQuantity(item.prodId, String(num));
+                                  handleUpdateModalPieces(item.prodId, num);
                                 }
                               }}
                               onBlur={() => {
                                 const rawVal = draftModalQty?.prodId === item.prodId ? draftModalQty.value : '';
                                 const num = parseInt(rawVal, 10);
                                 if (draftModalQty?.prodId === item.prodId && (isNaN(num) || num <= 0)) {
-                                  handleUpdateQuantity(item.prodId, '1');
+                                  handleUpdateModalPieces(item.prodId, 1);
                                 }
                                 setDraftModalQty(null);
                               }}
-                              className={`w-11 h-7 rounded-md border text-center text-xs font-black focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                              className={`w-10 h-6 rounded-md border text-center text-xs font-black focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
                                 item.isOversold
                                   ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200'
                                   : isDarkMode
@@ -3686,33 +3787,32 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             <button
                               type="button"
                               onClick={() => {
-                                const nextQty = item.enteredQty + 1;
-                                const nextPieces = item.entryUnit === 'carton' ? nextQty * item.cartonQuantity : nextQty;
+                                const nextPieces = item.totalPieces + 1;
                                 if (nextPieces > item.availableUnits) {
                                   setUserMessage(`الكمية المطلوبة تتجاوز المخزون المتوفر للمنتج (${item.productName}).`);
                                   return;
                                 }
-                                handleUpdateQuantity(item.prodId, String(nextQty));
+                                handleUpdateModalPieces(item.prodId, nextPieces);
                               }}
-                              disabled={!item.existsInInventory || item.isUnavailable || item.enteredQty >= maxInUnit}
-                              className={`w-7 h-7 rounded-md border flex items-center justify-center transition-all ${
-                                !item.existsInInventory || item.isUnavailable || item.enteredQty >= maxInUnit
+                              disabled={!item.existsInInventory || item.isUnavailable || item.totalPieces >= item.availableUnits}
+                              className={`w-6 h-6 rounded-md border flex items-center justify-center transition-all ${
+                                !item.existsInInventory || item.isUnavailable || item.totalPieces >= item.availableUnits
                                   ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400'
                                   : isDarkMode
                                   ? 'bg-slate-900 border-slate-700 hover:bg-slate-800 text-slate-200 cursor-pointer active:scale-95'
                                   : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer active:scale-95'
                               }`}
-                              title="زيادة الكمية"
+                              title="زيادة قطعة"
                             >
                               <Plus className="w-3 h-3" />
                             </button>
                           </div>
 
-                          {/* Compact Unit Price Pill */}
-                          <div className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                          {/* Compact Piece Price Pill */}
+                          <div className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
                             isDarkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'
                           }`}>
-                            {item.displayUnitPrice.toLocaleString()} د.ع
+                            {item.unitPiecePrice.toLocaleString()} د.ع
                           </div>
 
                           {/* Line Total */}
@@ -3727,32 +3827,18 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 </div>
               )}
 
-              {/* Compact Payment Method + Notes strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
-                <div className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+              {/* Notes input */}
+              <input
+                type="text"
+                value={liveInvoiceNotes}
+                onChange={(e) => setLiveInvoiceNotes(e.target.value)}
+                placeholder="ملاحظات الفاتورة (اختياري)..."
+                className={`w-full px-2.5 py-1.5 rounded-lg border text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
                   isDarkMode
-                    ? 'bg-emerald-950/40 border-emerald-800 text-emerald-200'
-                    : 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
-                }`}>
-                  <span className="text-[11px] font-black">طريقة الدفع</span>
-                  <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                    <Banknote className="w-3.5 h-3.5 shrink-0" />
-                    <span>نقد (بالكامل)</span>
-                  </span>
-                </div>
-
-                <input
-                  type="text"
-                  value={liveInvoiceNotes}
-                  onChange={(e) => setLiveInvoiceNotes(e.target.value)}
-                  placeholder="ملاحظات الفاتورة (اختياري)..."
-                  className={`w-full px-2.5 py-1.5 rounded-lg border text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                    isDarkMode
-                      ? 'bg-slate-950 border-slate-800 text-white placeholder-slate-500'
-                      : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
-                  }`}
-                />
-              </div>
+                    ? 'bg-slate-950 border-slate-800 text-white placeholder-slate-500'
+                    : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
+                }`}
+              />
             </div>
 
             {/* Sticky Bottom Footer inside Modal */}
@@ -3793,51 +3879,29 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
       {/* Sticky Bottom Bar for Current Invoice Totals */}
       {showQuickAdd && (
-        <div className="fixed bottom-[56px] sm:bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t-2 border-emerald-500/40 dark:border-emerald-500/30 shadow-[0_-4px_25px_rgba(0,0,0,0.15)] px-3 sm:px-6 py-2.5 sm:py-3 transition-all">
-          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+        <div
+          dir="rtl"
+          className="fixed bottom-[56px] sm:bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t-2 border-emerald-500/40 dark:border-emerald-500/30 shadow-[0_-4px_25px_rgba(0,0,0,0.15)] px-2 sm:px-6 py-2 sm:py-2.5 transition-all"
+        >
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-1.5 sm:gap-4">
             
-            {/* Right side: Current Weight (clickable to preview live invoice) */}
-            <button
-              type="button"
-              onClick={() => setShowLiveInvoiceModal(true)}
-              title="اضغط لعرض وتعديل الفاتورة الحالية"
-              className="flex items-center gap-2 sm:gap-3 text-right cursor-pointer rounded-xl px-1.5 py-1 -mx-1.5 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/80 active:scale-[0.98]"
-            >
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 shadow-inner">
-                <Scale className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-bold leading-tight underline decoration-dotted underline-offset-2">
-                  الوزن الحالي للإدخالات
-                </span>
-                <span className="text-xs sm:text-sm md:text-base font-black text-slate-900 dark:text-white">
-                  {currentInvoiceTotals.totalWeightKg.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} <span className="text-[10px] sm:text-xs font-bold text-slate-500">كغم</span>
-                  {currentInvoiceTotals.totalWeightKg >= 1000 && (
-                    <span className="text-[10px] sm:text-xs text-purple-600 dark:text-purple-400 font-bold mr-1">
-                      ({(currentInvoiceTotals.totalWeightKg / 1000).toFixed(0)} طن)
-                    </span>
-                  )}
-                </span>
-              </div>
-            </button>
-
-            {/* Center: Save Invoice Quick Button & Summary */}
-            <div className="flex flex-col items-center gap-1">
+            {/* Right side: Save Invoice Quick Button */}
+            <div className="flex flex-col items-start gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={prepareSave}
                 disabled={currentInvoiceTotals.cartItemCount === 0 || isSavingOrder}
-                className={`px-3.5 sm:px-6 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black shadow-lg flex items-center gap-1.5 transition-all ${
+                className={`px-2.5 sm:px-5 py-2 rounded-xl text-[11px] sm:text-sm font-black shadow-md flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   currentInvoiceTotals.cartItemCount === 0 || isSavingOrder
-                    ? 'bg-slate-400 dark:bg-slate-700 text-slate-200 dark:text-slate-400 cursor-not-allowed opacity-75'
+                    ? 'bg-slate-400 dark:bg-slate-700 text-slate-100 dark:text-slate-400 cursor-not-allowed opacity-80'
                     : hasAnyOversoldProduct
                     ? 'bg-rose-600 hover:bg-rose-500 active:scale-95 text-white shadow-rose-600/30 cursor-pointer'
                     : 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-emerald-600/20 cursor-pointer'
                 }`}
                 title={hasAnyOversoldProduct ? "اضغط للانتقال إلى الصنف المتجاوز للمخزون أو المنتهي من الجرد" : "معاينة وحفظ الفاتورة"}
               >
-                <span>{hasAnyOversoldProduct ? `مراجعة وحذف غير المتوفر (${cartStockIssues.length})` : 'حفظ الفاتورة'}</span>
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${hasAnyOversoldProduct ? 'bg-rose-800/70' : 'bg-emerald-700/60'}`}>
+                <span>{hasAnyOversoldProduct ? `مراجعة غير المتوفر (${cartStockIssues.length})` : 'حفظ الفاتورة'}</span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${hasAnyOversoldProduct ? 'bg-rose-800/70' : 'bg-emerald-700/60'}`}>
                   {currentInvoiceTotals.cartItemCount}
                 </span>
               </button>
@@ -3845,31 +3909,49 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 <button
                   type="button"
                   onClick={() => focusProblematicProduct(cartStockIssues[0]?.prodId)}
-                  className="text-[10px] sm:text-xs font-black text-rose-600 dark:text-rose-400 flex items-center gap-1 animate-pulse cursor-pointer underline"
+                  className="text-[9.5px] sm:text-xs font-black text-rose-600 dark:text-rose-400 flex items-center gap-1 animate-pulse cursor-pointer underline"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>اضغط للانتقال للمنتج غير المتوفر ومسحه</span>
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span>الانتقال للمنتج غير المتوفر</span>
                 </button>
               )}
             </div>
 
-            {/* Left side: Current Total Amount (clickable to preview live invoice) */}
+            {/* Center: View Invoice Button */}
             <button
               type="button"
               onClick={() => setShowLiveInvoiceModal(true)}
               title="اضغط لعرض وتعديل الفاتورة الحالية"
-              className="flex items-center gap-2 sm:gap-3 text-left flex-row-reverse sm:flex-row cursor-pointer rounded-xl px-1.5 py-1 -mx-1.5 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/80 active:scale-[0.98]"
+              className="px-2.5 sm:px-5 py-2 rounded-xl border border-emerald-500/40 dark:border-emerald-500/50 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-black text-[11px] sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition-all active:scale-95 cursor-pointer"
             >
-              <div className="flex flex-col text-left">
-                <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-bold leading-tight underline decoration-dotted underline-offset-2">
-                  المبلغ الكلي الحالي
+              <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>عرض الفاتورة</span>
+            </button>
+
+            {/* Left side: Weight & Amount Summary */}
+            <button
+              type="button"
+              onClick={() => setShowLiveInvoiceModal(true)}
+              title="تفاصيل الوزن والمبلغ للفاتورة الحالية"
+              className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-3 text-left cursor-pointer rounded-xl px-1.5 py-1 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/80 active:scale-[0.98] shrink-0"
+            >
+              <div className="flex items-center justify-end gap-1 text-[10.5px] sm:text-xs">
+                <Scale className="w-3 h-3 sm:w-4 sm:h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                <span className="text-slate-500 dark:text-slate-400 font-bold">الوزن:</span>
+                <span className="font-black text-slate-900 dark:text-white tabular-nums">
+                  {currentInvoiceTotals.totalWeightKg.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}
                 </span>
-                <span className="text-xs sm:text-sm md:text-base font-black text-emerald-600 dark:text-emerald-400">
-                  {currentInvoiceTotals.totalAmount.toLocaleString()} <span className="text-[10px] sm:text-xs font-bold text-slate-500">د.ع</span>
+                <span className="text-[9.5px] sm:text-[11px] font-bold text-slate-500">
+                  كغم{currentInvoiceTotals.totalWeightKg >= 1000 ? ` (${(currentInvoiceTotals.totalWeightKg / 1000).toFixed(0)} طن)` : ''}
                 </span>
               </div>
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-inner">
-                <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
+              <div className="flex items-center justify-end gap-1 text-[10.5px] sm:text-xs">
+                <Banknote className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-slate-500 dark:text-slate-400 font-bold">المبلغ:</span>
+                <span className="font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {currentInvoiceTotals.totalAmount.toLocaleString()}
+                </span>
+                <span className="text-[9.5px] sm:text-[11px] font-bold text-slate-500">د.ع</span>
               </div>
             </button>
 
@@ -4144,6 +4226,182 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           </button>
         </div>
       )}
+      {/* Long-Press (> 5 seconds) Product Details Modal */}
+      {longPressProduct && (() => {
+        const { cartons: detailCartons } = getProductLiveStock(longPressProduct);
+        const detailExpiry =
+          longPressProduct.expiryDate ||
+          (longPressProduct as any).expirationDate ||
+          (longPressProduct as any).expDate ||
+          (longPressProduct as any).validUntil ||
+          '';
+        const detailUpc = Number(longPressProduct.cartonQuantity || longPressProduct.unitsPerCarton) || 1;
+        const detailRetail = Number(longPressProduct.retailPrice || 0);
+        const detailWholesale = Number(longPressProduct.wholesalePrice || 0);
+
+        return (
+          <div
+            className="fixed inset-0 z-[150] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+            onClick={() => setLongPressProduct(null)}
+            dir="rtl"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
+                isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+              }`}
+            >
+              {/* Modal Header */}
+              <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
+                isDarkMode ? 'bg-slate-950/70 border-slate-800' : 'bg-emerald-50/80 border-emerald-200'
+              }`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <Package className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-black truncate">{longPressProduct.productName}</h3>
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      {longPressProduct.categoryName || 'صنف عام'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLongPressProduct(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-4 space-y-3 overflow-y-auto">
+                {/* Illustrative Image */}
+                <div className={`w-full flex items-center justify-center p-3 rounded-xl border ${
+                  isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  {longPressProduct.imageUrl && failedImageUrls[longPressProduct.id] !== longPressProduct.imageUrl ? (
+                    <img
+                      src={longPressProduct.imageUrl}
+                      alt={longPressProduct.productName}
+                      className="w-44 h-44 object-contain rounded-lg bg-white p-1.5 shadow-sm border border-slate-200 dark:border-slate-700"
+                    />
+                  ) : (
+                    <div className={`w-44 h-44 flex flex-col items-center justify-center rounded-xl shadow-sm text-white ${getAvatarProps(longPressProduct.productName).colorClass} p-4 text-center`}>
+                      <span className="text-6xl font-black opacity-90 drop-shadow-md mb-1">
+                        {getAvatarProps(longPressProduct.productName).initial}
+                      </span>
+                      <span className="text-xs font-black px-2.5 py-0.5 rounded bg-black/25">
+                        {longPressProduct.categoryName || 'منتج'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Primary Details: Product Code & Expiry Date */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
+                    isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
+                  }`}>
+                    <div className="w-8 h-8 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                      <Hash className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">كود المنتج</div>
+                      <div className="text-xs sm:text-sm font-black font-mono text-cyan-700 dark:text-cyan-300 truncate">
+                        {longPressProduct.productCode || 'غير محدد'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
+                    detailExpiry
+                      ? (isDarkMode ? 'bg-amber-950/30 border-amber-700/60' : 'bg-amber-50 border-amber-300')
+                      : (isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200')
+                  }`}>
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      detailExpiry ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-slate-500/15 text-slate-500 dark:text-slate-400'
+                    }`}>
+                      <Calendar className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">تاريخ انتهاء الصلاحية</div>
+                      <div className={`text-xs sm:text-sm font-black tabular-nums truncate ${
+                        detailExpiry ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'
+                      }`}>
+                        {detailExpiry || 'غير مسجل حالياً'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Specs & Stock */}
+                <div className={`grid grid-cols-3 gap-2 p-2.5 rounded-xl border text-center ${
+                  isDarkMode ? 'bg-slate-800/40 border-slate-800' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">العدد بالكرتون</div>
+                    <div className="text-xs sm:text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">{detailUpc}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">وزن القطعة</div>
+                    <div className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {Math.round(Number(longPressProduct.pieceWeightKg || 0) * 1000)} غ
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">المخزون المتاح</div>
+                    <div className={`text-xs sm:text-sm font-black tabular-nums ${detailCartons <= 0 ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {detailCartons} كارتون
+                    </div>
+                  </div>
+                </div>
+
+                {/* Prices (Hidden for sauce-only viewer) */}
+                {!isSauceUser && (
+                  <div className={`grid grid-cols-3 gap-2 p-2.5 rounded-xl border text-center ${
+                    isDarkMode ? 'bg-emerald-950/20 border-emerald-800/50' : 'bg-emerald-50/70 border-emerald-200'
+                  }`}>
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">سعر المفرد</div>
+                      <div className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {detailRetail.toLocaleString('en-US', { maximumFractionDigits: 2 })} د.ع
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">سعر الجملة</div>
+                      <div className="text-xs sm:text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                        {detailWholesale.toLocaleString('en-US', { maximumFractionDigits: 2 })} د.ع
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">سعر الكارتون</div>
+                      <div className="text-xs sm:text-sm font-black text-indigo-600 dark:text-indigo-400 tabular-nums">
+                        {((priceMode === 'retail' ? detailRetail : detailWholesale) * detailUpc).toLocaleString('en-US', { maximumFractionDigits: 2 })} د.ع
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className={`px-4 py-3 border-t flex justify-end ${
+                isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-slate-50'
+              }`}>
+                <button
+                  type="button"
+                  onClick={() => setLongPressProduct(null)}
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer"
+                >
+                  إغلاق
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

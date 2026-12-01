@@ -297,6 +297,7 @@ export interface ProductItem {
   priceUpdatedAt?: number;  // تاريخ آخر تعديل للأسعار (Timestamp)
   previousRetailPrice?: number;
   previousWholesalePrice?: number;
+  expiryDate?: string;      // تاريخ انتهاء الصلاحية (إن وجد)
 }
 
 export interface RestockedProductItem {

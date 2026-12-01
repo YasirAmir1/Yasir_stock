@@ -3392,29 +3392,29 @@ export const EntryScreen: React.FC = () => {
       {/* Minimum Invoice Alert Modal */}
       {minInvoiceAlertData && (
         <div 
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[130] p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[130] p-2.5 sm:p-4 animate-in fade-in duration-200"
           onClick={() => setMinInvoiceAlertData(null)}
         >
           <div 
             onClick={e => e.stopPropagation()}
-            className={`w-full max-w-lg rounded-2xl p-5 sm:p-6 shadow-2xl border text-center space-y-4 ${
+            className={`w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-2xl p-3.5 sm:p-6 shadow-2xl border text-center space-y-2.5 sm:space-y-4 ${
               isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
             }`}
           >
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shadow-inner">
-              <AlertTriangle className="w-8 h-8" />
+            <div className="w-10 h-10 sm:w-14 sm:h-14 mx-auto rounded-xl sm:rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shadow-inner">
+              <AlertTriangle className="w-6 h-6 sm:w-8 sm:h-8" />
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">
+            <div className="space-y-1 sm:space-y-1.5">
+              <h3 className="text-sm sm:text-lg font-black text-amber-600 dark:text-amber-400">
                 تنبيه: حالة الفاتورة وشروط الحفظ
               </h3>
               {minInvoiceAlertData.customerName && (
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
                   الزبون: <span className="font-extrabold text-slate-800 dark:text-slate-200">{minInvoiceAlertData.customerName}</span>
                 </div>
               )}
-              <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 leading-relaxed px-1">
+              <p className="text-[11px] sm:text-sm font-bold text-slate-700 dark:text-slate-300 leading-snug sm:leading-relaxed px-1">
                 {minInvoiceAlertData.context === 'edit'
                   ? 'لا يمكن حفظ هذا التعديل لأن الفاتورة ستصبح غير مستوفية لشروط الحفظ الإلزامية (أقل من 2 أصناف أو أقل من 25,000 د.ع).'
                   : minInvoiceAlertData.context === 'deleteItem'
@@ -3424,22 +3424,22 @@ export const EntryScreen: React.FC = () => {
             </div>
 
             {/* شروط الحفظ الإلزامية */}
-            <div className={`p-3 rounded-xl border text-right text-xs space-y-1.5 ${
+            <div className={`p-2 sm:p-3 rounded-xl border text-right text-[11px] sm:text-xs space-y-1 sm:space-y-1.5 ${
               isDarkMode ? 'bg-amber-950/20 border-amber-500/30 text-amber-200' : 'bg-amber-50/80 border-amber-200 text-amber-900'
             }`}>
-              <div className="font-black text-xs flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+              <div className="font-black text-[11px] sm:text-xs flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
                 <Shield className="w-3.5 h-3.5" />
                 <span>شروط حفظ الفاتورة الإلزامية:</span>
               </div>
-              <ul className="space-y-1 font-bold text-[11px] pr-2 list-disc list-inside">
+              <ul className="space-y-0.5 sm:space-y-1 font-bold text-[10.5px] sm:text-[11px] pr-2 list-disc list-inside">
                 <li>عدد المنتجات: <span className="font-black">2 أصناف مختلفة على الأقل</span> في الفاتورة الواحدة.</li>
                 <li>المبلغ الإجمالي: <span className="font-black">25,000 د.ع على الأقل</span>.</li>
               </ul>
             </div>
 
             {/* حالة الفاتورة الحالية */}
-            <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 space-y-2.5 text-right text-xs">
-              <div className="font-black text-xs text-slate-700 dark:text-slate-300 pb-1 border-b border-slate-200 dark:border-slate-700">
+            <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 sm:p-3.5 space-y-1.5 sm:space-y-2.5 text-right text-[11px] sm:text-xs">
+              <div className="font-black text-[11px] sm:text-xs text-slate-700 dark:text-slate-300 pb-1 border-b border-slate-200 dark:border-slate-700">
                 تقرير التحقق من حالة الفاتورة:
               </div>
 
@@ -3447,15 +3447,15 @@ export const EntryScreen: React.FC = () => {
               <div className="flex justify-between items-center gap-2">
                 <span className="text-slate-600 dark:text-slate-400 font-bold">عدد الأصناف في الفاتورة:</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-black text-xs">
+                  <span className="font-mono font-black text-[11px] sm:text-xs">
                     {minInvoiceAlertData.count} / 2 أصناف
                   </span>
                   {minInvoiceAlertData.count >= 2 ? (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
+                    <span className="px-1.5 sm:px-2 py-0.5 rounded text-[9.5px] sm:text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
                       مستوفي ✅
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border border-red-300">
+                    <span className="px-1.5 sm:px-2 py-0.5 rounded text-[9.5px] sm:text-[10px] font-black bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border border-red-300">
                       ينقص {2 - minInvoiceAlertData.count} صنف ❌
                     </span>
                   )}
@@ -3466,15 +3466,15 @@ export const EntryScreen: React.FC = () => {
               <div className="flex justify-between items-center gap-2">
                 <span className="text-slate-600 dark:text-slate-400 font-bold">المبلغ الإجمالي للفاتورة:</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-black text-xs" dir="ltr">
+                  <span className="font-mono font-black text-[11px] sm:text-xs" dir="ltr">
                     {formatWithCommas(minInvoiceAlertData.total, true)} د.ع
                   </span>
                   {minInvoiceAlertData.total >= 25000 ? (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
+                    <span className="px-1.5 sm:px-2 py-0.5 rounded text-[9.5px] sm:text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
                       مستوفي ✅
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border border-red-300">
+                    <span className="px-1.5 sm:px-2 py-0.5 rounded text-[9.5px] sm:text-[10px] font-black bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border border-red-300">
                       ينقص {formatWithCommas(25000 - minInvoiceAlertData.total, true)} د.ع ❌
                     </span>
                   )}
@@ -3482,11 +3482,11 @@ export const EntryScreen: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-0.5 sm:pt-2">
               <button
                 type="button"
                 onClick={() => setMinInvoiceAlertData(null)}
-                className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm shadow-lg transition-all active:scale-95 cursor-pointer"
+                className="w-full py-2 sm:py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs sm:text-sm shadow-lg transition-all active:scale-95 cursor-pointer"
               >
                 حسناً، فهمت ذلك (سأقوم باستيفاء شروط الحفظ)
               </button>
