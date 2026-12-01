@@ -54,6 +54,25 @@ export const isRouteOverrideActive = (r?: Partial<RouteItem> | null): boolean =>
 };
 
 /**
+ * Check if a standalone admin location/distance exemption is currently active (before 9:00 PM today)
+ */
+export const isStandaloneLocationExemptActive = (r?: Partial<RouteItem> | null): boolean => {
+  if (!r) return false;
+  const isExempt = Boolean(r.isLocationExempt ?? (r as any)?.is_location_exempt);
+  const expiresAt = Number(r.locationExemptExpiresAt ?? (r as any)?.location_exempt_expires_at) || 0;
+  if (!isExempt || !expiresAt) return false;
+  return Date.now() < expiresAt;
+};
+
+/**
+ * Check if a route is currently exempt from GPS location / geofence distance restrictions.
+ * True when EITHER a Temporary Route Shift is active OR an Admin standalone location exemption is active (until 9:00 PM).
+ */
+export const isRouteLocationExempt = (r?: Partial<RouteItem> | null): boolean => {
+  return isRouteOverrideActive(r) || isStandaloneLocationExemptActive(r);
+};
+
+/**
  * Get the effective route day (returns tempAssignedDay if override is active, otherwise path)
  */
 export const getEffectiveRouteDay = (r?: Partial<RouteItem> | null): string => {
@@ -76,6 +95,7 @@ export const getToday9PMTimestamp = (): number => {
 
 /**
  * Temporarily shift a customer's route day until 21:00 today
+ * (Also automatically exempts the representative from shop location/distance check for this shifted customer until 21:00)
  */
 export const shiftCustomerRouteTemporarily = async (
   route: RouteItem,
@@ -108,13 +128,61 @@ export const shiftCustomerRouteTemporarily = async (
 
     return {
       success: true,
-      message: `تم تحويل مسار المحل (${route.customerName}) مؤقتاً إلى يوم (${targetDay}) حتى الساعة 9:00 مساءً 🗓️⚡`,
+      message: `تم تحويل مسار المحل (${route.customerName}) مؤقتاً إلى يوم (${targetDay}) واستثناؤه من شرط الموقع حتى الساعة 9:00 مساءً 🗓️⚡`,
     };
   } catch (err: any) {
     console.error('Error shifting route temporarily:', err);
     return {
       success: false,
       message: err.message || 'حدث خطأ أثناء تحويل المسار',
+    };
+  }
+};
+
+/**
+ * Toggle Admin-only location & geofence distance exemption for a customer in its current route until 21:00 today
+ */
+export const toggleCustomerLocationExemption = async (
+  route: RouteItem,
+  exempt: boolean,
+  adminName?: string
+): Promise<{ success: boolean; expiresAt: number; updatedAt: number; message: string }> => {
+  const nowMs = Date.now();
+  const expiresAt = exempt ? getToday9PMTimestamp() : 0;
+  try {
+    const payload = {
+      isLocationExempt: exempt,
+      locationExemptExpiresAt: expiresAt,
+      locationExemptAt: exempt ? nowMs : 0,
+      locationExemptBy: exempt ? (adminName || 'الأدمن') : '',
+      is_location_exempt: exempt,
+      location_exempt_expires_at: expiresAt,
+      updatedAt: nowMs,
+      updatedBy: adminName || 'الأدمن',
+    };
+
+    const { ref, exists } = await resolveRouteDocRef(route);
+    if (exists) {
+      await updateDoc(ref, { ...payload, id: ref.id });
+    } else {
+      await setDoc(ref, cleanFirestoreData({ ...route, ...payload, id: ref.id }), { merge: true });
+    }
+
+    return {
+      success: true,
+      expiresAt,
+      updatedAt: nowMs,
+      message: exempt
+        ? `تم استثناء محل (${route.customerName}) من شرط الموقع والمسافة وإتاحة إنشاء الفاتورة للمندوب (${route.delegateName}) حتى الساعة 9:00 مساءً 🔓`
+        : `تم إلغاء استثناء الموقع والمسافة لمحل (${route.customerName}) وإعادة شرط الموقع التلقائي 🔒`,
+    };
+  } catch (err: any) {
+    console.error('Error toggling customer location exemption:', err);
+    return {
+      success: false,
+      expiresAt: 0,
+      updatedAt: nowMs,
+      message: err.message || 'حدث خطأ أثناء تحديث حالة استثناء الموقع',
     };
   }
 };

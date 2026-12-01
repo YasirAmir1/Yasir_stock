@@ -6,9 +6,9 @@ import { collection, query, where, updateDoc, doc, writeBatch, getDocs, getDoc, 
 import { safeOnSnapshot } from '../lib/firestoreUtils';
 import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot } from '../types';
 import { parseArabicDigits } from '../utils/numberUtils';
-import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, PlusCircle, Lock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store } from 'lucide-react';
+import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
-import { getEffectiveRouteDay, isRouteOverrideActive, shiftCustomerRouteTemporarily, revertCustomerRouteOverride } from '../utils/routeUtils';
+import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
 import { SaladinFleetMap } from './SaladinFleetMap';
 import { EndOfDayRouteReport } from './EndOfDayRouteReport';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
@@ -897,6 +897,55 @@ export const RoutesScreen: React.FC = () => {
       alert('حدث خطأ أثناء تنفيذ تحويل المسار.');
     } finally {
       setIsShiftingRoute(false);
+    }
+  };
+
+  const [togglingExemptRouteId, setTogglingExemptRouteId] = useState<string | null>(null);
+
+  const handleToggleLocationExemption = async (route: RouteItem, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const isAdminOnly = Boolean((currentUser?.isAdmin || currentUser?.name === 'الأدمن') && !isDataEntry);
+    if (!isAdminOnly) return;
+
+    const currentlyExempt = isStandaloneLocationExemptActive(route);
+    const nextExempt = !currentlyExempt;
+    setTogglingExemptRouteId(route.id);
+    try {
+      const result = await toggleCustomerLocationExemption(route, nextExempt, currentUser?.name);
+      if (result.success) {
+        setRoutes((prev) =>
+          prev.map((item) =>
+            item.id === route.id
+              ? {
+                  ...item,
+                  isLocationExempt: nextExempt,
+                  locationExemptExpiresAt: result.expiresAt,
+                  locationExemptAt: nextExempt ? result.updatedAt : 0,
+                  locationExemptBy: nextExempt ? (currentUser?.name || 'الأدمن') : '',
+                  updatedAt: result.updatedAt,
+                  updatedBy: currentUser?.name || 'الأدمن',
+                }
+              : item
+          )
+        );
+        if (addToast) {
+          addToast({
+            title: nextExempt ? 'تفعيل استثناء الموقع والمسافة' : 'إلغاء استثناء الموقع والمسافة',
+            message: result.message,
+            type: nextExempt ? 'success' : 'info',
+          });
+        }
+      } else if (addToast) {
+        addToast({
+          title: 'تعذر تحديث الاستثناء',
+          message: result.message,
+          type: 'reminder',
+        });
+      }
+    } catch (err) {
+      console.error('Error in handleToggleLocationExemption:', err);
+    } finally {
+      setTogglingExemptRouteId(null);
     }
   };
 
@@ -2172,6 +2221,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           tempAssignedDay: data.tempAssignedDay || data.assigned_day || '',
           overrideExpiresAt: Number(data.overrideExpiresAt || data.override_expires_at) || 0,
           originalPath: data.originalPath || data.path || '',
+          isLocationExempt: Boolean(data.isLocationExempt || data.is_location_exempt),
+          locationExemptExpiresAt: Number(data.locationExemptExpiresAt || data.location_exempt_expires_at) || 0,
           latitude: parseCoordinate(data.latitude),
           longitude: parseCoordinate(data.longitude),
           shopLocation: data.shopLocation ? String(data.shopLocation).trim() : '',
@@ -3608,7 +3659,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         return;
       }
     }
-    if (!isPrivilegedUser && isFieldRep && !isCompleted && (repGpsStatus !== 'active' || !repLiveCoords)) {
+    const isLocationExempt = isRouteLocationExempt(r);
+    if (!isPrivilegedUser && !isLocationExempt && isFieldRep && !isCompleted && (repGpsStatus !== 'active' || !repLiveCoords)) {
       addToast?.({
         title: 'مطلوب تفعيل الموقع (GPS)',
         message: 'يجب تفعيل صلاحية الموقع (GPS) أولاً عند طلب فاتورة للزبون.',
@@ -3651,7 +3703,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     const effLat = shopLat ?? (savedLoc ? savedLoc.latitude : null);
     const effLng = shopLng ?? (savedLoc ? savedLoc.longitude : null);
 
-    if (effLat !== null && effLng !== null && repLiveCoords) {
+    if (!isRouteLocationExempt(r) && effLat !== null && effLng !== null && repLiveCoords) {
       const dist = calculateHaversineDistanceMeters(repLiveCoords.latitude, repLiveCoords.longitude, effLat, effLng);
       if (dist > geofenceRadiusMeters) return false;
     }
@@ -3799,52 +3851,56 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       return;
     }
 
-    if (isFieldRep && !isCompleted && (repGpsStatus !== 'active' || !repLiveCoords)) {
-      addToast?.({
-        title: 'مطلوب تفعيل الموقع (GPS)',
-        message: 'يجب تفعيل صلاحية الموقع (GPS) أولاً عند طلب فاتورة للزبون.',
-        type: 'reminder',
-      });
-      requestGeolocationFromUserGesture({ openHelpOnError: true });
-      return;
-    }
+    const isLocationExempt = isRouteLocationExempt(r);
 
-    const { latitude: shopLat, longitude: shopLng } = resolveRouteCoordinatesWithCache(
-      r,
-      cachedShopCoordsMap
-    );
-    const savedLoc = getSavedLocationForRoute(r);
-    const effectiveLat = shopLat ?? (savedLoc ? savedLoc.latitude : null);
-    const effectiveLng = shopLng ?? (savedLoc ? savedLoc.longitude : null);
-
-    if (effectiveLat !== null && effectiveLng !== null) {
-      if (!repLiveCoords) {
-        if (repGpsStatus !== 'denied' && repGpsStatus !== 'gps_off' && repGpsStatus !== 'insecure') {
-          addToast?.({
-            title: 'تحديد الموقع (GPS)',
-            message: 'جاري تحديد موقعك الحالي (GPS) للتحقق من القرب من المحل...',
-            type: 'reminder',
-          });
-        }
+    if (!isLocationExempt) {
+      if (isFieldRep && !isCompleted && (repGpsStatus !== 'active' || !repLiveCoords)) {
+        addToast?.({
+          title: 'مطلوب تفعيل الموقع (GPS)',
+          message: 'يجب تفعيل صلاحية الموقع (GPS) أولاً عند طلب فاتورة للزبون.',
+          type: 'reminder',
+        });
         requestGeolocationFromUserGesture({ openHelpOnError: true });
         return;
       }
 
-      const distanceMeters = Math.round(
-        calculateHaversineDistanceMeters(
-          repLiveCoords.latitude,
-          repLiveCoords.longitude,
-          effectiveLat,
-          effectiveLng
-        )
+      const { latitude: shopLat, longitude: shopLng } = resolveRouteCoordinatesWithCache(
+        r,
+        cachedShopCoordsMap
       );
-      if (distanceMeters > geofenceRadiusMeters) {
-        addToast?.({
-          title: 'تأكيد موقع الزيارة',
-          message: `يرجى التواجد عند موقع المحل (${r.customerName}) لتسجيل الفاتورة.`,
-          type: 'reminder',
-        });
-        return;
+      const savedLoc = getSavedLocationForRoute(r);
+      const effectiveLat = shopLat ?? (savedLoc ? savedLoc.latitude : null);
+      const effectiveLng = shopLng ?? (savedLoc ? savedLoc.longitude : null);
+
+      if (effectiveLat !== null && effectiveLng !== null) {
+        if (!repLiveCoords) {
+          if (repGpsStatus !== 'denied' && repGpsStatus !== 'gps_off' && repGpsStatus !== 'insecure') {
+            addToast?.({
+              title: 'تحديد الموقع (GPS)',
+              message: 'جاري تحديد موقعك الحالي (GPS) للتحقق من القرب من المحل...',
+              type: 'reminder',
+            });
+          }
+          requestGeolocationFromUserGesture({ openHelpOnError: true });
+          return;
+        }
+
+        const distanceMeters = Math.round(
+          calculateHaversineDistanceMeters(
+            repLiveCoords.latitude,
+            repLiveCoords.longitude,
+            effectiveLat,
+            effectiveLng
+          )
+        );
+        if (distanceMeters > geofenceRadiusMeters) {
+          addToast?.({
+            title: 'تأكيد موقع الزيارة',
+            message: `يرجى التواجد عند موقع المحل (${r.customerName}) لتسجيل الفاتورة.`,
+            type: 'reminder',
+          });
+          return;
+        }
       }
     }
 
@@ -3853,7 +3909,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
   const handleOpenVisitModalFromMap = (r: RouteItem) => {
     const isPrivilegedUser = Boolean(currentUser?.isAdmin || isDataEntry);
-    if (!isPrivilegedUser) {
+    const isLocationExempt = isRouteLocationExempt(r);
+    if (!isPrivilegedUser && !isLocationExempt) {
       const { latitude: shopLat, longitude: shopLng } = resolveRouteCoordinatesWithCache(
         r,
         cachedShopCoordsMap
@@ -5577,18 +5634,18 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                             </button>
                           ) : null}
 
-                          {!visitedBySale && (isAdminUser || !hasShopCoordinates) && canCreateInvoiceOnMap(r) && (
+                          {!visitedBySale && (isAdminUser || !hasShopCoordinates || isRouteLocationExempt(r)) && canCreateInvoiceOnMap(r) && (
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleProceedToNewOrder(r);
                               }}
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-black whitespace-nowrap shadow-sm cursor-pointer transition-all"
+                              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-black whitespace-nowrap shadow-sm cursor-pointer transition-all"
                               title="إنشاء فاتورة / طلب فاتورة"
                             >
                               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                              <span>فاتورة</span>
+                              <span>{isRouteLocationExempt(r) ? 'إنشاء فاتورة' : 'فاتورة'}</span>
                             </button>
                           )}
                         </div>
@@ -5629,18 +5686,50 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                               )}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-0.5">
+                            <span className="inline-flex items-center gap-1">
                               <span>{r.path}</span>
                               {(currentUser?.isAdmin || currentUser?.name === 'الأدمن') && !isDataEntry && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleOpenShiftModal(r, e)}
-                                  className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 cursor-pointer"
-                                  title="تحويل مسار هذا المحل مؤقتاً ليوم آخر حتى 9:00 مساءً"
-                                >
-                                  <Calendar className="w-3 h-3" />
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenShiftModal(r, e)}
+                                    className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 cursor-pointer"
+                                    title="تحويل مسار هذا المحل مؤقتاً ليوم آخر حتى 9:00 مساءً"
+                                  >
+                                    <Calendar className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={togglingExemptRouteId === r.id}
+                                    onClick={(e) => handleToggleLocationExemption(r, e)}
+                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-black border transition-all cursor-pointer disabled:opacity-50 ${
+                                      isStandaloneLocationExemptActive(r)
+                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs hover:bg-indigo-500'
+                                        : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
+                                    }`}
+                                    title={
+                                      isStandaloneLocationExemptActive(r)
+                                        ? 'إلغاء استثناء الموقع والمسافة لهذا المحل'
+                                        : 'استثناء المحل الحالي للمندوب من شرط الموقع والمسافة وإدخال الفاتورة حتى 9:00 مساءً'
+                                    }
+                                  >
+                                    {togglingExemptRouteId === r.id ? (
+                                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                    ) : isStandaloneLocationExemptActive(r) ? (
+                                      <Lock className="w-2.5 h-2.5" />
+                                    ) : (
+                                      <Unlock className="w-2.5 h-2.5" />
+                                    )}
+                                    <span>{isStandaloneLocationExemptActive(r) ? 'مستثنى 9 م • إلغاء' : 'استثناء الموقع'}</span>
+                                  </button>
+                                </>
                               )}
+                            </span>
+                          )}
+                          {isRouteLocationExempt(r) && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40 text-[9.5px] font-black">
+                              <Unlock className="w-2.5 h-2.5 shrink-0" />
+                              <span>مستثنى موقع حتى 9 م</span>
                             </span>
                           )}
                           <span>• {r.customerType}</span>
@@ -5751,6 +5840,20 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                             >
                               <ShoppingBag className="w-3.5 h-3.5" />
                             </button>
+                            {!visitedBySale && !isPrivilegedUser && isRouteLocationExempt(r) && canCreateInvoiceOnMap(r) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleProceedToNewOrder(r);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-2xs cursor-pointer transition-all shrink-0"
+                                title="إنشاء فاتورة للمحل المستثنى"
+                              >
+                                <ShoppingBag className="w-3 h-3 shrink-0" />
+                                <span>إنشاء فاتورة</span>
+                              </button>
+                            )}
                             {isDebtLocked ? (
                               <span 
                                 className="text-[9px] font-black bg-rose-500/20 text-rose-700 dark:text-rose-300 px-1 py-0.5 rounded border border-rose-500/30 shrink-0"
@@ -5818,10 +5921,14 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                             <div className="flex flex-col items-start gap-0.5">
                               <span
                                 className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40 flex items-center gap-1 shadow-2xs"
-                                title={`مسار مؤقت حتى الساعة 9:00 مساءً (اليوم الأصلي: ${r.originalPath || r.path})`}
+                                title={`مسار مؤقت حتى الساعة 9:00 مساءً مع استثناء الموقع والمسافة (اليوم الأصلي: ${r.originalPath || r.path})`}
                               >
                                 <Clock className="w-3 h-3 text-amber-500 animate-spin shrink-0" />
                                 <span>مؤقت: {r.tempAssignedDay}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40 text-[9px] font-black">
+                                <Unlock className="w-2.5 h-2.5 shrink-0" />
+                                <span>مستثنى موقع حتى 9 م</span>
                               </span>
                               <div className="flex items-center gap-1.5 text-[9px] text-slate-500 font-bold pr-0.5">
                                 <span>الأصلي: {r.originalPath || r.path}</span>
@@ -5838,17 +5945,51 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                               </div>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1">
-                              <span>{r.path}</span>
-                              {(currentUser?.isAdmin || currentUser?.name === 'الأدمن') && !isDataEntry && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleOpenShiftModal(r, e)}
-                                  className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 transition-all cursor-pointer"
-                                  title="تحويل مسار هذا المحل مؤقتاً ليوم آخر حتى 9:00 مساءً"
-                                >
-                                  <Calendar className="w-3.5 h-3.5" />
-                                </button>
+                            <div className="flex flex-col items-start gap-0.5">
+                              <div className="flex items-center gap-1">
+                                <span>{r.path}</span>
+                                {(currentUser?.isAdmin || currentUser?.name === 'الأدمن') && !isDataEntry && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleOpenShiftModal(r, e)}
+                                      className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 transition-all cursor-pointer"
+                                      title="تحويل مسار هذا المحل مؤقتاً ليوم آخر حتى 9:00 مساءً"
+                                    >
+                                      <Calendar className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={togglingExemptRouteId === r.id}
+                                      onClick={(e) => handleToggleLocationExemption(r, e)}
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-black border transition-all cursor-pointer disabled:opacity-50 ${
+                                        isStandaloneLocationExemptActive(r)
+                                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs hover:bg-indigo-500'
+                                          : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
+                                      }`}
+                                      title={
+                                        isStandaloneLocationExemptActive(r)
+                                          ? 'إلغاء استثناء الموقع والمسافة لهذا المحل'
+                                          : 'استثناء المحل الحالي للمندوب من شرط الموقع والمسافة وإدخال الفاتورة حتى 9:00 مساءً (للأدمن فقط)'
+                                      }
+                                    >
+                                      {togglingExemptRouteId === r.id ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : isStandaloneLocationExemptActive(r) ? (
+                                        <Lock className="w-3 h-3" />
+                                      ) : (
+                                        <Unlock className="w-3 h-3" />
+                                      )}
+                                      <span>{isStandaloneLocationExemptActive(r) ? 'إلغاء الاستثناء' : 'استثناء الموقع'}</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                              {isStandaloneLocationExemptActive(r) && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40 text-[9px] font-black">
+                                  <Unlock className="w-2.5 h-2.5 shrink-0" />
+                                  <span>مستثنى موقع ومسافة حتى 9 م</span>
+                                </span>
                               )}
                             </div>
                           )}
@@ -8200,13 +8341,14 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                 hasShopCoordinates &&
                 currentDistanceMeters !== null &&
                 currentDistanceMeters <= geofenceRadiusMeters;
+              const isLocationExempt = isRouteLocationExempt(resolvedModalRoute);
               const isWithinGeofenceOrNoCoords =
-                isPrivilegedUser || !hasShopCoordinates || isWithinGeofence;
+                isPrivilegedUser || !hasShopCoordinates || isWithinGeofence || isLocationExempt;
               const isGeofenceBlocked = !isWithinGeofenceOrNoCoords;
 
               // For Admin: ALWAYS keep all options ("1- طلب جديد", "2- معلومات اخرى", "3- موقع المحل") visible in Shop Action Modal
-              // For Reps: hide "1- طلب جديد" & "3- موقع المحل" when shop already has saved/pinned map coordinates
-              const shouldShowNewOrderSectionInModal = isAdminUser || !hasShopCoordinates;
+              // For Reps: hide "1- طلب جديد" & "3- موقع المحل" when shop already has saved/pinned map coordinates UNLESS location-exempt / temporarily shifted
+              const shouldShowNewOrderSectionInModal = isAdminUser || !hasShopCoordinates || isLocationExempt;
               const shouldShowCreateInvoiceButton =
                 shouldShowNewOrderSectionInModal &&
                 !isDebtLocked &&
@@ -8228,10 +8370,21 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                   )}
 
                   {shouldShowNewOrderSectionInModal && !isPrivilegedUser && !isSalesCompleted && !isSalesClosedByTime && !isDebtLocked && (
-                    <div className="w-full px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                      <span>لا توجد إحداثيات موقع مسجلة لهذا المحل — إنشاء الفاتورة متاح</span>
-                    </div>
+                    isLocationExempt ? (
+                      <div className="w-full px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-300 dark:border-indigo-700/80 text-indigo-800 dark:text-indigo-200 text-[11px] font-black flex items-center gap-1.5">
+                        <Unlock className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span>
+                          {isRouteOverrideActive(resolvedModalRoute)
+                            ? 'تم تحويل مسار هذا المحل مؤقتاً — مستثنى من شرط الموقع والمسافة حتى 9:00 مساءً وإنشاء الفاتورة متاح'
+                            : 'تم استثناء هذا المحل من شرط الموقع والمسافة حتى 9:00 مساءً — إنشاء الفاتورة متاح'}
+                        </span>
+                      </div>
+                    ) : !hasShopCoordinates ? (
+                      <div className="w-full px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>لا توجد إحداثيات موقع مسجلة لهذا المحل — إنشاء الفاتورة متاح</span>
+                      </div>
+                    ) : null
                   )}
 
                   {/* Create Invoice Button - Shown always for Admin, and for Reps when shop has no location on the map */}
@@ -8933,9 +9086,9 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs font-bold leading-relaxed flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <span>تحديث المسار المؤقت:</span>
+                  <span>تحديث المسار المؤقت واستثناء الموقع:</span>
                   <p className="text-[11px] font-normal opacity-90 mt-0.5">
-                    سيظهر الزبون فوراً على شاشة المندوب في يوم (<strong className="font-bold">{selectedShiftDay}</strong>). وينتهي هذا التعيين تلقائياً عند الساعة <strong className="font-bold">9:00 مساءً اليوم</strong> ليعود الزبون لمساره الأصلي دون التأثير على الفواتير المسبقة.
+                    سيظهر الزبون فوراً على شاشة المندوب في يوم (<strong className="font-bold">{selectedShiftDay}</strong>) مع <strong className="font-bold">استثناء المندوب تلقائياً من شرط التواجد في موقع المحل والمسافة</strong> ليتمكن من إنشاء الفاتورة له. وينتهي هذا التعيين والاستثناء تلقائياً عند الساعة <strong className="font-bold">9:00 مساءً اليوم</strong> ليعود الزبون لمساره الأصلي دون التأثير على الفواتير المسبقة.
                   </p>
                 </div>
               </div>

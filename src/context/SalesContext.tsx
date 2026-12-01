@@ -958,9 +958,10 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       let cancelled = false;
       (async () => {
         try {
-          const [imgSnap, prodsSnap] = await Promise.all([
+          const [imgSnap, prodsSnap, invLogsSnap] = await Promise.all([
             getDocs(collection(db, 'product_images')),
             getDocs(collection(db, 'products_catalog')),
+            getDocs(collection(db, 'inventory_notifications')).catch(() => null),
           ]);
           if (cancelled) return;
           const byCode = new globalThis.Map<string, string>();
@@ -991,6 +992,34 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setProductsList(products);
             saveImagesBackupMap(products);
             try { localStorage.setItem('app_products_catalog', JSON.stringify(products)); } catch {}
+          }
+          if (invLogsSnap && !cancelled) {
+            const logs: InventoryLogRecord[] = [];
+            invLogsSnap.forEach((docSnap: any) => {
+              const d = docSnap.data();
+              if (d) {
+                logs.push({
+                  id: docSnap.id,
+                  timestamp: d.timestamp || 0,
+                  dateFormatted: d.dateFormatted || '',
+                  uploaderName: d.uploaderName || 'مسؤول المخزن',
+                  totalProductsCount: d.totalProductsCount || 0,
+                  restockedCount: d.restockedCount || 0,
+                  restockedProducts: d.restockedProducts || [],
+                });
+              }
+            });
+            logs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            setInventoryLogs(logs);
+            if (logs.length > 0 && Number(logs[0]?.timestamp) > 0) {
+              const latestLogTs = Number(logs[0].timestamp);
+              setLastInventoryUploadTimestamp(prev => {
+                const next = Math.max(prev, latestLogTs);
+                try { localStorage.setItem('last_inventory_upload_timestamp', String(next)); } catch {}
+                return next;
+              });
+            }
+            try { localStorage.setItem('app_inventory_logs', JSON.stringify(logs)); } catch {}
           }
         } catch (err) {
           handleFirestoreError(err, 'power_save_products_fetch');
@@ -1162,6 +1191,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               tempAssignedDay: data.tempAssignedDay || data.assigned_day || '',
               overrideExpiresAt: Number(data.overrideExpiresAt || data.override_expires_at) || 0,
               originalPath: data.originalPath || data.path || '',
+              isLocationExempt: Boolean(data.isLocationExempt || data.is_location_exempt),
+              locationExemptExpiresAt: Number(data.locationExemptExpiresAt || data.location_exempt_expires_at) || 0,
               latitude: parseCoordinate(data.latitude),
               longitude: parseCoordinate(data.longitude),
               shopLocation: data.shopLocation ? String(data.shopLocation).trim() : '',
@@ -1398,6 +1429,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteInventoryLog = async (logId: string) => {
     try {
       await deleteDoc(doc(db, 'inventory_notifications', logId));
+      setInventoryLogs(prev => {
+        const next = prev.filter(l => l.id !== logId);
+        try { localStorage.setItem('app_inventory_logs', JSON.stringify(next)); } catch {}
+        return next;
+      });
       setUserMessage('تم حذف عملية الجرد بنجاح 🗑️');
     } catch (err) {
       console.error('Error deleting inventory log:', err);
@@ -1863,10 +1899,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const parsedProducts = Array.from(dedupedByIdMap.values());
 
       if (parsedProducts.length > 0) {
-        // Compare previous products state with new inventory to detect newly arrived / restocked products
+        // Compare previous authoritative products state (Firestore + local state) with new inventory
         const prevProductsByCode = new Map<string, ProductItem>();
         const prevProductsByName = new Map<string, ProductItem>();
-        productsList.forEach(p => {
+        const prevProductsSource = firestoreProducts.length > 0 ? [...productsList, ...firestoreProducts] : productsList;
+        prevProductsSource.forEach(p => {
           if (p.productCode) prevProductsByCode.set(normalizeCodeKey(p.productCode), p);
           if (p.productName) prevProductsByName.set(String(p.productName).trim().toLowerCase(), p);
         });
@@ -1906,7 +1943,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
 
           let addedCartons = 0;
-          let previousStock = 0;
+          let previousStock = isNewProduct ? 0 : Math.max(0, prevRemainingCartons || prevBaseCartons);
 
           if (isNewProduct) {
             // منتج جديد بالكامل يضاف لأول مرة للمخزن
@@ -1934,7 +1971,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             }
           }
 
-          // توثيق وصول وتواجد المنتجات في سجل الإشعارات (حتى لو كانت مطابقة للكميات السابقة)
+          // توثيق المنتجات المتوفرة في سجل الإشعارات (بدون صور Base64 لتفادي تجاوز حد 1MB في Firestore)
           if (newCartons > 0 && newProd.isAvailable !== false) {
             restockedList.push({
               productName: newProd.productName,
@@ -1943,7 +1980,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               stockCartons: newCartons,
               previousStock: Math.max(0, previousStock),
               addedCartons: Math.max(0, addedCartons),
-              imageUrl: newProd.imageUrl || '',
+              imageUrl: '',
               pieceWeightKg: newProd.pieceWeightKg,
               isAvailable: newProd.isAvailable,
               isVisible: newProd.isVisible
@@ -1955,17 +1992,28 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return { ...p, imageUrl: p.imageUrl || '' };
         });
 
-        const cleanedRestockedList = restockedList.map(item => {
-          return { ...item, imageUrl: item.imageUrl || '' };
-        });
+        // Sort so newly arrived / restocked items appear first, then by current stock descending
+        const cleanedRestockedList = [...restockedList]
+          .sort((a, b) => {
+            const aArrived = (a.addedCartons || 0) > 0 ? 1 : 0;
+            const bArrived = (b.addedCartons || 0) > 0 ? 1 : 0;
+            if (aArrived !== bArrived) return bArrived - aArrived;
+            if ((a.addedCartons || 0) !== (b.addedCartons || 0)) {
+              return (b.addedCartons || 0) - (a.addedCartons || 0);
+            }
+            return (b.stockCartons || 0) - (a.stockCartons || 0);
+          })
+          .map(item => ({ ...item, imageUrl: '' }));
 
-        // Generate formatted timestamp with English numerals
+        // Generate Baghdad formatted timestamp with English numerals
         const now = new Date();
-        const dateFormatted = now.toLocaleDateString('en-US', {
+        const dateFormatted = now.toLocaleDateString('en-GB', {
+          timeZone: 'Asia/Baghdad',
           year: 'numeric',
           month: '2-digit',
           day: '2-digit'
         }) + ' ' + now.toLocaleTimeString('en-US', {
+          timeZone: 'Asia/Baghdad',
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
@@ -1989,12 +2037,19 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           restockedProducts: cleanedRestockedList,
         };
 
+        // Immediately prepend to local inventoryLogs state & storage so Admin sees it immediately
+        setInventoryLogs(prev => {
+          const next = [newInventoryLog, ...prev.filter(l => l.id !== logId)];
+          try { safeSetItem('app_inventory_logs', JSON.stringify(next)); } catch {}
+          return next;
+        });
+
         // Save inventory notification to Firestore (protecting against 1MB limit)
         try {
           const logPayload = cleanFirestoreData(newInventoryLog);
-          let jsonStr = JSON.stringify(logPayload);
-          if (jsonStr.length > 950000) {
-            logPayload.restockedProducts = cleanedRestockedList.slice(0, 40);
+          const jsonStr = JSON.stringify(logPayload);
+          if (jsonStr.length > 900000) {
+            logPayload.restockedProducts = cleanedRestockedList.slice(0, 120);
           }
           await setDoc(doc(db, 'inventory_notifications', logId), logPayload);
         } catch (err) {
@@ -5178,10 +5233,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setDelegateAccounts(merged);
       }
 
-      // 5. Fetch product images & products catalog
-      const [imgSnap, prodsSnap] = await Promise.all([
+      // 5. Fetch product images, products catalog, and inventory notifications
+      const [imgSnap, prodsSnap, invLogsSnap] = await Promise.all([
         getDocs(collection(db, 'product_images')),
         getDocs(collection(db, 'products_catalog')),
+        getDocs(collection(db, 'inventory_notifications')).catch(() => null),
       ]);
       const byCode = new globalThis.Map<string, string>();
       const byId = new globalThis.Map<string, string>();
@@ -5213,6 +5269,35 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try {
           localStorage.setItem('app_products_catalog', JSON.stringify(prods));
         } catch {}
+      }
+
+      if (invLogsSnap) {
+        const refreshedLogs: InventoryLogRecord[] = [];
+        invLogsSnap.forEach((docSnap: any) => {
+          const d = docSnap.data();
+          if (d) {
+            refreshedLogs.push({
+              id: docSnap.id,
+              timestamp: d.timestamp || 0,
+              dateFormatted: d.dateFormatted || '',
+              uploaderName: d.uploaderName || 'مسؤول المخزن',
+              totalProductsCount: d.totalProductsCount || 0,
+              restockedCount: d.restockedCount || 0,
+              restockedProducts: d.restockedProducts || [],
+            });
+          }
+        });
+        refreshedLogs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setInventoryLogs(refreshedLogs);
+        if (refreshedLogs.length > 0 && Number(refreshedLogs[0]?.timestamp) > 0) {
+          const latestLogTs = Number(refreshedLogs[0].timestamp);
+          setLastInventoryUploadTimestamp(prev => {
+            const next = Math.max(prev, latestLogTs);
+            try { localStorage.setItem('last_inventory_upload_timestamp', String(next)); } catch {}
+            return next;
+          });
+        }
+        try { localStorage.setItem('app_inventory_logs', JSON.stringify(refreshedLogs)); } catch {}
       }
 
       // 6. Fetch routes

@@ -1,6 +1,7 @@
 import React from 'react';
-import { ShoppingBag, AlertTriangle, X, Store, MapPin, User, Calendar } from 'lucide-react';
+import { ShoppingBag, AlertTriangle, X, Store, MapPin, User, Calendar, ShieldCheck } from 'lucide-react';
 import { RouteItem } from '../types';
+import { getEffectiveRouteDay, isRouteLocationExempt, isRouteOverrideActive } from '../utils/routeUtils';
 
 interface CustomerVisitModalProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
   if (!isOpen || !route) return null;
 
   const isDebtBlocked = Boolean(debtBlockInfo?.isBlocked);
+  const isLocationExempt = isRouteLocationExempt(route);
+  const effectivePathDay = getEffectiveRouteDay(route) || route.path;
 
   return (
     <div
@@ -83,10 +86,10 @@ export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
             </div>
           )}
           <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-700/60 text-[11px] text-slate-500 dark:text-slate-400">
-            {route.path && (
+            {effectivePathDay && (
               <span className="flex items-center gap-1 font-bold">
                 <Calendar className="w-3 h-3 text-slate-400" />
-                المسار: {route.path}
+                المسار: {effectivePathDay}
               </span>
             )}
             {route.delegateName && (
@@ -96,6 +99,16 @@ export const CustomerVisitModal: React.FC<CustomerVisitModalProps> = ({
               </span>
             )}
           </div>
+          {isLocationExempt && (
+            <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-700/70 text-indigo-800 dark:text-indigo-200 text-[11px] font-black flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span>
+                {isRouteOverrideActive(route)
+                  ? 'مسار محول مؤقتاً: مستثنى من شرط الموقع والمسافة حتى 9:00 مساءً'
+                  : 'استثناء إداري: مستثنى من شرط الموقع والمسافة حتى 9:00 مساءً'}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Action Options Prompt */}

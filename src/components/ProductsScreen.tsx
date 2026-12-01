@@ -228,6 +228,17 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     }
   });
 
+  // Reset from per-user localStorage immediately whenever userKey changes
+  React.useEffect(() => {
+    if (!userKey) return;
+    try {
+      const saved = localStorage.getItem(`last_read_inv_${userKey}`);
+      setUserLastReadTimestamp(saved ? Number(saved) : 0);
+    } catch {
+      setUserLastReadTimestamp(0);
+    }
+  }, [userKey]);
+
   // Real-time listener for user's read state document from Firestore
   React.useEffect(() => {
     if (!userKey || isGlobalQuotaExceeded()) return;
@@ -237,10 +248,20 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         if (snapshot.exists()) {
           const data = snapshot.data();
           if (typeof data?.lastReadTimestamp === 'number') {
-            setUserLastReadTimestamp(data.lastReadTimestamp);
-            try {
-              localStorage.setItem(`last_read_inv_${userKey}`, String(data.lastReadTimestamp));
-            } catch {}
+            setUserLastReadTimestamp(prev => {
+              const localSaved = (() => {
+                try {
+                  return Number(localStorage.getItem(`last_read_inv_${userKey}`) || '0');
+                } catch {
+                  return 0;
+                }
+              })();
+              const resolved = Math.max(data.lastReadTimestamp, localSaved, prev);
+              try {
+                localStorage.setItem(`last_read_inv_${userKey}`, String(resolved));
+              } catch {}
+              return resolved;
+            });
           }
         }
       },
@@ -261,25 +282,20 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   // Determine if pulse / glow effect is active:
   // Active when there is a new upload that occurred after the user's last read timestamp
   const hasUnreadInventory = useMemo(() => {
-    return latestUploadTimestamp > userLastReadTimestamp;
-  }, [latestUploadTimestamp, userLastReadTimestamp]);
+    return inventoryLogs.length > 0 && latestUploadTimestamp > userLastReadTimestamp;
+  }, [inventoryLogs.length, latestUploadTimestamp, userLastReadTimestamp]);
 
-  const totalRestockedCount = useMemo(() => {
-    return inventoryLogs.reduce((acc, log) => acc + (log.restockedCount || 0), 0);
-  }, [inventoryLogs]);
+  const unreadLogsCount = useMemo(() => {
+    return inventoryLogs.filter(l => (l.timestamp || 0) > userLastReadTimestamp).length;
+  }, [inventoryLogs, userLastReadTimestamp]);
 
-  // Handler to open modal, immediately silence glow locally, and persist read state in Firestore
-  const handleOpenStoreNotifications = async () => {
-    setShowStoreNotificationsModal(true);
-
-    const now = Date.now();
-    // 1. Immediately update local state to stop pulse & glow without waiting for network round-trip
-    setUserLastReadTimestamp(now);
+  const markStoreNotificationsAsRead = async () => {
+    const readTs = Math.max(Date.now(), latestUploadTimestamp);
+    setUserLastReadTimestamp(readTs);
     try {
-      localStorage.setItem(`last_read_inv_${userKey}`, String(now));
+      localStorage.setItem(`last_read_inv_${userKey}`, String(readTs));
     } catch {}
 
-    // 2. Synchronize to Firestore for this user
     if (userKey) {
       try {
         await setDoc(
@@ -288,14 +304,27 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
             userKey,
             userName: currentUser?.name || currentUser?.username || 'مستخدم',
             userRole: currentUser?.role || (currentUser?.isAdmin ? 'admin' : 'delegate'),
-            lastReadTimestamp: now,
-            readAtIso: new Date(now).toISOString(),
+            lastReadTimestamp: readTs,
+            readAtIso: new Date(readTs).toISOString(),
           },
           { merge: true }
         );
       } catch (err) {
         console.error('Error saving store notification read status in Firestore:', err);
       }
+    }
+  };
+
+  // Open modal without wiping unread badges immediately so users can see what is new inside
+  const handleOpenStoreNotifications = () => {
+    setShowStoreNotificationsModal(true);
+  };
+
+  // Mark currently viewed logs as read when closing the modal so the external alert badge clears
+  const handleCloseStoreNotifications = () => {
+    setShowStoreNotificationsModal(false);
+    if (hasUnreadInventory) {
+      void markStoreNotificationsAsRead();
     }
   };
 
@@ -327,7 +356,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         <span className="truncate whitespace-nowrap text-[10.5px] sm:text-xs">إشعارات المخزن</span>
         {hasUnreadInventory ? (
           <span className="px-1.5 py-0.2 rounded-full text-[8.5px] font-black bg-amber-400 text-slate-950 animate-bounce shadow-xs whitespace-nowrap shrink-0">
-            جرد جديد! 🔔
+            {unreadLogsCount > 1 ? `${unreadLogsCount} جديد! 🔔` : 'جرد جديد! 🔔'}
           </span>
         ) : inventoryLogs.length > 0 ? (
           <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-black bg-emerald-700 text-white font-mono shadow-xs shrink-0">
@@ -1890,81 +1919,103 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   return (
     <div className={`max-w-7xl mx-auto px-2 sm:px-4 py-1.5 sm:py-4 space-y-1.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
 
-      {/* Top Dual Header Row (50% قائمة المنتجات والأصناف | 50% جدول عروض الهدايا الترويجية on desktop/laptop) */}
-      {(isAdmin || isRafat || !isSauceUser) && (
-        <div className={(isAdmin || isRafat) && !isSauceUser ? 'grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3 lg:items-stretch' : 'space-y-2.5'}>
-          {/* Header Container for Admin & Data Entry (Rafat) */}
-          {(isAdmin || isRafat) && (
-            <div className="order-2 lg:order-1 h-full bg-emerald-50/80 dark:bg-emerald-950/70 backdrop-blur-sm rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-1.5 shadow-sm">
-              {/* Header & Description */}
-              <div className={`h-full px-3 sm:px-3.5 py-2.5 rounded-xl border shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5 ${
-                isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
-              }`}>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
-                    <Package className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm sm:text-base font-black tracking-tight leading-tight">قائمة المنتجات والأصناف</h2>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                      {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
-                    </p>
-                  </div>
+      {/* Top Dual Header Row (50% قائمة المنتجات والأصناف / إشعارات المخزن | 50% جدول عروض الهدايا الترويجية) */}
+      <div className={!isSauceUser ? 'grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3 lg:items-stretch' : 'space-y-2.5'}>
+        {/* Header Container for Admin, Data Entry (Rafat), and Representatives/Sauce */}
+        {(isAdmin || isRafat) ? (
+          <div className="order-2 lg:order-1 h-full bg-emerald-50/80 dark:bg-emerald-950/70 backdrop-blur-sm rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-1.5 shadow-sm">
+            {/* Header & Description */}
+            <div className={`h-full px-3 sm:px-3.5 py-2.5 rounded-xl border shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5 ${
+              isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
+            }`}>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                  <Package className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
                 </div>
-
-                {/* Admin & Data Entry Action Buttons */}
-                <div className="flex items-center gap-1.5 flex-wrap justify-center sm:justify-end">
-                  {/* Store Notifications Button */}
-                  {renderStoreNotificationsButton('text-[10px]')}
-
-                  {!isRafat && (
-                    <button
-                      onClick={exportProductCardsPdf}
-                      className="cursor-pointer px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                    >
-                      <Package className="w-3 h-3" />
-                      <span>تصدير PDF (بطاقات)</span>
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => document.getElementById('excel-upload')?.click()}
-                    className="cursor-pointer px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                  >
-                    <Upload className="w-3 h-3" />
-                    <span>رفع جرد</span>
-                  </button>
-                  <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
-
-                  {!isRafat && (
-                    <button
-                      onClick={() => setShowImageUploadModal(true)}
-                      className="cursor-pointer px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                    >
-                      <ImagePlus className="w-3 h-3" />
-                      <span>تغيير صورة</span>
-                    </button>
-                  )}
+                <div>
+                  <h2 className="text-sm sm:text-base font-black tracking-tight leading-tight">قائمة المنتجات والأصناف</h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                    {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
+                  </p>
                 </div>
               </div>
-            </div>
-          )}
 
-          {/* 1. Gifts Management Table - Hidden for mohammedsauce */}
-          {!isSauceUser && (
-            <GiftsManagementTable
-              giftPromotions={giftPromotions}
-              productsList={productsList}
-              isAdmin={Boolean(isAdmin)}
-              isDarkMode={isDarkMode}
-              onAddGift={addGiftPromotion}
-              onUpdateGift={updateGiftPromotion}
-              onDeleteGift={deleteGiftPromotion}
-              splitHeaderMode={Boolean(isAdmin || isRafat)}
-            />
-          )}
-        </div>
-      )}
+              {/* Admin & Data Entry Action Buttons */}
+              <div className="flex items-center gap-1.5 flex-wrap justify-center sm:justify-end">
+                {/* Store Notifications Button */}
+                {renderStoreNotificationsButton('text-[10px]')}
+
+                {!isRafat && (
+                  <button
+                    onClick={exportProductCardsPdf}
+                    className="cursor-pointer px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                  >
+                    <Package className="w-3 h-3" />
+                    <span>تصدير PDF (بطاقات)</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => document.getElementById('excel-upload')?.click()}
+                  className="cursor-pointer px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>رفع جرد</span>
+                </button>
+                <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
+
+                {!isRafat && (
+                  <button
+                    onClick={() => setShowImageUploadModal(true)}
+                    className="cursor-pointer px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                  >
+                    <ImagePlus className="w-3 h-3" />
+                    <span>تغيير صورة</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="order-2 lg:order-1 h-full bg-emerald-50/80 dark:bg-emerald-950/70 backdrop-blur-sm rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-1.5 shadow-sm">
+            <div className={`h-full px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border shadow-xs flex items-center justify-between gap-2.5 ${
+              isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
+            }`}>
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                  <Package className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500 dark:text-emerald-400" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs sm:text-sm font-black tracking-tight leading-tight truncate">
+                    {isSauceUser ? 'منتجات الصلصات وتحديثات المخزن' : 'قائمة المنتجات وتحديثات المخزن'}
+                  </h2>
+                  <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+                    متابعة الكميات المتوفرة والوارد الجديد
+                  </p>
+                </div>
+              </div>
+
+              <div className="shrink-0">
+                {renderStoreNotificationsButton('text-[10px] sm:text-xs')}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 1. Gifts Management Table - Hidden for mohammedsauce */}
+        {!isSauceUser && (
+          <GiftsManagementTable
+            giftPromotions={giftPromotions}
+            productsList={productsList}
+            isAdmin={Boolean(isAdmin)}
+            isDarkMode={isDarkMode}
+            onAddGift={addGiftPromotion}
+            onUpdateGift={updateGiftPromotion}
+            onDeleteGift={deleteGiftPromotion}
+            splitHeaderMode={true}
+          />
+        )}
+      </div>
 
       {/* Representative Gift Qualification Alert Notification Modal */}
       {giftAlertNotification && giftAlertNotification.isOpen && (
@@ -4332,15 +4383,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       {/* Store Notifications Modal (إشعارات وسجل عمليات الجرد بالمخزن) */}
       <StoreNotificationsModal
         isOpen={showStoreNotificationsModal}
-        onClose={() => setShowStoreNotificationsModal(false)}
+        onClose={handleCloseStoreNotifications}
         inventoryLogs={inventoryLogs}
         isDarkMode={isDarkMode}
         productsList={productsList}
         isSauceUser={isSauceUser}
-        isAdmin={isAdminUser}
+        isAdmin={Boolean(isAdmin)}
         onDeleteLog={deleteInventoryLog}
         userLastReadTimestamp={userLastReadTimestamp}
-        onMarkAllRead={handleOpenStoreNotifications}
+        onMarkAllRead={markStoreNotificationsAsRead}
       />
 
       {/* Admin Forecast Link Banner */}

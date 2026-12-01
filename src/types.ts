@@ -338,6 +338,10 @@ export interface RouteItem {
   tempAssignedDay?: string;
   overrideExpiresAt?: number;
   originalPath?: string;
+  isLocationExempt?: boolean;
+  locationExemptExpiresAt?: number;
+  locationExemptAt?: number;
+  locationExemptBy?: string;
   latitude?: number | null;
   longitude?: number | null;
   shopLocation?: string;

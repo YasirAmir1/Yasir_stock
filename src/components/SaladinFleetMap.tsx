@@ -17,7 +17,7 @@ import {
   subscribeToRepLiveLocations,
   calculateHaversineDistanceMeters,
 } from '../lib/fleetTrackingService';
-import { getEffectiveRouteDay } from '../utils/routeUtils';
+import { getEffectiveRouteDay, isRouteLocationExempt, isRouteOverrideActive } from '../utils/routeUtils';
 import { formatEnglishDate, formatEnglishTime } from '../utils/dateUtils';
 import { getBaghdadDateAndSeconds, useSales } from '../context/SalesContext';
 import { parseArabicDigits } from '../utils/numberUtils';
@@ -114,14 +114,16 @@ const createShopDivIcon = (
   isVisitedToday: boolean,
   customerName: string,
   isWithinGeofence: boolean,
-  isUnsuccessfulVisitToday = false
+  isUnsuccessfulVisitToday = false,
+  isLocationExempt = false
 ): L.DivIcon => {
   const isYellow = !isVisitedToday && (isUnsuccessfulVisitToday || isWithinGeofence);
-  const color = isVisitedToday ? '#16a34a' : (isYellow ? '#eab308' : '#dc2626');
-  const ring = isVisitedToday ? 'rgba(22,163,74,0.28)' : (isYellow ? 'rgba(234,179,8,0.35)' : 'rgba(220,38,38,0.28)');
-  const badgeBg = isVisitedToday ? '#ecfdf5' : (isYellow ? '#fefce8' : '#fef2f2');
-  const badgeText = isVisitedToday ? '#14532d' : (isYellow ? '#713f12' : '#7f1d1d');
-  const isRed = !isVisitedToday && !isYellow;
+  const isExemptPin = !isVisitedToday && !isYellow && isLocationExempt;
+  const color = isVisitedToday ? '#16a34a' : (isYellow ? '#eab308' : isExemptPin ? '#4f46e5' : '#dc2626');
+  const ring = isVisitedToday ? 'rgba(22,163,74,0.28)' : (isYellow ? 'rgba(234,179,8,0.35)' : isExemptPin ? 'rgba(79,70,229,0.28)' : 'rgba(220,38,38,0.28)');
+  const badgeBg = isVisitedToday ? '#ecfdf5' : (isYellow ? '#fefce8' : isExemptPin ? '#eef2ff' : '#fef2f2');
+  const badgeText = isVisitedToday ? '#14532d' : (isYellow ? '#713f12' : isExemptPin ? '#312e81' : '#7f1d1d');
+  const isRed = !isVisitedToday && !isYellow && !isExemptPin;
   const safeName = escapeHtml(customerName);
 
   const checkmarkCornerHtml = isVisitedToday
@@ -130,6 +132,8 @@ const createShopDivIcon = (
     ? `<span style="position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:9999px;background:#ffffff;border:1.5px solid #ca8a04;color:#ca8a04;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:900;box-shadow:0 1px 3px rgba(0,0,0,0.25);">!</span>`
     : isWithinGeofence
     ? `<span style="position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:9999px;background:#ffffff;border:1.5px solid #eab308;color:#eab308;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:900;box-shadow:0 1px 3px rgba(0,0,0,0.25);">📍</span>`
+    : isExemptPin
+    ? `<span style="position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:9999px;background:#ffffff;border:1.5px solid #4f46e5;color:#4f46e5;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:900;box-shadow:0 1px 3px rgba(0,0,0,0.25);">🔓</span>`
     : '';
 
   return L.divIcon({
@@ -137,10 +141,10 @@ const createShopDivIcon = (
     html: `
       <div dir="rtl" style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">
         <div style="display:inline-flex;align-items:center;gap:3px;background:${badgeBg};color:${badgeText};padding:1px 5px;border-radius:6px;font-size:8.5px;font-weight:900;white-space:nowrap;box-shadow:0 1.5px 5px rgba(0,0,0,0.2);border:1.5px solid ${color};margin-bottom:2px;font-family:'Cairo',sans-serif;">
-          ${isVisitedToday ? '<span style="color:#16a34a;font-weight:900;">✓</span>' : isUnsuccessfulVisitToday ? '<span style="color:#ca8a04;font-weight:900;">●</span>' : isWithinGeofence ? '<span style="color:#eab308;font-weight:900;">📍</span>' : ''}
+          ${isVisitedToday ? '<span style="color:#16a34a;font-weight:900;">✓</span>' : isUnsuccessfulVisitToday ? '<span style="color:#ca8a04;font-weight:900;">●</span>' : isWithinGeofence ? '<span style="color:#eab308;font-weight:900;">📍</span>' : isExemptPin ? '<span style="color:#4f46e5;font-weight:900;">🔓</span>' : ''}
           <span style="max-width:85px;overflow:hidden;text-overflow:ellipsis;">${safeName}</span>
         </div>
-        ${isRed ? `<div style="background:#dc2626;color:#ffffff;padding:1px 5px;border-radius:4px;font-size:7.5px;font-weight:900;white-space:nowrap;margin-bottom:2px;box-shadow:0 1px 3px rgba(0,0,0,0.3);animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;">طلب جديد 🔔</div>` : ''}
+        ${isExemptPin ? `<div style="background:#4f46e5;color:#ffffff;padding:1px 5px;border-radius:4px;font-size:7.5px;font-weight:900;white-space:nowrap;margin-bottom:2px;box-shadow:0 1px 3px rgba(0,0,0,0.3);">مستثنى 🔓</div>` : isRed ? `<div style="background:#dc2626;color:#ffffff;padding:1px 5px;border-radius:4px;font-size:7.5px;font-weight:900;white-space:nowrap;margin-bottom:2px;box-shadow:0 1px 3px rgba(0,0,0,0.3);animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;">طلب جديد 🔔</div>` : ''}
         <div style="position:relative;width:20px;height:20px;border-radius:6px;background:${color};border:1.5px solid #ffffff;box-shadow:0 0 0 2px ${ring}, 0 2px 5px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;color:#ffffff;">
           ${checkmarkCornerHtml}
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -484,6 +488,9 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
       if (existing) {
         if (effDay && !existing.routeDays.includes(effDay)) {
           existing.routeDays.push(effDay);
+        }
+        if (isRouteLocationExempt(r) && !isRouteLocationExempt(existing.route)) {
+          existing.route = r;
         }
         existing.visited = existing.visited || visited;
         existing.unsuccessfulVisitedToday = existing.unsuccessfulVisitedToday || unsuccessfulVisitedToday;
@@ -903,6 +910,8 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
         : null;
 
       const isWithinGeofence = distanceMeters !== null && distanceMeters <= geofenceRadiusMeters;
+      const isLocationExempt = isRouteLocationExempt(route);
+      const isRouteShifted = isRouteOverrideActive(route);
       const baseCanCreate = onSelectActionRef.current
         ? canCreateInvoiceRef.current
           ? canCreateInvoiceRef.current(route)
@@ -910,23 +919,27 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
         : false;
       const debtBlockStatus = getCustomerDebtBlockStatus(route.customerCode, route.customerName);
       const isDebtBlockedOnMap = Boolean(!isStrictAdminForDebt && debtBlockStatus.isInvoiceBlocked);
-      const canCreateInvoice = baseCanCreate && !isDebtBlockedOnMap && (!repViewOnly || isWithinGeofence);
-      const showVisitBtn = Boolean(onSelectActionRef.current && !visited && (!repViewOnly || isWithinGeofence));
+      const canCreateInvoice = baseCanCreate && !isDebtBlockedOnMap && (!repViewOnly || isWithinGeofence || isLocationExempt);
+      const showVisitBtn = Boolean(onSelectActionRef.current && !visited && (!repViewOnly || isWithinGeofence || isLocationExempt));
       const sharedKeySig = sharedPeers.map((p) => `${p.customerCode}:${p.customerName}`).join(',');
       const routeDaysLabel = routeDays.length > 0 ? routeDays.join('، ') : getEffectiveRouteDay(route);
 
-      const metaSig = `${visited ? 1 : 0}|${unsuccessfulVisitedToday ? 1 : 0}|${isWithinGeofence ? 1 : 0}|${showVisitBtn ? 1 : 0}|${canCreateInvoice ? 1 : 0}|${isDebtBlockedOnMap ? 1 : 0}|${debtBlockStatus.hasDueDebt ? 1 : 0}|${Math.round(debtBlockStatus.totalDebtAmount)}|${geofenceRadiusMeters}|${lat}|${lng}|${displayLat}|${displayLng}|${route.customerCode}|${route.customerName}|${route.customerAddress || ''}|${routeDaysLabel}|${route.delegateName || ''}|${isStrictAdminOnMap ? 1 : 0}|${sharedKeySig}`;
+      const metaSig = `${visited ? 1 : 0}|${unsuccessfulVisitedToday ? 1 : 0}|${isWithinGeofence ? 1 : 0}|${isLocationExempt ? 1 : 0}|${isRouteShifted ? 1 : 0}|${showVisitBtn ? 1 : 0}|${canCreateInvoice ? 1 : 0}|${isDebtBlockedOnMap ? 1 : 0}|${debtBlockStatus.hasDueDebt ? 1 : 0}|${Math.round(debtBlockStatus.totalDebtAmount)}|${geofenceRadiusMeters}|${lat}|${lng}|${displayLat}|${displayLng}|${route.customerCode}|${route.customerName}|${route.customerAddress || ''}|${routeDaysLabel}|${route.delegateName || ''}|${isStrictAdminOnMap ? 1 : 0}|${sharedKeySig}`;
 
       const buildPopupContent = () => {
         const distanceBadge = repViewOnly
           ? (isWithinGeofence
               ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:2px 8px;border-radius:9999px;font-weight:900;font-size:10px;">📍 متواجد عند موقع المحل</span></div>`
+              : isLocationExempt
+              ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#eef2ff;color:#3730a3;border:1px solid #a5b4fc;padding:2px 8px;border-radius:9999px;font-weight:900;font-size:10px;">🔓 ${isRouteShifted ? 'مسار محول مؤقتاً:' : 'استثناء إداري:'} مستثنى من الموقع والمسافة حتى 9:00 م (إنشاء فاتورة متاح)</span></div>`
               : `<div style="margin-top:4px;"><span style="display:inline-block;background:#f8fafc;color:#475569;border:1px solid #e2e8f0;padding:2px 8px;border-radius:9999px;font-weight:800;font-size:10px;">📍 يلزم التواجد عند موقع المحل</span></div>`)
+          : isLocationExempt
+          ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#eef2ff;color:#3730a3;border:1px solid #a5b4fc;padding:2px 8px;border-radius:9999px;font-weight:900;font-size:10px;">🔓 مستثنى من الموقع والمسافة حتى 9:00 م</span></div>`
           : '';
 
         const closedBadge = isDebtBlockedOnMap
           ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#ffe4e6;color:#9f1239;border:1px solid #fda4af;padding:2px 8px;border-radius:9999px;font-weight:900;font-size:10px;">🔒 مغلق لوجود دين (${debtBlockStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'} • ${Math.round(debtBlockStatus.totalDebtAmount).toLocaleString('en-US')} د.ع)</span></div>`
-          : !canCreateInvoice && (!repViewOnly || isWithinGeofence)
+          : !canCreateInvoice && (!repViewOnly || isWithinGeofence || isLocationExempt)
           ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;padding:2px 8px;border-radius:9999px;font-weight:800;font-size:10px;">🔒 انتهى وقت إكمال المبيعات</span></div>`
           : '';
 
@@ -986,7 +999,7 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
         if (showVisitBtn) {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.textContent = 'زيارة';
+          btn.textContent = isLocationExempt && canCreateInvoice ? 'إنشاء فاتورة / زيارة' : 'زيارة';
           btn.title = `تسجيل زيارة للمحل (إنشاء فاتورة أو توثيق زيارة غير ناجحة)`;
           btn.style.cssText =
             'flex:1;padding:6px 8px;border-radius:8px;border:none;background:#059669;color:#fff;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;';
@@ -1044,13 +1057,13 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
           existingMarker.setLatLng([displayLat, displayLng]);
         }
         if (shopMarkerMetaRef.current.get(key) !== metaSig) {
-          existingMarker.setIcon(createShopDivIcon(visited, route.customerName, isWithinGeofence, unsuccessfulVisitedToday));
+          existingMarker.setIcon(createShopDivIcon(visited, route.customerName, isWithinGeofence, unsuccessfulVisitedToday, isLocationExempt));
           existingMarker.setPopupContent(buildPopupContent());
           shopMarkerMetaRef.current.set(key, metaSig);
         }
       } else {
         const marker = L.marker([displayLat, displayLng], {
-          icon: createShopDivIcon(visited, route.customerName, isWithinGeofence, unsuccessfulVisitedToday),
+          icon: createShopDivIcon(visited, route.customerName, isWithinGeofence, unsuccessfulVisitedToday, isLocationExempt),
         });
         marker.bindPopup(buildPopupContent());
         marker.addTo(layer);
