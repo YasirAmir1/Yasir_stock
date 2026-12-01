@@ -414,6 +414,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     return productsList.filter(p => frequentProducts.includes(p.productName)).slice(0, 5);
   }, [prefilledEntryData, rawSavedEntries, productsList]);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState(() => localStorage.getItem('pref_categoryFilter') || 'الكل');
+  const [adminBrowsePriceMode, setAdminBrowsePriceMode] = useState<'retail' | 'wholesale'>('retail');
   const [priceMode, setPriceMode] = useState<'retail' | 'wholesale'>(() => {
     if (showQuickAdd) {
       const typeToUse = prefilledEntryData?.customerInvoiceType || prefilledEntryData?.customerType;
@@ -444,6 +445,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     currentUser?.delegateName === 'محمد الصلصات' ||
     currentUser?.username?.toLowerCase() === 'محمد الصلصات'
   );
+  const isAdmin = currentUser?.isAdmin || currentUser?.name === 'الأدمن' || currentUser?.email === 'yasiramirit@gmail.com';
+  const isRafat = isDataEntryUserForDebt;
   const isStrictAdminForDebt = Boolean(
     (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن') &&
     currentUser?.role !== 'delegate' &&
@@ -479,9 +482,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
   React.useEffect(() => {
     if (!showQuickAdd) {
-      setPriceMode('retail');
+      // أثناء التصفح بدون إدخال فاتورة: للأدمن يطبق اختيار زر مفرد/جملة، ولغير الأدمن المفرد افتراضياً
+      setPriceMode(isAdmin && !isRafat && !isSauceUser ? adminBrowsePriceMode : 'retail');
       return;
     }
+    // عند إدخال فاتورة: يُطبّق نوع الفاتورة أو نوع الزبون على الأسعار تلقائياً ولا يعتمد على زر الأدمن
     const typeToUse = prefilledEntryData?.customerInvoiceType || prefilledEntryData?.customerType;
     if (typeToUse) {
       const mode = typeToUse === 'جملة' ? 'wholesale' : 'retail';
@@ -491,9 +496,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       setCustomerType(determinedCustomerType);
       setPriceMode(determinedCustomerType === 'جملة' ? 'wholesale' : 'retail');
     } else {
-      setPriceMode('retail');
+      setPriceMode(customerType === 'جملة' ? 'wholesale' : 'retail');
     }
-  }, [determinedCustomerType, prefilledEntryData, showQuickAdd]);
+  }, [determinedCustomerType, prefilledEntryData, showQuickAdd, customerType, isAdmin, isRafat, isSauceUser, adminBrowsePriceMode]);
 
   // Removed localStorage sync for priceMode to prevent override
 
@@ -721,15 +726,6 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     }
   };
 
-  const isAdmin = currentUser?.isAdmin || currentUser?.name === 'الأدمن' || currentUser?.email === 'yasiramirit@gmail.com';
-  const isRafat = Boolean(
-    currentUser?.username?.toLowerCase() === 'rafatdata' ||
-    currentUser?.role === 'dataEntry' ||
-    currentUser?.roleName?.includes('مدخل') ||
-    currentUser?.name?.includes('مدخل') ||
-    currentUser?.name === 'رأفت جمال' ||
-    currentUser?.delegateName === 'رأفت جمال'
-  );
   const isNewInvoice = !!prefilledEntryData;
 
   // Gift Promotion Notification Alert State
@@ -2659,56 +2655,101 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
             <div className={`rounded-xl border p-1.5 sm:p-2 space-y-1.5 shadow-2xs ${
               isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
             }`}>
-              <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminStockTab('inStock');
-                    setSelectedCategoryFilter('الكل');
-                  }}
-                  className={`py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                    adminStockTab === 'inStock'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                      : isDarkMode
-                      ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5 shrink-0" />
-                  <span>المنتجات كمية</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums ${
-                    adminStockTab === 'inStock'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
-                  }`}>
-                    {adminInStockCount}
-                  </span>
-                </button>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                <div className="grid grid-cols-2 gap-1.5 sm:gap-2 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminStockTab('inStock');
+                      setSelectedCategoryFilter('الكل');
+                    }}
+                    className={`py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                      adminStockTab === 'inStock'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : isDarkMode
+                        ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Package className="w-3.5 h-3.5 shrink-0" />
+                    <span>المنتجات كمية</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums ${
+                      adminStockTab === 'inStock'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                    }`}>
+                      {adminInStockCount}
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminStockTab('outOfStock');
-                    setSelectedCategoryFilter('الكل');
-                  }}
-                  className={`py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                    adminStockTab === 'outOfStock'
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                      : isDarkMode
-                      ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>نفذ في المخزون</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums ${
-                    adminStockTab === 'outOfStock'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
-                  }`}>
-                    {adminOutOfStockCount}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminStockTab('outOfStock');
+                      setSelectedCategoryFilter('الكل');
+                    }}
+                    className={`py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                      adminStockTab === 'outOfStock'
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                        : isDarkMode
+                        ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>نفذ في المخزون</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums ${
+                      adminStockTab === 'outOfStock'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                    }`}>
+                      {adminOutOfStockCount}
+                    </span>
+                  </button>
+                </div>
+
+                {/* زر عرض أسعار المفرد / الجملة (يظهر للأدمن فقط ولا يؤثر على تسعيرة الفاتورة عند الإدخال) */}
+                {!isRafat && (
+                  <div
+                    className={`flex items-center p-0.5 rounded-lg border shrink-0 ${
+                      isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
+                    } ${showQuickAdd ? 'opacity-65' : ''}`}
+                    title={
+                      showQuickAdd
+                        ? 'أثناء إدخال الفاتورة يتم تطبيق سعر الفاتورة أو نوع الزبون تلقائياً'
+                        : 'تبديل عرض الأسعار للأدمن (مفرد / جملة)'
+                    }
+                  >
+                    <button
+                      type="button"
+                      disabled={showQuickAdd}
+                      onClick={() => setAdminBrowsePriceMode('retail')}
+                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md font-black text-[11px] sm:text-xs transition-all cursor-pointer disabled:cursor-not-allowed ${
+                        (showQuickAdd ? priceMode === 'retail' : adminBrowsePriceMode === 'retail')
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : isDarkMode
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      مفرد
+                    </button>
+                    <button
+                      type="button"
+                      disabled={showQuickAdd}
+                      onClick={() => setAdminBrowsePriceMode('wholesale')}
+                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md font-black text-[11px] sm:text-xs transition-all cursor-pointer disabled:cursor-not-allowed ${
+                        (showQuickAdd ? priceMode === 'wholesale' : adminBrowsePriceMode === 'wholesale')
+                          ? 'bg-amber-500 text-slate-950 shadow-xs'
+                          : isDarkMode
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      جملة
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Product Categories inside the active Admin Tab */}
