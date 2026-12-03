@@ -624,6 +624,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   const [editStockCartons, setEditStockCartons] = useState<string | number>('');
   const [editImageUrl, setEditImageUrl] = useState('');
   const [editIsAvailable, setEditIsAvailable] = useState(true);
+  const [restockModalProduct, setRestockModalProduct] = useState<ProductItem | null>(null);
+  const [restockModalQty, setRestockModalQty] = useState<string>('');
+  const [restockingProductId, setRestockingProductId] = useState<string | null>(null);
 
   // Standalone Image Upload Modal State
   const [showImageUploadModal, setShowImageUploadModal] = useState(false);
@@ -1239,6 +1242,49 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       isGift: Boolean(currentProd?.isGift),
     });
     setEditingId(null);
+  };
+
+  const handleAdminQuickRestock = async (prod: ProductItem) => {
+    if (!isAdmin || isRafat || restockingProductId) return;
+    const addCartons = parseInt(restockModalQty, 10) || 0;
+    if (addCartons <= 0) return;
+
+    try {
+      setRestockingProductId(prod.id);
+      const live = getProductLiveStock(prod);
+      const upc = live.unitsPerCarton || Number(prod.unitsPerCarton || prod.cartonQuantity) || 12;
+      const addedUnits = addCartons * upc;
+      const newLiveUnits = live.totalUnits + addedUnits;
+      const newLiveCartons = Math.floor(newLiveUnits / upc);
+      const newBaselineUnits = newLiveUnits + live.soldToday;
+      const newBaselineCartons = Math.floor(newBaselineUnits / upc);
+      const isNowVisibleToReps = newLiveCartons >= 3;
+
+      await updateProduct(prod.id, {
+        totalPieces: newBaselineUnits,
+        totalUnits: newBaselineUnits,
+        totalCartons: newBaselineCartons,
+        stockCartons: newBaselineCartons,
+        initialStockCartons: newBaselineCartons,
+        isAvailable: true,
+        isVisible: isNowVisibleToReps,
+      });
+
+      setRestockModalQty('');
+      setRestockModalProduct(null);
+
+      if (isNowVisibleToReps) {
+        setUserMessage(
+          `تمت إضافة ${addCartons} كارتون للمنتج (${prod.productName}) — المتوفر الآن ${newLiveCartons} كارتون وأصبح ظاهراً للمندوبين ✅`
+        );
+      } else {
+        setUserMessage(
+          `تمت إضافة ${addCartons} كارتون للمنتج (${prod.productName}) — المتوفر الآن ${newLiveCartons} كارتون (يظهر للمندوبين عند توفر 3 كارتون فأكثر)`
+        );
+      }
+    } finally {
+      setRestockingProductId(null);
+    }
   };
 
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
@@ -1944,68 +1990,136 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
   return (
     <div className={`max-w-7xl mx-auto px-2 sm:px-4 py-1.5 sm:py-4 space-y-1.5 sm:space-y-4 animate-in fade-in duration-300 ${showQuickAdd ? 'pb-32 sm:pb-24' : ''}`}>
 
-      {/* Top Dual Header Row (50% قائمة المنتجات والأصناف / إشعارات المخزن | 50% جدول عروض الهدايا الترويجية) */}
-      <div className={!isSauceUser ? 'grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3 lg:items-stretch' : 'space-y-2.5'}>
-        {/* Header Container for Admin, Data Entry (Rafat), and Representatives/Sauce */}
+      {/* Top Header Bar: Gifts Box | Products & Inventory Actions Box | Retail/Wholesale Box | In-Stock/Out-of-Stock Box */}
+      <div
+        className={
+          isSauceUser
+            ? 'space-y-2.5'
+            : isAdmin && !isRafat
+            ? 'grid grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_auto_auto] gap-2 sm:gap-2.5 lg:items-stretch'
+            : isAdmin && isRafat
+            ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2 sm:gap-2.5 lg:items-stretch'
+            : 'grid grid-cols-2 gap-1.5 sm:gap-3 items-stretch'
+        }
+      >
+        {/* 1. Gifts Management Box (First / Rightmost in RTL) - Hidden for mohammedsauce */}
+        {!isSauceUser && (
+          <GiftsManagementTable
+            giftPromotions={giftPromotions}
+            productsList={productsList}
+            isAdmin={Boolean(isAdmin)}
+            isDarkMode={isDarkMode}
+            onAddGift={addGiftPromotion}
+            onUpdateGift={updateGiftPromotion}
+            onDeleteGift={deleteGiftPromotion}
+            splitHeaderMode={true}
+          />
+        )}
+
+        {/* 2. Products List & Store Action Buttons Box (Admin/Rafat) OR Compact Store Notifications Box (Delegates) */}
         {(isAdmin || isRafat) ? (
-          <div className="order-2 lg:order-1 h-full bg-emerald-50/80 dark:bg-emerald-950/70 backdrop-blur-sm rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-1.5 shadow-sm">
-            {/* Header & Description */}
-            <div className={`h-full px-3 sm:px-3.5 py-2.5 rounded-xl border shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5 ${
+          <div
+            className={`${!isSauceUser ? 'col-span-2 lg:col-span-1' : ''} h-full px-3 py-2.5 rounded-2xl border shadow-sm flex flex-col justify-between gap-2 ${
               isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
-            }`}>
-              <div className="flex items-center gap-2.5 shrink-0">
-                <div className="w-9 h-9 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
-                  <Package className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-                </div>
-                <div>
-                  <h2 className="text-sm sm:text-base font-black tracking-tight leading-tight">قائمة المنتجات والأصناف</h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                    {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
-                  </p>
-                </div>
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                <Package className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
               </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-[13px] font-black tracking-tight leading-tight truncate">
+                  قائمة المنتجات والأصناف
+                </h2>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight truncate mt-0.5">
+                  {isAdmin ? 'إدارة الأصناف، رفع الجرد، والتسعير' : 'إدارة المخزون ورفع الجرد'}
+                </p>
+              </div>
+            </div>
 
-              {/* Admin & Data Entry Action Buttons */}
-              <div className="flex items-center gap-1.5 flex-wrap justify-center sm:justify-end">
-                {/* Store Notifications Button */}
-                {renderStoreNotificationsButton('text-[10px]')}
+            {/* Store Action Buttons */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {renderStoreNotificationsButton('text-[10px] whitespace-nowrap shrink-0')}
 
-                {!isRafat && (
-                  <button
-                    onClick={exportProductCardsPdf}
-                    className="cursor-pointer px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                  >
-                    <Package className="w-3 h-3" />
-                    <span>تصدير PDF (بطاقات)</span>
-                  </button>
-                )}
-
+              {!isRafat && (
                 <button
-                  onClick={() => document.getElementById('excel-upload')?.click()}
-                  className="cursor-pointer px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
+                  onClick={exportProductCardsPdf}
+                  className="cursor-pointer px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 shadow-xs transition-all active:scale-95 whitespace-nowrap shrink-0"
                 >
-                  <Upload className="w-3 h-3" />
-                  <span>رفع جرد</span>
+                  <Package className="w-3 h-3" />
+                  <span>تصدير PDF (بطاقات)</span>
                 </button>
-                <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
+              )}
 
-                {!isRafat && (
-                  <button
-                    onClick={() => setShowImageUploadModal(true)}
-                    className="cursor-pointer px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1.5 shadow transition-all active:scale-95"
-                  >
-                    <ImagePlus className="w-3 h-3" />
-                    <span>تغيير صورة</span>
-                  </button>
-                )}
-              </div>
+              <button
+                onClick={() => document.getElementById('excel-upload')?.click()}
+                className="cursor-pointer px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 shadow-xs transition-all active:scale-95 whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-3 h-3" />
+                <span>رفع جرد</span>
+              </button>
+              <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
+
+              {!isRafat && (
+                <button
+                  onClick={() => setShowImageUploadModal(true)}
+                  className="cursor-pointer px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 shadow-xs transition-all active:scale-95 whitespace-nowrap shrink-0"
+                >
+                  <ImagePlus className="w-3 h-3" />
+                  <span>تغيير صورة</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
-          <div className="order-2 lg:order-1 h-full bg-emerald-50/80 dark:bg-emerald-950/70 backdrop-blur-sm rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-1.5 shadow-sm">
-            <div className={`h-full px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border shadow-xs flex items-center justify-between gap-2.5 ${
-              isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
-            }`}>
+          <>
+            {/* Mobile Compact Store Notifications Box (Side-by-side with Gifts Box for Delegates) */}
+            {!isSauceUser && (
+              <button
+                type="button"
+                onClick={handleOpenStoreNotifications}
+                title="إشعارات وسجل عمليات الجرد بالمخزن"
+                className={`sm:hidden col-span-1 relative w-full h-full px-2 py-1.5 rounded-xl border shadow-sm flex items-center justify-between gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${
+                  hasUnreadInventory
+                    ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 text-white border-amber-300 shadow-emerald-500/30'
+                    : isDarkMode
+                    ? 'bg-slate-900 border-slate-800 text-emerald-300 hover:bg-slate-800/80'
+                    : 'bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-50/70'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className={`w-6 h-6 rounded-md flex items-center justify-center border shrink-0 ${
+                    hasUnreadInventory
+                      ? 'bg-white/15 border-white/30 text-white'
+                      : 'bg-emerald-600/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                  }`}>
+                    <Boxes className="w-3.5 h-3.5" />
+                  </div>
+                  <span className="text-[10.5px] font-black tracking-tight truncate">
+                    إشعارات المخزن
+                  </span>
+                </div>
+
+                {hasUnreadInventory ? (
+                  <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-black bg-amber-400 text-slate-950 whitespace-nowrap shrink-0 animate-pulse">
+                    {unreadLogsCount > 1 ? `${unreadLogsCount} جديد` : 'جديد'}
+                  </span>
+                ) : inventoryLogs.length > 0 ? (
+                  <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black font-mono tabular-nums shrink-0 ${
+                    isDarkMode ? 'bg-emerald-900/80 text-emerald-300' : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {inventoryLogs.length}
+                  </span>
+                ) : null}
+              </button>
+            )}
+
+            {/* Desktop/Tablet View (or Sauce User) */}
+            <div
+              className={`${!isSauceUser ? 'hidden sm:flex col-span-1' : 'flex'} h-full px-3 sm:px-3.5 py-2.5 rounded-2xl border shadow-sm items-center justify-between gap-2.5 ${
+                isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-emerald-200 text-slate-900'
+              }`}
+            >
               <div className="flex items-center gap-2 min-w-0">
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-600/15 flex items-center justify-center border border-emerald-500/30 shrink-0">
                   <Package className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500 dark:text-emerald-400" />
@@ -2021,24 +2135,132 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               </div>
 
               <div className="shrink-0">
-                {renderStoreNotificationsButton('text-[10px] sm:text-xs')}
+                {renderStoreNotificationsButton('text-[10px] sm:text-xs whitespace-nowrap shrink-0')}
               </div>
+            </div>
+          </>
+        )}
+
+        {/* 3. Retail / Wholesale Box (Admin Only, excluding Rafat & Sauce) */}
+        {isAdmin && !isRafat && !isSauceUser && (
+          <div
+            title={
+              showQuickAdd
+                ? 'أثناء إدخال الفاتورة يتم تطبيق سعر الفاتورة أو نوع الزبون تلقائياً'
+                : 'تبديل عرض الأسعار للأدمن (مفرد / جملة)'
+            }
+            className={`col-span-1 h-full px-2.5 py-2.5 rounded-2xl border shadow-sm flex flex-col justify-between gap-2 ${
+              showQuickAdd ? 'opacity-70' : ''
+            } ${
+              isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="w-6 h-6 rounded-md bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/25 shrink-0">
+                <Banknote className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-[11px] sm:text-xs font-black tracking-tight whitespace-nowrap truncate">
+                عرض الأسعار
+              </span>
+            </div>
+
+            <div
+              className={`grid grid-cols-2 items-center p-0.5 rounded-lg border ${
+                isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
+              }`}
+            >
+              <button
+                type="button"
+                disabled={showQuickAdd}
+                onClick={() => setAdminBrowsePriceMode('retail')}
+                className={`px-2.5 py-1.5 rounded-md font-black text-[10.5px] sm:text-xs transition-all cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
+                  (showQuickAdd ? priceMode === 'retail' : adminBrowsePriceMode === 'retail')
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : isDarkMode
+                    ? 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                مفرد
+              </button>
+              <button
+                type="button"
+                disabled={showQuickAdd}
+                onClick={() => setAdminBrowsePriceMode('wholesale')}
+                className={`px-2.5 py-1.5 rounded-md font-black text-[10.5px] sm:text-xs transition-all cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
+                  (showQuickAdd ? priceMode === 'wholesale' : adminBrowsePriceMode === 'wholesale')
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : isDarkMode
+                    ? 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                جملة
+              </button>
             </div>
           </div>
         )}
 
-        {/* 1. Gifts Management Table - Hidden for mohammedsauce */}
-        {!isSauceUser && (
-          <GiftsManagementTable
-            giftPromotions={giftPromotions}
-            productsList={productsList}
-            isAdmin={Boolean(isAdmin)}
-            isDarkMode={isDarkMode}
-            onAddGift={addGiftPromotion}
-            onUpdateGift={updateGiftPromotion}
-            onDeleteGift={deleteGiftPromotion}
-            splitHeaderMode={true}
-          />
+        {/* 4. In-Stock / Out-of-Stock Box (Admin Only, excluding Sauce) */}
+        {isAdmin && !isSauceUser && (
+          <div
+            className={`col-span-1 h-full px-2.5 py-2.5 rounded-2xl border shadow-sm flex flex-col justify-between gap-2 ${
+              isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="w-6 h-6 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/25 shrink-0">
+                <Boxes className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-[11px] sm:text-xs font-black tracking-tight whitespace-nowrap truncate">
+                حالة المخزون
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminStockTab('inStock');
+                  setSelectedCategoryFilter('الكل');
+                }}
+                title="عرض المنتجات المتوفرة (2 كارتون فأكثر)"
+                className={`px-2 sm:px-2.5 py-1.5 rounded-lg font-black text-[10.5px] sm:text-xs flex items-center justify-center gap-1 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
+                  adminStockTab === 'inStock'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : isDarkMode
+                    ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <span>متوفر</span>
+                <span className="text-[9.5px] font-black tabular-nums opacity-90">
+                  ({adminInStockCount})
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminStockTab('outOfStock');
+                  setSelectedCategoryFilter('الكل');
+                }}
+                title="عرض المنتجات النافذة من المخزون (أقل من 2 كارتون)"
+                className={`px-2 sm:px-2.5 py-1.5 rounded-lg font-black text-[10.5px] sm:text-xs flex items-center justify-center gap-1 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
+                  adminStockTab === 'outOfStock'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                    : isDarkMode
+                    ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <span>نفذ</span>
+                <span className="text-[9.5px] font-black tabular-nums opacity-90">
+                  ({adminOutOfStockCount})
+                </span>
+              </button>
+            </div>
+          </div>
         )}
       </div>
 
@@ -2649,121 +2871,136 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           </div>
         )}
 
-        <div className="flex flex-col gap-1.5">
-          {/* Admin-only Dual Stock Tabs: In-Stock vs Out-of-Stock, with Product Categories inside each tab */}
+        <div className="flex flex-col gap-1.5 sm:gap-2">
+          {/* Admin-only Search, Sort & Category Controls Panel */}
           {isAdmin && !isSauceUser && (
-            <div className={`rounded-xl border p-1.5 sm:p-2 space-y-1.5 shadow-2xs ${
+            <div className={`rounded-xl sm:rounded-2xl border p-2 sm:p-3 space-y-2 sm:space-y-2.5 shadow-2xs ${
               isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
             }`}>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-                <div className="grid grid-cols-2 gap-1.5 sm:gap-2 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminStockTab('inStock');
-                      setSelectedCategoryFilter('الكل');
-                    }}
-                    className={`py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                      adminStockTab === 'inStock'
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                        : isDarkMode
-                        ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Package className="w-3.5 h-3.5 shrink-0" />
-                    <span>المنتجات كمية</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums ${
-                      adminStockTab === 'inStock'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
-                    }`}>
-                      {adminInStockCount}
-                    </span>
-                  </button>
+              {/* Top Row: Categories Title / Filter + Search + Sort cleanly aligned on Desktop */}
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[9.5px] sm:text-[11px] font-black text-slate-500 dark:text-slate-400 shrink-0 ml-0.5">
+                    تصنيف المنتجات:
+                  </span>
+                  {categoriesList.map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => {
+                        setSelectedCategoryFilter(cat);
+                        try {
+                          localStorage.setItem('pref_categoryFilter', cat);
+                        } catch {}
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[9.5px] sm:text-[11px] font-extrabold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                        selectedCategoryFilter === cat
+                          ? (adminStockTab === 'outOfStock' ? 'bg-rose-600 text-white shadow-xs' : 'bg-emerald-600 text-white shadow-xs')
+                          : isDarkMode
+                          ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      <span className="text-[8.5px] sm:text-[9.5px] font-black tabular-nums opacity-80">
+                        ({categoryCountsMap[cat] ?? 0})
+                      </span>
+                    </button>
+                  ))}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminStockTab('outOfStock');
-                      setSelectedCategoryFilter('الكل');
-                    }}
-                    className={`py-1.5 sm:py-2 px-2.5 sm:px-4 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                      adminStockTab === 'outOfStock'
-                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                        : isDarkMode
-                        ? 'bg-slate-800/70 text-slate-300 border-slate-700 hover:bg-slate-800'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>نفذ في المخزون</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums ${
-                      adminStockTab === 'outOfStock'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
-                    }`}>
-                      {adminOutOfStockCount}
-                    </span>
-                  </button>
+                  {/* زر الفلترة السريعة للأصناف المغيرة أسعارها */}
+                  {priceChangedProducts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowOnlyPriceChanged(prev => !prev)}
+                      className={`px-2.5 py-1 rounded-lg text-[9.5px] sm:text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer border whitespace-nowrap shrink-0 ${
+                        showOnlyPriceChanged
+                          ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm ring-1 ring-amber-400'
+                          : isDarkMode
+                          ? 'bg-slate-800 text-amber-400 border-amber-500/40 hover:bg-slate-700'
+                          : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                      }`}
+                      title="تصفية وعرض الأصناف التي تغيرت أسعارها مؤخراً فقط"
+                    >
+                      <Tag className="w-3 h-3 text-amber-500 shrink-0" />
+                      <span>المغيرة أسعارها</span>
+                      <span className="px-1.5 py-0.2 rounded-full text-[8.5px] font-black bg-amber-600 text-white tabular-nums">
+                        {priceChangedProducts.length}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
-                {/* زر عرض أسعار المفرد / الجملة (يظهر للأدمن فقط ولا يؤثر على تسعيرة الفاتورة عند الإدخال) */}
-                {!isRafat && (
-                  <div
-                    className={`flex items-center p-0.5 rounded-lg border shrink-0 ${
-                      isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
-                    } ${showQuickAdd ? 'opacity-65' : ''}`}
-                    title={
-                      showQuickAdd
-                        ? 'أثناء إدخال الفاتورة يتم تطبيق سعر الفاتورة أو نوع الزبون تلقائياً'
-                        : 'تبديل عرض الأسعار للأدمن (مفرد / جملة)'
-                    }
-                  >
-                    <button
-                      type="button"
-                      disabled={showQuickAdd}
-                      onClick={() => setAdminBrowsePriceMode('retail')}
-                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md font-black text-[11px] sm:text-xs transition-all cursor-pointer disabled:cursor-not-allowed ${
-                        (showQuickAdd ? priceMode === 'retail' : adminBrowsePriceMode === 'retail')
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : isDarkMode
-                          ? 'text-slate-300 hover:text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      مفرد
-                    </button>
-                    <button
-                      type="button"
-                      disabled={showQuickAdd}
-                      onClick={() => setAdminBrowsePriceMode('wholesale')}
-                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md font-black text-[11px] sm:text-xs transition-all cursor-pointer disabled:cursor-not-allowed ${
-                        (showQuickAdd ? priceMode === 'wholesale' : adminBrowsePriceMode === 'wholesale')
-                          ? 'bg-amber-500 text-slate-950 shadow-xs'
-                          : isDarkMode
-                          ? 'text-slate-300 hover:text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      جملة
-                    </button>
+                {/* Desktop & Mobile Search, Display (Mobile Only), and Sort Controls */}
+                <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:justify-end sm:gap-2 w-full lg:w-auto shrink-0">
+                  <div className="flex items-center gap-1.5 min-w-0 sm:w-52 lg:w-56">
+                    <span className="text-[9px] sm:hidden font-bold shrink-0">بحث:</span>
+                    <div className={`relative flex items-center w-full ${isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'} rounded-lg border px-2 py-1 sm:py-1.5`}>
+                      <Search className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1.5" />
+                      <input 
+                        type="text"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="بحث بالاسم أو الكود..."
+                        className="w-full bg-transparent text-[10px] sm:text-xs font-bold focus:outline-none"
+                      />
+                      {searchTerm && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchTerm('')}
+                          className="text-slate-400 hover:text-rose-500 text-[10px] font-black mr-1 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
 
-              {/* Product Categories inside the active Admin Tab */}
-              <div className={`pt-1.5 border-t flex items-center gap-1 flex-wrap ${
-                isDarkMode ? 'border-slate-800' : 'border-slate-100'
-              }`}>
-                <button 
-                  onClick={() => setShowSearch(!showSearch)}
-                  className={`p-1.5 rounded-lg cursor-pointer ${showSearch ? 'bg-emerald-600 text-white' : (isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700')}`}
-                  title="بحث"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                </button>
-                <span className="text-[9px] sm:text-[10px] font-bold shrink-0">تصنيف المنتجات:</span>
+                  <div className="flex sm:hidden items-center gap-1 min-w-0">
+                    <span className="text-[9px] font-bold shrink-0">العرض:</span>
+                    <select
+                      value={mobileGridCols}
+                      onChange={(e) => setMobileGridCols(e.target.value)}
+                      className={`w-full text-[9.5px] font-bold rounded-lg px-1.5 py-1 border focus:outline-none ${
+                        isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-300'
+                      }`}
+                    >
+                      <option value="1">1 بطاقة</option>
+                      <option value="2">2 بطاقة</option>
+                      <option value="3">3 بطاقات</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+                    <span className="text-[9px] sm:text-[11px] font-black text-slate-500 dark:text-slate-400 shrink-0">الترتيب:</span>
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      className={`w-full sm:w-auto text-[9.5px] sm:text-xs font-bold rounded-lg px-2 py-1 sm:py-1.5 border focus:outline-none cursor-pointer ${
+                        isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-300'
+                      }`}
+                    >
+                      <option value="name">الاسم</option>
+                      <option value="category">الصنف</option>
+                      <option value="weight">الوزن</option>
+                      <option value="price">سعر الكارتون</option>
+                      <option value="stock">الكمية المتوفرة</option>
+                      <option value="price_changed">🏷️ المغيرة أسعارها أولاً</option>
+                      <option value="most_sold">الأكثر مبيعاً</option>
+                      <option value="file_order">ترتيب الملف المرفوع</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Non-admin Category + Search/Sort Controls */}
+          {!isAdmin && categoriesList.length > 1 && !isSauceUser && (
+            <div className={`rounded-xl sm:rounded-2xl border p-2 sm:p-2.5 space-y-2 shadow-2xs ${
+              isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200'
+            }`}>
+              <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+                <span className="text-[9px] sm:text-[11px] font-black text-slate-500 dark:text-slate-400 shrink-0">الصنف:</span>
                 {categoriesList.map(cat => (
                   <button
                     key={cat}
@@ -2773,18 +3010,15 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         localStorage.setItem('pref_categoryFilter', cat);
                       } catch {}
                     }}
-                    className={`px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-extrabold transition-all cursor-pointer flex items-center gap-1 ${
+                    className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg text-[8.5px] sm:text-[11px] font-extrabold transition-all cursor-pointer ${
                       selectedCategoryFilter === cat
-                        ? (adminStockTab === 'outOfStock' ? 'bg-rose-600 text-white shadow-xs' : 'bg-emerald-600 text-white shadow-xs')
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : isDarkMode
                         ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
-                    <span>{cat}</span>
-                    <span className={`text-[8px] font-black tabular-nums opacity-80`}>
-                      ({categoryCountsMap[cat] ?? 0})
-                    </span>
+                    {cat}
                   </button>
                 ))}
 
@@ -2793,7 +3027,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   <button
                     type="button"
                     onClick={() => setShowOnlyPriceChanged(prev => !prev)}
-                    className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-black transition-all flex items-center gap-1 cursor-pointer border ${
+                    className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg text-[8.5px] sm:text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer border sm:mr-auto ${
                       showOnlyPriceChanged
                         ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm ring-1 ring-amber-400'
                         : isDarkMode
@@ -2810,124 +3044,65 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   </button>
                 )}
               </div>
-            </div>
-          )}
 
-          {/* Non-admin Category Row */}
-          {!isAdmin && categoriesList.length > 1 && !isSauceUser && (
-            <div className="flex items-center gap-1 flex-wrap">
-              <button 
-                onClick={() => setShowSearch(!showSearch)}
-                className={`p-1.5 rounded-lg ${showSearch ? 'bg-emerald-600 text-white' : (isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700')}`}
-                title="بحث"
-              >
-                <Search className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[9px] sm:text-[10px] font-bold shrink-0">الصنف:</span>
-              {categoriesList.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => {
-                    setSelectedCategoryFilter(cat);
-                    try {
-                      localStorage.setItem('pref_categoryFilter', cat);
-                    } catch {}
-                  }}
-                  className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-extrabold transition-all ${
-                    selectedCategoryFilter === cat
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : isDarkMode
-                      ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-
-              {/* زر الفلترة السريعة للأصناف المغيرة أسعارها */}
-              {priceChangedProducts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowOnlyPriceChanged(prev => !prev)}
-                  className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-black transition-all flex items-center gap-1 cursor-pointer border ${
-                    showOnlyPriceChanged
-                      ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm ring-1 ring-amber-400'
-                      : isDarkMode
-                      ? 'bg-slate-800 text-amber-400 border-amber-500/40 hover:bg-slate-700'
-                      : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                  }`}
-                  title="تصفية وعرض الأصناف التي تغيرت أسعارها مؤخراً فقط"
-                >
-                  <Tag className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                  <span>المغيرة أسعارها</span>
-                  <span className="px-1 py-0.2 rounded-full text-[8px] font-black bg-amber-600 text-white">
-                    {priceChangedProducts.length}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Compact Single-Row Display, Search & Sort Controls */}
-          {!isSauceUser && (isAdmin || categoriesList.length > 1) && (
-            <div className="grid grid-cols-3 gap-1 sm:flex sm:items-center sm:justify-end sm:gap-1.5 w-full">
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="text-[9px] sm:text-[10px] font-bold shrink-0">بحث:</span>
-                <div className={`relative flex items-center w-full ${isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-100 border-slate-300 text-slate-900'} rounded-lg border px-1.5 py-0.5`}>
-                  <Search className="w-3 h-3 text-slate-400 shrink-0 ml-1" />
-                  <input 
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="بحث..."
-                    className="w-full bg-transparent text-[9.5px] sm:text-xs font-bold focus:outline-none"
-                  />
-                  {searchTerm && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchTerm('')}
-                      className="text-slate-400 hover:text-rose-500 text-[10px] font-black mr-1 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  )}
+              <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:justify-end sm:gap-2 w-full pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-1 min-w-0 sm:w-56">
+                  <span className="text-[9px] sm:hidden font-bold shrink-0">بحث:</span>
+                  <div className={`relative flex items-center w-full ${isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'} rounded-lg border px-2 py-1`}>
+                    <Search className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
+                    <input 
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="بحث..."
+                      className="w-full bg-transparent text-[9.5px] sm:text-xs font-bold focus:outline-none"
+                    />
+                    {searchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchTerm('')}
+                        className="text-slate-400 hover:text-rose-500 text-[10px] font-black mr-1 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="text-[9px] sm:text-[10px] font-bold shrink-0">العرض:</span>
-                <select
-                  value={mobileGridCols}
-                  onChange={(e) => setMobileGridCols(e.target.value)}
-                  className={`w-full sm:w-auto text-[9.5px] sm:text-xs font-bold rounded-lg px-1.5 py-1 border focus:outline-none ${
-                    isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-300'
-                  }`}
-                >
-                  <option value="1">1 بطاقة</option>
-                  <option value="2">2 بطاقة</option>
-                  <option value="3">3 بطاقات</option>
-                </select>
-              </div>
+                <div className="flex sm:hidden items-center gap-1 min-w-0">
+                  <span className="text-[9px] font-bold shrink-0">العرض:</span>
+                  <select
+                    value={mobileGridCols}
+                    onChange={(e) => setMobileGridCols(e.target.value)}
+                    className={`w-full text-[9.5px] font-bold rounded-lg px-1.5 py-1 border focus:outline-none ${
+                      isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
+                  >
+                    <option value="1">1 بطاقة</option>
+                    <option value="2">2 بطاقة</option>
+                    <option value="3">3 بطاقات</option>
+                  </select>
+                </div>
 
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="text-[9px] sm:text-[10px] font-bold shrink-0">الترتيب:</span>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className={`w-full sm:w-auto text-[9.5px] sm:text-xs font-bold rounded-lg px-1.5 py-1 border focus:outline-none ${
-                    isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-800 border-slate-300'
-                  }`}
-                >
-                  <option value="name">الاسم</option>
-                  <option value="category">الصنف</option>
-                  <option value="weight">الوزن</option>
-                  <option value="price">سعر الكارتون</option>
-                  <option value="stock">الكمية المتوفرة</option>
-                  <option value="price_changed">🏷️ المغيرة أسعارها أولاً</option>
-                  <option value="most_sold">الأكثر مبيعاً</option>
-                  <option value="file_order">ترتيب الملف المرفوع</option>
-                </select>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[9px] sm:text-[11px] font-bold shrink-0">الترتيب:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className={`w-full sm:w-auto text-[9.5px] sm:text-xs font-bold rounded-lg px-2 py-1 border focus:outline-none ${
+                      isDarkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-300'
+                    }`}
+                  >
+                    <option value="name">الاسم</option>
+                    <option value="category">الصنف</option>
+                    <option value="weight">الوزن</option>
+                    <option value="price">سعر الكارتون</option>
+                    <option value="stock">الكمية المتوفرة</option>
+                    <option value="price_changed">🏷️ المغيرة أسعارها أولاً</option>
+                    <option value="most_sold">الأكثر مبيعاً</option>
+                    <option value="file_order">ترتيب الملف المرفوع</option>
+                  </select>
+                </div>
               </div>
             </div>
           )}
@@ -2955,7 +3130,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
             )}
           </div>
         ) : (
-          <div className={`grid ${mobileGridCols === '1' ? 'grid-cols-1' : mobileGridCols === '3' ? 'grid-cols-3' : 'grid-cols-2'} sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-1.5 sm:gap-2`}>
+          <div className={`grid ${mobileGridCols === '1' ? 'grid-cols-1' : mobileGridCols === '3' ? 'grid-cols-3' : 'grid-cols-2'} sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5`}>
             {/* Synthetic Red Cards for products entered in invoice that disappeared completely after inventory update */}
             {removedCartIssues.map(issue => (
               <div
@@ -3102,6 +3277,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         />
                       </div>
                     )}
+
                     {/* Combined Slim Stock & Category Header Bar */}
                     <div 
                       className={`w-full py-1 px-2 rounded-md flex items-center justify-between gap-1 font-black text-[9px] sm:text-[10px] transition-colors shadow-2xs ${
@@ -3309,6 +3485,23 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                                       }`}
                                     >
                                       <ImagePlus className="w-2.5 h-2.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setRestockModalQty('');
+                                        setRestockModalProduct(prod);
+                                      }}
+                                      onPointerDown={(e) => e.stopPropagation()}
+                                      title="إضافة كمية للمخزن"
+                                      className={`p-1 rounded transition-all cursor-pointer ${
+                                        isDarkMode
+                                          ? 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-400 border border-emerald-700/70'
+                                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300'
+                                      }`}
+                                    >
+                                      <Plus className="w-2.5 h-2.5" />
                                     </button>
                                     <button
                                       onClick={async (e) => {
@@ -4715,6 +4908,155 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                   className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer"
                 >
                   إغلاق
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* نافذة إضافة كمية سريعة للمنتج (للأدمن فقط) */}
+      {isAdmin && !isRafat && restockModalProduct && (() => {
+        const live = getProductLiveStock(restockModalProduct);
+        const addQty = parseInt(restockModalQty, 10) || 0;
+        const projectedCartons = live.cartons + addQty;
+        const isSaving = restockingProductId === restockModalProduct.id;
+
+        return (
+          <div
+            className="fixed inset-0 z-[105] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+            onClick={() => {
+              if (!isSaving) {
+                setRestockModalProduct(null);
+                setRestockModalQty('');
+              }
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              dir="rtl"
+              className={`w-full max-w-sm rounded-2xl border shadow-2xl overflow-hidden ${
+                isDarkMode
+                  ? 'bg-slate-900 border-emerald-700/60 text-white'
+                  : 'bg-white border-emerald-200 text-slate-900'
+              }`}
+            >
+              <div className="px-4 py-3 bg-gradient-to-l from-emerald-600 to-teal-700 text-white flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-black truncate">إضافة كمية للمخزن</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    setRestockModalProduct(null);
+                    setRestockModalQty('');
+                  }}
+                  className="p-1 rounded-lg bg-white/15 hover:bg-white/25 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div className={`p-2.5 rounded-xl border ${
+                  isDarkMode ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+                }`}>
+                  <div className="text-xs sm:text-sm font-black leading-snug">{restockModalProduct.productName}</div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    <span className="font-mono">{restockModalProduct.productCode}</span>
+                    <span className={live.cartons < 2 ? 'text-rose-500 font-black' : 'text-emerald-600 dark:text-emerald-400 font-black'}>
+                      المتوفر حالياً: {live.cartons} كارتون
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-black mb-1.5 text-slate-600 dark:text-slate-300">
+                    الكمية المراد إضافتها (بالكارتون)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoFocus
+                    value={restockModalQty}
+                    onChange={(e) => {
+                      const val = e.target.value
+                        .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString())
+                        .replace(/[^0-9]/g, '');
+                      setRestockModalQty(val);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && addQty > 0 && !isSaving) {
+                        e.preventDefault();
+                        void handleAdminQuickRestock(restockModalProduct);
+                      }
+                    }}
+                    placeholder="أدخل عدد الكراتين..."
+                    className={`w-full h-10 px-3 rounded-xl text-sm font-black text-center border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                      isDarkMode
+                        ? 'bg-slate-950 border-slate-700 text-white placeholder:text-slate-500'
+                        : 'bg-white border-emerald-300 text-slate-900 placeholder:text-slate-400'
+                    }`}
+                  />
+
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    {[3, 5, 10, 20].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setRestockModalQty(String((parseInt(restockModalQty, 10) || 0) + preset))}
+                        className={`py-1.5 rounded-lg text-xs font-black border transition-all cursor-pointer ${
+                          isDarkMode
+                            ? 'bg-slate-800 hover:bg-emerald-950 border-slate-700 text-emerald-300'
+                            : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
+                        }`}
+                      >
+                        +{preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {addQty > 0 && (
+                  <div className={`px-3 py-2 rounded-xl text-[11px] font-black text-center border ${
+                    projectedCartons >= 3
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                  }`}>
+                    المخزون بعد الإضافة: {projectedCartons} كارتون {projectedCartons >= 3 ? '— سيظهر للمندوبين ✅' : '— يظهر للمندوبين عند 3 كارتون فأكثر'}
+                  </div>
+                )}
+              </div>
+
+              <div className={`px-4 py-3 border-t flex items-center gap-2 ${
+                isDarkMode ? 'border-slate-800 bg-slate-950/50' : 'border-slate-200 bg-slate-50'
+              }`}>
+                <button
+                  type="button"
+                  disabled={isSaving || addQty <= 0}
+                  onClick={() => void handleAdminQuickRestock(restockModalProduct)}
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white font-black text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  <span>إضافة للمخزن</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    setRestockModalProduct(null);
+                    setRestockModalQty('');
+                  }}
+                  className={`px-4 py-2 rounded-xl font-black text-xs sm:text-sm border transition-all cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                      : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+                  }`}
+                >
+                  إلغاء
                 </button>
               </div>
             </div>

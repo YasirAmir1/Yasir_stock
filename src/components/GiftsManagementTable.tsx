@@ -239,56 +239,105 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
     }
   };
 
+  const isRepCompactSplit = splitHeaderMode && !isAdmin;
+
   const headerBanner = (
     <div
       onClick={() => setIsExpanded(!isExpanded)}
-      className={`px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors ${
-        splitHeaderMode ? 'h-full' : ''
-      } ${!splitHeaderMode && isExpanded ? 'border-b' : ''} ${
+      className={`${
+        isRepCompactSplit
+          ? 'px-2 py-1.5 sm:px-3 sm:py-2.5 flex flex-row sm:flex-col items-center sm:items-stretch justify-between gap-1.5 sm:gap-2 h-full'
+          : splitHeaderMode
+          ? 'px-3 py-2.5 flex flex-col justify-between gap-2 h-full'
+          : 'px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2'
+      } cursor-pointer select-none transition-colors ${!splitHeaderMode && isExpanded ? 'border-b' : ''} ${
         isDarkMode
-          ? 'bg-amber-950/40 hover:bg-amber-950/60 border-amber-800/40 text-amber-200'
-          : 'bg-gradient-to-r from-amber-50 via-amber-100/70 to-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900'
+          ? 'bg-amber-950/35 hover:bg-amber-950/55 border-amber-800/40 text-amber-200'
+          : 'bg-gradient-to-r from-amber-50 via-amber-100/60 to-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-950'
       }`}
     >
-      <div className="flex items-center gap-2 min-w-0 flex-1">
-        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shadow-xs shrink-0">
-          <Gift className="w-4 h-4 sm:w-5 sm:h-5 animate-bounce" />
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className={`${isRepCompactSplit ? 'w-6 h-6 sm:w-8 sm:h-8 rounded-md sm:rounded-lg' : 'w-8 h-8 rounded-lg'} bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0`}>
+            <Gift className={isRepCompactSplit ? 'w-3.5 h-3.5 sm:w-4 sm:h-4' : 'w-4 h-4'} />
+          </div>
+          <div className="min-w-0">
+            <h3 className={`${isRepCompactSplit ? 'text-[10.5px] sm:text-[13px]' : 'text-xs sm:text-[13px]'} font-black tracking-tight leading-tight truncate flex items-center gap-1`}>
+              <span className={isRepCompactSplit ? 'sm:hidden' : 'hidden'}>الهدايا</span>
+              <span className={isRepCompactSplit ? 'hidden sm:inline' : ''}>عروض الهدايا الترويجية</span>
+              {isRepCompactSplit && (
+                <span className="sm:hidden px-1 py-0.2 rounded-full text-[9px] font-black bg-amber-500 text-white tabular-nums shrink-0">
+                  {giftPromotions.length}
+                </span>
+              )}
+            </h3>
+            <p className={`${isRepCompactSplit ? 'hidden sm:block' : ''} text-[10px] font-bold text-amber-700/80 dark:text-amber-300/80 tabular-nums leading-tight mt-0.5`}>
+              {giftPromotions.length} {giftPromotions.length === 1 ? 'عرض مسجل' : 'عروض مسجلة'}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-          <h3 className="text-[11.5px] sm:text-sm xl:text-base font-black tracking-tight leading-tight">
-            جدول عروض الهدايا الترويجية
-          </h3>
-          <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black bg-amber-500 text-white shadow-xs shrink-0 whitespace-nowrap">
-            {giftPromotions.length} {giftPromotions.length === 1 ? 'عرض' : 'عروض'}
-          </span>
-        </div>
-      </div>
 
-      <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[10px] sm:text-xs rounded-lg sm:rounded-xl flex items-center gap-1 shadow-sm transition-all cursor-pointer shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden xs:inline sm:inline">إضافة عرض</span>
-            <span className="xs:hidden sm:hidden">إضافة</span>
-          </button>
+        {isRepCompactSplit && (
+          <span className="sm:hidden inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-black text-[9.5px] shrink-0 whitespace-nowrap">
+            <span>{isExpanded ? 'طي' : 'عرض'}</span>
+            {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </span>
         )}
 
-        <button
-          type="button"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] sm:text-xs transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
-          title={isExpanded ? 'طي الجدول' : 'توسيع الجدول'}
-        >
-          <span className="font-black">
-            {isExpanded ? 'طي' : 'عرض'}
-          </span>
-          {isExpanded ? <ChevronUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-        </button>
+        {!splitHeaderMode && (
+          <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleOpenAdd}
+                className="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[10px] sm:text-xs rounded-lg sm:rounded-xl flex items-center gap-1 shadow-sm transition-all cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة عرض</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] sm:text-xs transition-all cursor-pointer shrink-0 shadow-xs active:scale-95 whitespace-nowrap"
+              title={isExpanded ? 'طي الجدول' : 'توسيع الجدول'}
+            >
+              <span className="font-black">{isExpanded ? 'طي' : 'عرض'}</span>
+              {isExpanded ? <ChevronUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+            </button>
+          </div>
+        )}
       </div>
+
+      {splitHeaderMode && (
+        <div
+          className={`${isRepCompactSplit ? 'hidden sm:flex' : 'flex'} items-center gap-1.5 shrink-0`}
+          onClick={e => e.stopPropagation()}
+        >
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="flex-1 sm:flex-initial px-2.5 py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-black text-[10.5px] rounded-lg flex items-center justify-center gap-1 shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>إضافة عرض</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] transition-all cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
+            title={isExpanded ? 'طي الجدول' : 'توسيع الجدول'}
+          >
+            <span className="font-black">
+              {isExpanded ? 'طي الجدول' : 'عرض الهدايا'}
+            </span>
+            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -505,20 +554,20 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
 
               {/* Desktop Table View */}
               <div className="overflow-x-auto hidden sm:block">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-right text-xs border-collapse">
                   <thead>
-                    <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${
-                      isDarkMode ? 'bg-slate-800/60 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
+                    <tr className={`border-b text-[11px] font-black whitespace-nowrap ${
+                      isDarkMode ? 'bg-slate-800/70 text-slate-200 border-slate-700' : 'bg-slate-100/90 text-slate-700 border-slate-200'
                     }`}>
                       <th className="py-2.5 px-3">المنتج المطلوب شراؤه</th>
                       <th className="py-2.5 px-3">المنتج المقدم كهدية</th>
                       <th className="py-2.5 px-3">الشرط المراد تحقيقه</th>
-                      <th className="py-2.5 px-3 text-center">نوع الزبون</th>
-                      <th className="py-2.5 px-3 text-center">الكمية المشروطة</th>
-                      <th className="py-2.5 px-3 text-center">كمية الهدية (بالقطع)</th>
+                      <th className="py-2.5 px-2.5 text-center">نوع الزبون</th>
+                      <th className="py-2.5 px-2.5 text-center">الكمية المشروطة</th>
+                      <th className="py-2.5 px-2.5 text-center">كمية الهدية (بالقطع)</th>
                       <th className="py-2.5 px-3">تاريخ التنفيذ</th>
-                      <th className="py-2.5 px-3 text-center">الحالة</th>
-                      {isAdmin && <th className="py-2.5 px-3 text-center">الإجراءات</th>}
+                      <th className="py-2.5 px-2.5 text-center">الحالة</th>
+                      {isAdmin && <th className="py-2.5 px-2.5 text-center">الإجراءات</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-semibold">
@@ -537,19 +586,19 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                           key={gift.id} 
                           className={`transition-colors ${
                             isDarkMode 
-                              ? (isActive ? 'hover:bg-slate-800/80 bg-slate-900/40' : 'bg-slate-950/40 opacity-70') 
+                              ? (isActive ? 'hover:bg-slate-800/75 bg-slate-900/40' : 'bg-slate-950/40 opacity-70') 
                               : (isActive ? 'hover:bg-amber-50/50 bg-white' : 'bg-slate-50 opacity-70')
                           }`}
                         >
                           {/* المنتج المطلوب شراؤه */}
-                          <td className="py-2.5 px-3">
-                            <div className="flex flex-col gap-0.5">
-                              <span className="font-black text-slate-900 dark:text-slate-100 text-xs flex items-center gap-1">
+                          <td className="py-2.5 px-3 align-middle">
+                            <div className="flex flex-col gap-0.5 min-w-[140px]">
+                              <span className="font-black text-slate-900 dark:text-slate-100 text-xs flex items-center gap-1 leading-snug">
                                 <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                                 <span>{gift.productName}</span>
                               </span>
                               {gift.productCode && (
-                                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                   كود: {gift.productCode}
                                 </span>
                               )}
@@ -557,14 +606,14 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                           </td>
 
                           {/* المنتج المقدم كهدية */}
-                          <td className="py-2.5 px-3">
-                            <div className="flex flex-col gap-0.5">
-                              <span className="font-black text-amber-600 dark:text-amber-400 text-xs flex items-center gap-1">
+                          <td className="py-2.5 px-3 align-middle">
+                            <div className="flex flex-col gap-0.5 min-w-[140px]">
+                              <span className="font-black text-amber-600 dark:text-amber-400 text-xs flex items-center gap-1 leading-snug">
                                 <Gift className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                                 <span>{giftName}</span>
                               </span>
                               {giftCode && (
-                                <span className="text-[10px] font-mono text-amber-700/80 dark:text-amber-300/80">
+                                <span className="text-[10px] font-mono tabular-nums text-amber-700/80 dark:text-amber-300/80 whitespace-nowrap">
                                   كود: {giftCode}
                                 </span>
                               )}
@@ -572,44 +621,44 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                           </td>
 
                           {/* الشرط المراد تحقيقه */}
-                          <td className="py-2.5 px-3 font-bold text-amber-700 dark:text-amber-400">
+                          <td className="py-2.5 px-3 align-middle font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">
                             {gift.requirementCondition}
                           </td>
 
                           {/* نوع الزبون */}
-                          <td className="py-2.5 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black border ${
+                          <td className="py-2.5 px-2.5 text-center align-middle whitespace-nowrap">
+                            <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[10.5px] font-black border whitespace-nowrap ${
                               gift.customerType === 'مفرد'
-                                ? 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-700'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800'
                                 : gift.customerType === 'جملة'
-                                ? 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950 dark:text-purple-300 dark:border-purple-700'
-                                : 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-800'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800'
                             }`}>
                               {gift.customerType === 'مفرد' ? 'مفرد' : gift.customerType === 'جملة' ? 'جملة' : 'الكل'}
                             </span>
                           </td>
 
                           {/* الكمية المشروطة */}
-                          <td className="py-2.5 px-3 text-center">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="py-2.5 px-2.5 text-center align-middle whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1 whitespace-nowrap">
                               {isAdmin && (
                                 <button
                                   type="button"
                                   onClick={() => handleQuickAdjustConditionQty(gift, -1)}
-                                  className="w-5 h-5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-black text-xs hover:bg-slate-300 transition-colors flex items-center justify-center cursor-pointer"
+                                  className="w-6 h-6 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-black text-xs hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                                   title="إنقاص الكمية المشروطة"
                                 >
                                   -
                                 </button>
                               )}
-                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-black min-w-[50px] text-center">
+                              <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-black text-[11px] tabular-nums whitespace-nowrap min-w-[72px]">
                                 {gift.conditionQuantity} {gift.conditionUnit === 'carton' ? 'كارتون' : 'قطعة'}
                               </span>
                               {isAdmin && (
                                 <button
                                   type="button"
                                   onClick={() => handleQuickAdjustConditionQty(gift, 1)}
-                                  className="w-5 h-5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-black text-xs hover:bg-slate-300 transition-colors flex items-center justify-center cursor-pointer"
+                                  className="w-6 h-6 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-black text-xs hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                                   title="زيادة الكمية المشروطة"
                                 >
                                   +
@@ -619,26 +668,27 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                           </td>
 
                           {/* كمية الهدية بالقطع */}
-                          <td className="py-2.5 px-3 text-center">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="py-2.5 px-2.5 text-center align-middle whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1 whitespace-nowrap">
                               {isAdmin && (
                                 <button
                                   type="button"
                                   onClick={() => handleQuickAdjustGiftPieces(gift, -1)}
-                                  className="w-5 h-5 rounded bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 font-black text-xs hover:bg-amber-300 transition-colors flex items-center justify-center cursor-pointer"
+                                  className="w-6 h-6 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100 font-black text-xs hover:bg-amber-200 dark:hover:bg-amber-800 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                                   title="إنقاص كمية الهدية"
                                 >
                                   -
                                 </button>
                               )}
-                              <span className="px-2.5 py-0.5 rounded-lg bg-amber-500 text-white font-black shadow-xs min-w-[55px] text-center">
-                                🎁 {gift.giftQuantityPieces} قطعة
+                              <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 text-white font-black text-[11px] tabular-nums shadow-xs whitespace-nowrap min-w-[74px]">
+                                <Gift className="w-3 h-3 shrink-0" />
+                                <span>{gift.giftQuantityPieces} قطعة</span>
                               </span>
                               {isAdmin && (
                                 <button
                                   type="button"
                                   onClick={() => handleQuickAdjustGiftPieces(gift, 1)}
-                                  className="w-5 h-5 rounded bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 font-black text-xs hover:bg-amber-300 transition-colors flex items-center justify-center cursor-pointer"
+                                  className="w-6 h-6 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100 font-black text-xs hover:bg-amber-200 dark:hover:bg-amber-800 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                                   title="زيادة كمية الهدية"
                                 >
                                   +
@@ -648,38 +698,46 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                           </td>
 
                           {/* التواريخ */}
-                          <td className="py-2.5 px-3 font-mono text-[10px] text-slate-600 dark:text-slate-400">
-                            <div>من: {gift.startDate}</div>
-                            <div>إلى: {gift.endDate}</div>
+                          <td className="py-2.5 px-3 align-middle font-mono text-[10.5px] tabular-nums whitespace-nowrap text-slate-600 dark:text-slate-400">
+                            <div className="flex items-center gap-1">
+                              <span className="font-sans font-bold text-slate-400">من:</span>
+                              <span dir="ltr">{gift.startDate}</span>
+                            </div>
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <span className="font-sans font-bold text-slate-400">إلى:</span>
+                              <span dir="ltr">{gift.endDate}</span>
+                            </div>
                           </td>
 
                           {/* الحالة */}
-                          <td className="py-2.5 px-3 text-center">
+                          <td className="py-2.5 px-2.5 text-center align-middle whitespace-nowrap">
                             <button
                               type="button"
                               disabled={!isAdmin}
                               onClick={() => isAdmin && handleToggleStatus(gift)}
-                              className={`${isAdmin ? 'cursor-pointer hover:opacity-80 active:scale-95 transition-all' : 'cursor-default'}`}
+                              className={`inline-flex items-center justify-center whitespace-nowrap ${isAdmin ? 'cursor-pointer hover:opacity-85 active:scale-95 transition-all' : 'cursor-default'}`}
                               title={isAdmin ? (isPaused ? "اضغط لتفعيل الهدية (لتصبح نشط وسارٍ)" : "اضغط لتعطيل الهدية") : undefined}
                             >
                               {isPaused && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
-                                  معطل ⏸️
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-black bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800 whitespace-nowrap">
+                                  <span>معطل</span>
                                 </span>
                               )}
                               {!isPaused && isActive && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-xs">
-                                  سارٍ ✅
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-black bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shadow-2xs whitespace-nowrap">
+                                  <Check className="w-3 h-3 shrink-0" />
+                                  <span>سارٍ</span>
                                 </span>
                               )}
                               {!isPaused && isUpcoming && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
-                                  قادم ⏳
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-black bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                                  <Calendar className="w-3 h-3 shrink-0" />
+                                  <span>قادم</span>
                                 </span>
                               )}
                               {!isPaused && isExpired && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
-                                  منتهي ⌛
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-black bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 whitespace-nowrap">
+                                  <span>منتهي</span>
                                 </span>
                               )}
                             </button>
@@ -687,12 +745,12 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
 
                           {/* الإجراءات (أدمن) */}
                           {isAdmin && (
-                            <td className="py-2.5 px-3 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
+                            <td className="py-2.5 px-2.5 text-center align-middle whitespace-nowrap">
+                              <div className="inline-flex items-center justify-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEdit(gift)}
-                                  className="p-1.5 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 hover:bg-amber-200 transition-colors cursor-pointer"
+                                  className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 hover:bg-amber-200 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                                   title="تعديل عرض الهدية"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
@@ -700,7 +758,7 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleToggleStatus(gift)}
-                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                  className={`w-7 h-7 rounded-lg transition-colors flex items-center justify-center cursor-pointer shrink-0 ${
                                     gift.isActive === false
                                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 hover:bg-emerald-200'
                                       : 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200 hover:bg-purple-200'
@@ -717,7 +775,7 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                                       onDeleteGift(gift.id);
                                     }
                                   }}
-                                  className="p-1.5 rounded-lg bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300 hover:bg-red-200 transition-colors cursor-pointer"
+                                  className="w-7 h-7 rounded-lg bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300 hover:bg-red-200 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                                   title="حذف عرض الهدية"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1049,17 +1107,17 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
     return (
       <>
         <div
-          className={`order-1 lg:order-2 w-full h-full rounded-2xl border shadow-sm overflow-hidden transition-all duration-300 ${
+          className={`${isRepCompactSplit ? 'col-span-1 rounded-xl sm:rounded-2xl' : 'col-span-2 lg:col-span-1 rounded-2xl'} w-full h-full border shadow-sm overflow-hidden transition-all duration-300 ${
             isDarkMode
-              ? 'bg-slate-900 border-amber-600/30 shadow-amber-950/20'
-              : 'bg-white border-amber-300 shadow-amber-500/10'
+              ? 'bg-slate-900 border-amber-700/40'
+              : 'bg-white border-amber-300'
           }`}
         >
           {headerBanner}
         </div>
         {collapsibleBody && (
           <div
-            className={`order-1 lg:order-3 lg:col-span-2 w-full rounded-2xl border shadow-lg overflow-hidden transition-all duration-300 ${
+            className={`order-last col-span-full w-full rounded-2xl border shadow-lg overflow-hidden transition-all duration-300 ${
               isDarkMode
                 ? 'bg-slate-900 border-amber-600/30 shadow-amber-950/20'
                 : 'bg-white border-amber-300 shadow-amber-500/10'
