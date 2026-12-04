@@ -172,6 +172,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     currentUser, 
     productsList, 
     importProductsFromExcel, 
+    importPiecesInventoryFromExcel,
     updateProduct, 
     acknowledgePriceChanges,
     uploadProductImage, 
@@ -306,7 +307,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         if (added <= 10) return false;
         if (!isAdminForBadge) {
           if (isSauceForBadge && p.categoryName?.trim() !== 'صلصات') return false;
-          if (curr < 3 || p.isAvailable === false || p.isVisible === false) return false;
+          if (curr < 5 || p.isAvailable === false || p.isVisible === false) return false;
         }
         return true;
       });
@@ -747,14 +748,14 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       const doc = new jsPDF();
       
       const marginLeft = 15;
-      const marginTop = 15;
+      const marginTop = 16;
       const colWidth = 85;
-      const rowHeight = 84;
+      const rowHeight = 125;
       const colGap = 10;
-      const rowGap = 8;
+      const rowGap = 15;
 
       productsList.forEach((product, index) => {
-        const posOnPage = index % 6;
+        const posOnPage = index % 4;
         if (posOnPage === 0 && index > 0) {
           doc.addPage();
         }
@@ -853,7 +854,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       const isAdminAvailable = p.isAvailable !== false && liveStock.cartons >= 2;
       const isAvailableInCurrentView = isAdmin
         ? (adminStockTab === 'inStock' ? isAdminAvailable : !isAdminAvailable)
-        : (p.isAvailable !== false && liveStock.cartons >= 3);
+        : (p.isAvailable !== false && liveStock.cartons >= 5);
 
       if (isAvailableInCurrentView) {
         totalInTab += 1;
@@ -1020,8 +1021,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         if (adminStockTab === 'inStock' && !isAdminAvailable) return false;
         if (adminStockTab === 'outOfStock' && isAdminAvailable) return false;
       } else {
-        // Never hide products that the rep already entered in the current invoice even if stock dropped < 3 cartons or unavailable
-        if (!hasCartQty && (p.isAvailable === false || liveStock.cartons < 3)) return false;
+        // Never hide products that the rep already entered in the current invoice even if stock dropped < 5 cartons or unavailable
+        if (!hasCartQty && (p.isAvailable === false || liveStock.cartons < 5)) return false;
       }
 
       if (isIssueItem) return true;
@@ -1146,6 +1147,13 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     e.target.value = '';
   };
 
+  const handlePiecesFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    importPiecesInventoryFromExcel(file);
+    e.target.value = '';
+  };
+
   const downloadExcelTemplate = () => {
     const headers = [
       'صنف المنتج',
@@ -1239,6 +1247,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       priceUpdatedAt: (retailChanged || wholesaleChanged) ? Date.now() : currentProd?.priceUpdatedAt,
       imageUrl: editImageUrl.trim(),
       isAvailable: editIsAvailable,
+      isVisible: editIsAvailable && newStockCartons >= 5,
       isGift: Boolean(currentProd?.isGift),
     });
     setEditingId(null);
@@ -1258,7 +1267,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       const newLiveCartons = Math.floor(newLiveUnits / upc);
       const newBaselineUnits = newLiveUnits + live.soldToday;
       const newBaselineCartons = Math.floor(newBaselineUnits / upc);
-      const isNowVisibleToReps = newLiveCartons >= 3;
+      const isNowVisibleToReps = newLiveCartons >= 5;
 
       await updateProduct(prod.id, {
         totalPieces: newBaselineUnits,
@@ -1279,7 +1288,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         );
       } else {
         setUserMessage(
-          `تمت إضافة ${addCartons} كارتون للمنتج (${prod.productName}) — المتوفر الآن ${newLiveCartons} كارتون (يظهر للمندوبين عند توفر 3 كارتون فأكثر)`
+          `تمت إضافة ${addCartons} كارتون للمنتج (${prod.productName}) — المتوفر الآن ${newLiveCartons} كارتون (يظهر للمندوبين عند توفر 5 كارتون فأكثر)`
         );
       }
     } finally {
@@ -2044,10 +2053,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               {!isRafat && (
                 <button
                   onClick={exportProductCardsPdf}
+                  title="تصدير بطاقات صور المنتجات بصيغة PDF"
                   className="cursor-pointer px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 shadow-xs transition-all active:scale-95 whitespace-nowrap shrink-0"
                 >
                   <Package className="w-3 h-3" />
-                  <span>تصدير PDF (بطاقات)</span>
+                  <span>PDF</span>
                 </button>
               )}
 
@@ -2059,6 +2069,20 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                 <span>رفع جرد</span>
               </button>
               <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
+
+              {isAdmin && !isRafat && (
+                <>
+                  <button
+                    onClick={() => document.getElementById('excel-pieces-upload')?.click()}
+                    title="رفع جرد المخزن بالقطع (عمود A كود المنتج وعمود I عدد القطع)"
+                    className="cursor-pointer px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[10px] font-black flex items-center gap-1 shadow-xs transition-all active:scale-95 whitespace-nowrap shrink-0"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>رفع جرد (بالقطع)</span>
+                  </button>
+                  <input id="excel-pieces-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handlePiecesFileUpload} />
+                </>
+              )}
 
               {!isRafat && (
                 <button
@@ -5022,11 +5046,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
                 {addQty > 0 && (
                   <div className={`px-3 py-2 rounded-xl text-[11px] font-black text-center border ${
-                    projectedCartons >= 3
+                    projectedCartons >= 5
                       ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
                       : 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
                   }`}>
-                    المخزون بعد الإضافة: {projectedCartons} كارتون {projectedCartons >= 3 ? '— سيظهر للمندوبين ✅' : '— يظهر للمندوبين عند 3 كارتون فأكثر'}
+                    المخزون بعد الإضافة: {projectedCartons} كارتون {projectedCartons >= 5 ? '— سيظهر للمندوبين ✅' : '— يظهر للمندوبين عند 5 كارتون فأكثر'}
                   </div>
                 )}
               </div>

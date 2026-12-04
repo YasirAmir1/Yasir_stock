@@ -414,6 +414,7 @@ interface SalesContextType {
   productsList: ProductItem[];
   inventoryStockByCode: Record<string, number>;
   importProductsFromExcel: (file: File) => Promise<void>;
+  importPiecesInventoryFromExcel: (file: File) => Promise<void>;
   importRoutesFromExcel: (file: File) => Promise<void>;
   updateProduct: (id: string, updatedData: Partial<ProductItem>) => void;
   acknowledgePriceChanges: (productIds?: string[]) => Promise<void>;
@@ -1809,7 +1810,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const totalPieces = Math.round(stockCartonsNum * unitsPerCarton);
         const isAvailableBool = row['isAvailable'] !== false;
-        const isVisibleBool = isAvailableBool && totalPieces >= (3 * unitsPerCarton);
+        const isVisibleBool = isAvailableBool && totalPieces >= (5 * unitsPerCarton);
 
         const prodId = matchedExisting ? matchedExisting.id : `prod_${Date.now()}_${index}`;
 
@@ -1890,7 +1891,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             totalCartons: combinedCartons,
             initialStockCartons: combinedCartons,
             stockCartons: combinedCartons,
-            isVisible: p.isAvailable !== false && combinedPieces >= (3 * units),
+            isVisible: p.isAvailable !== false && combinedPieces >= (5 * units),
           });
         } else {
           dedupedByIdMap.set(p.id, p);
@@ -2148,6 +2149,382 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (error) {
       console.error('Error importing excel:', error);
       setUserMessage('حدث خطأ أثناء قراءة ملف الإكسل. تأكد من صحة الملف.');
+    }
+  };
+
+  const importPiecesInventoryFromExcel = async (file: File) => {
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: 'array' });
+
+      const normalizePiecesHeader = (val: any): string =>
+        String(val ?? '')
+          .replace(/[\u200E\u200F\u202A-\u202E\u00A0]/g, ' ')
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/[\u064B-\u065F\u0670]/g, '')
+          .replace(/[أإآٱ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/[يى]/g, 'ي')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+
+      const parseNumericQty = (raw: any): number | null => {
+        if (typeof raw === 'number') {
+          return Number.isFinite(raw) ? raw : null;
+        }
+        if (raw === null || raw === undefined) return null;
+        const cleaned = parseArabicDigits(String(raw))
+          .replace(/[\s,\u066C\u00A0]/g, '')
+          .trim();
+        if (!cleaned || !/^-?\d+(\.\d+)?$/.test(cleaned)) {
+          return null;
+        }
+        const parsed = parseFloat(cleaned);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+
+      const aggregatedPiecesByCode = new globalThis.Map<string, number>();
+      let parsedRowCount = 0;
+
+      for (const sheetName of workbook.SheetNames) {
+        const ws = workbook.Sheets[sheetName];
+        if (!ws) continue;
+        const rawMatrix = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, defval: '' });
+        if (!rawMatrix || rawMatrix.length === 0) continue;
+
+        // Default strictly to Column A (index 0) for Product Code and Column I (index 8) for Pieces Qty
+        let codeColIdx = 0;
+        let qtyColIdx = 8;
+        let startRowIdx = 0;
+
+        // Detect header row if present in first 10 rows
+        const scanLimit = Math.min(rawMatrix.length, 10);
+        for (let r = 0; r < scanLimit; r++) {
+          const rowArr = rawMatrix[r];
+          if (!Array.isArray(rowArr)) continue;
+          const colAHeader = normalizePiecesHeader(rowArr[0]);
+          const colIHeader = normalizePiecesHeader(rowArr[8]);
+          const looksLikeColAHeader =
+            colAHeader === 'material' ||
+            colAHeader.includes('كود') ||
+            colAHeader === 'code' ||
+            colAHeader === 'sku';
+          const looksLikeColIHeader =
+            colIHeader.includes('atp') ||
+            colIHeader.includes('qty') ||
+            colIHeader.includes('قطع') ||
+            colIHeader.includes('كميه');
+
+          if (looksLikeColAHeader || looksLikeColIHeader) {
+            codeColIdx = 0;
+            qtyColIdx = 8;
+            startRowIdx = r + 1;
+            break;
+          }
+        }
+
+        for (let r = startRowIdx; r < rawMatrix.length; r++) {
+          const rowArr = rawMatrix[r];
+          if (!Array.isArray(rowArr)) continue;
+
+          const rawCode = rowArr[codeColIdx];
+          const rawQty = rowArr[qtyColIdx];
+
+          const cleanedCode = parseArabicDigits(String(rawCode ?? ''))
+            .replace(/[\u200E\u200F\u00A0]/g, '')
+            .trim()
+            .replace(/\.0+$/, '');
+
+          if (!cleanedCode) continue;
+
+          const normCodeLabel = normalizePiecesHeader(cleanedCode);
+          if (
+            normCodeLabel === 'material' ||
+            normCodeLabel === 'code' ||
+            normCodeLabel === 'sku' ||
+            normCodeLabel.includes('كود المنتج') ||
+            normCodeLabel.includes('المجموع') ||
+            normCodeLabel === 'total'
+          ) {
+            continue;
+          }
+
+          const numericQty = parseNumericQty(rawQty);
+          if (numericQty === null) continue;
+
+          const codeKey = normalizeCodeKey(cleanedCode);
+          if (!codeKey) continue;
+
+          const safePieces = Math.max(0, Math.round(numericQty));
+          aggregatedPiecesByCode.set(codeKey, (aggregatedPiecesByCode.get(codeKey) || 0) + safePieces);
+          parsedRowCount++;
+        }
+
+        if (parsedRowCount > 0) break;
+      }
+
+      if (aggregatedPiecesByCode.size === 0) {
+        setUserMessage('لم يتم العثور على أكواد منتجات في عمود A وكميات صالحة بالقطع في عمود I ضمن ملف الإكسل.');
+        return;
+      }
+
+      // Fetch authoritative catalog from Firestore first so all product info, prices & images remain intact
+      const firestoreProducts: ProductItem[] = [];
+      try {
+        const snap = await getDocs(collection(db, 'products_catalog'));
+        snap.forEach((d: any) => {
+          const item = d.data() as ProductItem;
+          if (item) {
+            firestoreProducts.push({ ...item, id: d.id });
+          }
+        });
+      } catch (snapErr) {
+        console.warn('Could not pre-fetch Firestore products before pieces import:', snapErr);
+      }
+
+      const sourceProductsMap = new globalThis.Map<string, ProductItem>();
+      productsList.forEach(p => {
+        if (p?.id) sourceProductsMap.set(p.id, p);
+      });
+      firestoreProducts.forEach(p => {
+        if (p?.id) {
+          const localMatch = sourceProductsMap.get(p.id);
+          sourceProductsMap.set(p.id, {
+            ...localMatch,
+            ...p,
+            imageUrl: p.imageUrl || localMatch?.imageUrl || ''
+          });
+        }
+      });
+
+      const baseCatalog = Array.from(sourceProductsMap.values());
+      if (baseCatalog.length === 0) {
+        setUserMessage('كتالوج المنتجات فارغ حالياً. يرجى رفع ملف المنتجات الأساسي أولاً.');
+        return;
+      }
+
+      const matchedExcelKeys = new Set<string>();
+      const updatedProductsToSave: ProductItem[] = [];
+      const restockedList: RestockedProductItem[] = [];
+
+      const nextCatalog = baseCatalog.map(prod => {
+        const prodCodeRaw = parseArabicDigits(String(prod.productCode || '')).trim().replace(/\.0+$/, '');
+        const prodCodeKey = normalizeCodeKey(prodCodeRaw);
+        if (!prodCodeKey) return prod;
+
+        let excelPieces = aggregatedPiecesByCode.get(prodCodeKey);
+        let usedExcelKey = prodCodeKey;
+
+        // Secondary fallback if leading zeros differ on numeric SKU
+        if (excelPieces === undefined && /^\d+$/.test(prodCodeKey)) {
+          const trimmedKey = prodCodeKey.replace(/^0+/, '');
+          for (const [k, qty] of aggregatedPiecesByCode.entries()) {
+            if (/^\d+$/.test(k) && k.replace(/^0+/, '') === trimmedKey) {
+              excelPieces = qty;
+              usedExcelKey = k;
+              break;
+            }
+          }
+        }
+
+        if (excelPieces === undefined) {
+          return prod;
+        }
+
+        matchedExcelKeys.add(usedExcelKey);
+
+        const unitsPerCarton = Number(prod.unitsPerCarton || prod.cartonQuantity) || 12;
+        const totalPieces = Math.max(0, Math.round(excelPieces));
+        const newCartons = Math.floor(totalPieces / unitsPerCarton);
+        const isAvailableBool = totalPieces > 0;
+        const isVisibleBool = isAvailableBool && totalPieces >= (5 * unitsPerCarton);
+
+        const prevUploadedCartons = Math.floor(
+          Number(
+            prod.initialStockCartons ??
+            prod.totalCartons ??
+            prod.stockCartons ??
+            Math.floor((prod.totalPieces || prod.totalUnits || 0) / unitsPerCarton)
+          ) || 0
+        );
+        const diffFromOldFile = newCartons - Math.max(0, prevUploadedCartons);
+
+        if (newCartons > 0 && isAvailableBool && diffFromOldFile > 10) {
+          restockedList.push({
+            productName: prod.productName,
+            productCode: prod.productCode,
+            categoryName: prod.categoryName,
+            stockCartons: newCartons,
+            previousStock: Math.max(0, prevUploadedCartons),
+            addedCartons: diffFromOldFile,
+            imageUrl: '',
+            pieceWeightKg: prod.pieceWeightKg,
+            isAvailable: isAvailableBool,
+            isVisible: isVisibleBool
+          });
+        }
+
+        const updatedProd: ProductItem = {
+          ...prod,
+          unitsPerCarton,
+          cartonQuantity: unitsPerCarton,
+          totalPieces,
+          totalUnits: totalPieces,
+          totalCartons: newCartons,
+          initialStockCartons: newCartons,
+          stockCartons: newCartons,
+          isAvailable: isAvailableBool,
+          isVisible: isVisibleBool,
+          imageUrl: prod.imageUrl || ''
+        };
+
+        updatedProductsToSave.push(updatedProd);
+        return updatedProd;
+      });
+
+      if (updatedProductsToSave.length === 0) {
+        setUserMessage(`لم يتطابق أي كود منتج من عمود A (${aggregatedPiecesByCode.size} كود بالملف) مع أكواد المنتجات الحالية.`);
+        return;
+      }
+
+      const cleanedRestockedList = [...restockedList]
+        .sort((a, b) => {
+          const aArrived = (a.addedCartons || 0) > 0 ? 1 : 0;
+          const bArrived = (b.addedCartons || 0) > 0 ? 1 : 0;
+          if (aArrived !== bArrived) return bArrived - aArrived;
+          if ((a.addedCartons || 0) !== (b.addedCartons || 0)) {
+            return (b.addedCartons || 0) - (a.addedCartons || 0);
+          }
+          return (b.stockCartons || 0) - (a.stockCartons || 0);
+        })
+        .map(item => ({ ...item, imageUrl: '' }));
+
+      const now = new Date();
+      const dateFormatted = now.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Baghdad',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }) + ' ' + now.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Baghdad',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      });
+
+      const uploadTimestamp = Date.now();
+      setLastInventoryUploadTimestamp(uploadTimestamp);
+      try {
+        localStorage.setItem('last_inventory_upload_timestamp', String(uploadTimestamp));
+      } catch {}
+
+      const logId = `inv_log_${uploadTimestamp}`;
+      const newInventoryLog: InventoryLogRecord = {
+        id: logId,
+        timestamp: uploadTimestamp,
+        dateFormatted,
+        uploaderName: (currentUser?.isAdmin ? (selectedDelegate && selectedDelegate !== 'الكل' ? `${selectedDelegate} (جرد بالقطع)` : 'الأدمن (جرد بالقطع)') : currentUser?.name) || 'مسؤول المخزن',
+        totalProductsCount: updatedProductsToSave.length,
+        restockedCount: cleanedRestockedList.length,
+        restockedProducts: cleanedRestockedList,
+      };
+
+      setInventoryLogs(prev => {
+        const next = [newInventoryLog, ...prev.filter(l => l.id !== logId)];
+        try { safeSetItem('app_inventory_logs', JSON.stringify(next)); } catch {}
+        return next;
+      });
+
+      try {
+        const logPayload = cleanFirestoreData(newInventoryLog);
+        if (JSON.stringify(logPayload).length > 900000) {
+          logPayload.restockedProducts = cleanedRestockedList.slice(0, 120);
+        }
+        await setDoc(doc(db, 'inventory_notifications', logId), logPayload);
+      } catch (err) {
+        console.error('Error saving pieces inventory notification log to Firestore:', err);
+      }
+
+      setProductsList(nextCatalog);
+
+      const newStockByCode: Record<string, number> = {};
+      nextCatalog.forEach(p => {
+        const code = String(p.productCode || '').trim();
+        const normCode = normalizeCodeKey(code);
+        const name = String(p.productName || '').trim();
+        const cartons = Number(p.initialStockCartons ?? p.stockCartons ?? 0);
+        if (code) {
+          newStockByCode[code] = cartons;
+          newStockByCode[code.toLowerCase()] = cartons;
+        }
+        if (normCode) {
+          newStockByCode[normCode] = cartons;
+        }
+        if (name) {
+          newStockByCode[name] = cartons;
+        }
+      });
+      setInventoryStockByCode(prev => ({ ...prev, ...newStockByCode }));
+
+      try {
+        const compactCatalog = nextCatalog.map(p => ({
+          ...p,
+          imageUrl: p.imageUrl && p.imageUrl.length < 2000 ? p.imageUrl : ''
+        }));
+        safeSetItem('app_products_catalog', JSON.stringify(compactCatalog));
+        safeSetItem('inventory_stock_by_code', JSON.stringify(newStockByCode));
+        const todayKey = new Date().toISOString().split('T')[0];
+        const fixedStockMap: Record<string, number> = {};
+        nextCatalog.forEach(p => {
+          fixedStockMap[p.id] = (p as any).initialStockCartons || p.stockCartons || 0;
+          if (p.productCode) fixedStockMap[p.productCode] = (p as any).initialStockCartons || p.stockCartons || 0;
+        });
+        safeSetItem(`fixed_inventory_${todayKey}`, JSON.stringify(fixedStockMap));
+
+        await setDoc(doc(db, 'app_settings', 'inventory_stock'), {
+          stockByCode: newStockByCode,
+          updatedAt: uploadTimestamp,
+          updatedAtFormatted: dateFormatted
+        }, { merge: true });
+      } catch (err) {
+        console.error('Error saving pieces inventory settings to Firestore:', err);
+      }
+
+      isImportingInventoryRef.current = true;
+      try {
+        let updateBatch = writeBatch(db);
+        let updateCount = 0;
+        for (const prod of updatedProductsToSave) {
+          const docRef = doc(db, 'products_catalog', prod.id);
+          updateBatch.set(docRef, cleanFirestoreData(prod), { merge: true });
+          updateCount++;
+          if (updateCount === 450) {
+            await updateBatch.commit();
+            updateBatch = writeBatch(db);
+            updateCount = 0;
+          }
+        }
+        if (updateCount > 0) {
+          await updateBatch.commit();
+        }
+      } catch (err) {
+        console.error('Error updating pieces inventory in Firestore:', err);
+      } finally {
+        isImportingInventoryRef.current = false;
+      }
+
+      const unmatchedCount = Math.max(0, aggregatedPiecesByCode.size - matchedExcelKeys.size);
+      const unmatchedNote = unmatchedCount > 0 ? ` (${unmatchedCount} كود غير مسجل بالكتالوج)` : '';
+      if (cleanedRestockedList.length > 0) {
+        setUserMessage(`تم تحديث مخزون ${updatedProductsToSave.length} منتج بالقطع وتحويلها إلى كارتون${unmatchedNote}، وتوثيق (${cleanedRestockedList.length}) منتج وارد جديد 📦✅`);
+      } else {
+        setUserMessage(`تم تحديث مخزون ${updatedProductsToSave.length} منتج بالقطع وتحويلها إلى كارتون بنجاح${unmatchedNote} 📊✅`);
+      }
+    } catch (error) {
+      console.error('Error importing pieces inventory excel:', error);
+      setUserMessage('حدث خطأ أثناء قراءة ملف جرد القطع. تأكد من صحة الملف.');
     }
   };
 
@@ -5645,6 +6022,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         productsList,
         inventoryStockByCode,
         importProductsFromExcel,
+        importPiecesInventoryFromExcel,
         importRoutesFromExcel,
         updateProduct,
         acknowledgePriceChanges,

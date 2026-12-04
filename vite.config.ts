@@ -150,6 +150,8 @@ export default defineConfig(({ command }) => ({
         './src/App.tsx',
         './src/components/EntryScreen.tsx',
         './src/components/RoutesScreen.tsx',
+        './src/components/ProductsScreen.tsx',
+        './src/components/Report11Screen.tsx',
       ],
     },
   },

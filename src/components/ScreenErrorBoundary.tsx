@@ -48,6 +48,18 @@ export class ScreenErrorBoundary extends Component<Props, State> {
     if (isBrowserQuotaError(this.state.error)) {
       pruneDisposableLocalStorageCaches();
     }
+    const isChunkError =
+      this.state.error?.message?.includes('dynamically imported module') ||
+      this.state.error?.message?.includes('Failed to fetch') ||
+      this.state.error?.name === 'ChunkLoadError';
+    if (isChunkError) {
+      try {
+        sessionStorage.removeItem('chunk_reload_lock');
+        sessionStorage.removeItem('app_chunk_reload_lock');
+      } catch {}
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
     if (this.props.onReset) {
       this.props.onReset();
@@ -59,6 +71,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
       pruneDisposableLocalStorageCaches();
     }
     try {
+      sessionStorage.removeItem('chunk_reload_lock');
       sessionStorage.removeItem('app_chunk_reload_lock');
     } catch {}
     window.location.reload();

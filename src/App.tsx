@@ -15,25 +15,42 @@ import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { HeaderDelegateActivityBar } from './components/HeaderDelegateActivityBar';
 import { CalculatorModal } from './components/CalculatorModal';
 
-const ReportSnapshotViewer = lazy(() => import('./components/ReportSnapshotViewer').then(m => ({ default: m.ReportSnapshotViewer })));
+const ReportSnapshotViewer = lazyWithRetry(
+  () => import('./components/ReportSnapshotViewer').then(m => ({ default: m.ReportSnapshotViewer })),
+  '/src/components/ReportSnapshotViewer.tsx',
+  'ReportSnapshotViewer'
+);
 
-// Silent hover-prefetch helper so speculative preloads never cause unhandled rejections
+// Silent hover-prefetch helper (production only so dev HMR/server restarts never poison ES module cache)
 const prefetchModule = (loader: () => Promise<unknown>) => {
+  if (import.meta.env.DEV) return;
   try {
     loader().catch(() => {});
   } catch {}
 };
 
-// Resilient code-splitting with health-checked progressive retry and chunk recovery
+// Resilient code-splitting with health-checked progressive retry, dev cache-busting, and chunk recovery
 function lazyWithRetry<T extends React.ComponentType<any>>(
   componentImport: () => Promise<{ default: T }>,
+  devModulePath?: string,
+  exportName?: string,
   retries = 5
 ): React.LazyExoticComponent<T> {
   const delays = [500, 1000, 1500, 2500, 3500];
   return lazy(() =>
     new Promise<{ default: T }>((resolve, reject) => {
       const attempt = (remaining: number, attemptIdx: number) => {
-        componentImport()
+        const loader =
+          attemptIdx > 0 && import.meta.env.DEV && devModulePath
+            ? () =>
+                import(/* @vite-ignore */ `${devModulePath}?retry=${Date.now()}-${attemptIdx}`).then(
+                  (m: Record<string, any>) => ({
+                    default: ((exportName && m[exportName]) || m.default) as T,
+                  })
+                )
+            : componentImport;
+
+        loader()
           .then(resolve)
           .catch(async (error) => {
             if (remaining > 0) {
@@ -68,22 +85,22 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 }
 
 // Code-split heavy screens using lazyWithRetry
-const EntryScreen = lazyWithRetry(() => import('./components/EntryScreen').then(m => ({ default: m.EntryScreen })));
-const Report11Screen = lazyWithRetry(() => import('./components/Report11Screen').then(m => ({ default: m.Report11Screen })));
-const AdditionalTargetScreen = lazyWithRetry(() => import('./components/AdditionalTargetScreen').then(m => ({ default: m.AdditionalTargetScreen })));
-const AdminScreen = lazyWithRetry(() => import('./components/AdminScreen').then(m => ({ default: m.AdminScreen })));
-const ProductsScreen = lazyWithRetry(() => import('./components/ProductsScreen').then(m => ({ default: m.ProductsScreen })));
-const RoutesScreen = lazyWithRetry(() => import('./components/RoutesScreen').then(m => ({ default: m.RoutesScreen })));
-const OldInvoicesScreen = lazyWithRetry(() => import('./components/OldInvoicesScreen').then(m => ({ default: m.OldInvoicesScreen })));
-const ReturnsScreen = lazyWithRetry(() => import('./components/ReturnsScreen').then(m => ({ default: m.ReturnsScreen })));
-const QCScreen = lazyWithRetry(() => import('./components/QCScreen').then(m => ({ default: m.QCScreen })));
-const ItemTrackingScreen = lazyWithRetry(() => import('./components/ItemTrackingScreen').then(m => ({ default: m.ItemTrackingScreen })));
-const ForecastScreen = lazyWithRetry(() => import('./components/ForecastScreen').then(m => ({ default: m.ForecastScreen })));
+const EntryScreen = lazyWithRetry(() => import('./components/EntryScreen').then(m => ({ default: m.EntryScreen })), '/src/components/EntryScreen.tsx', 'EntryScreen');
+const Report11Screen = lazyWithRetry(() => import('./components/Report11Screen').then(m => ({ default: m.Report11Screen })), '/src/components/Report11Screen.tsx', 'Report11Screen');
+const AdditionalTargetScreen = lazyWithRetry(() => import('./components/AdditionalTargetScreen').then(m => ({ default: m.AdditionalTargetScreen })), '/src/components/AdditionalTargetScreen.tsx', 'AdditionalTargetScreen');
+const AdminScreen = lazyWithRetry(() => import('./components/AdminScreen').then(m => ({ default: m.AdminScreen })), '/src/components/AdminScreen.tsx', 'AdminScreen');
+const ProductsScreen = lazyWithRetry(() => import('./components/ProductsScreen').then(m => ({ default: m.ProductsScreen })), '/src/components/ProductsScreen.tsx', 'ProductsScreen');
+const RoutesScreen = lazyWithRetry(() => import('./components/RoutesScreen').then(m => ({ default: m.RoutesScreen })), '/src/components/RoutesScreen.tsx', 'RoutesScreen');
+const OldInvoicesScreen = lazyWithRetry(() => import('./components/OldInvoicesScreen').then(m => ({ default: m.OldInvoicesScreen })), '/src/components/OldInvoicesScreen.tsx', 'OldInvoicesScreen');
+const ReturnsScreen = lazyWithRetry(() => import('./components/ReturnsScreen').then(m => ({ default: m.ReturnsScreen })), '/src/components/ReturnsScreen.tsx', 'ReturnsScreen');
+const QCScreen = lazyWithRetry(() => import('./components/QCScreen').then(m => ({ default: m.QCScreen })), '/src/components/QCScreen.tsx', 'QCScreen');
+const ItemTrackingScreen = lazyWithRetry(() => import('./components/ItemTrackingScreen').then(m => ({ default: m.ItemTrackingScreen })), '/src/components/ItemTrackingScreen.tsx', 'ItemTrackingScreen');
+const ForecastScreen = lazyWithRetry(() => import('./components/ForecastScreen').then(m => ({ default: m.ForecastScreen })), '/src/components/ForecastScreen.tsx', 'ForecastScreen');
 
 // Code-split heavy on-demand modals and widgets
-const DelegatePanelModal = lazyWithRetry(() => import('./components/DelegatePanelModal').then(m => ({ default: m.default || m.DelegatePanelModal })));
-const AccountSwitcherModal = lazyWithRetry(() => import('./components/AccountSwitcherModal').then(m => ({ default: m.default || m.AccountSwitcherModal })));
-const SupabaseManagerModal = lazyWithRetry(() => import('./components/SupabaseManagerModal').then(m => ({ default: m.default || m.SupabaseManagerModal })));
+const DelegatePanelModal = lazyWithRetry(() => import('./components/DelegatePanelModal').then(m => ({ default: m.default || m.DelegatePanelModal })), '/src/components/DelegatePanelModal.tsx', 'DelegatePanelModal');
+const AccountSwitcherModal = lazyWithRetry(() => import('./components/AccountSwitcherModal').then(m => ({ default: m.default || m.AccountSwitcherModal })), '/src/components/AccountSwitcherModal.tsx', 'AccountSwitcherModal');
+const SupabaseManagerModal = lazyWithRetry(() => import('./components/SupabaseManagerModal').then(m => ({ default: m.default || m.SupabaseManagerModal })), '/src/components/SupabaseManagerModal.tsx', 'SupabaseManagerModal');
 import './utils/dialogService';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishTime } from './utils/dateUtils';
 import {

@@ -50,7 +50,7 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
       return false;
     }
     const itemStock = Number(item.stockCartons) || 0;
-    if (itemStock < 3 || item.isAvailable === false || item.isVisible === false) {
+    if (itemStock < 5 || item.isAvailable === false || item.isVisible === false) {
       return false;
     }
 
@@ -78,7 +78,7 @@ export const StoreNotificationsModal: React.FC<StoreNotificationsModalProps> = (
                 : ((Number(liveProd.totalCartons ?? liveProd.stockCartons ?? 0)) * unitsPerCarton))
         );
         const liveCartons = Math.floor(baselineUnits / unitsPerCarton);
-        if (liveProd.isAvailable === false || liveProd.isVisible === false || liveCartons < 3) {
+        if (liveProd.isAvailable === false || liveProd.isVisible === false || liveCartons < 5) {
           return false;
         }
       }
