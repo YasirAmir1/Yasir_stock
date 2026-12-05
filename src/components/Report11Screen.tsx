@@ -6165,11 +6165,14 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
           {sortedRows.map((row) => {
             const hasSalesToday = row.dailySales > 0;
             const roundedMonthlyPct = row.monthlyTarget > 0 ? Math.round(row.monthlyPct) : 0;
+            const roundedDailyPct = row.dailyTarget > 0 ? Math.round(row.dailyPct) : 0;
             const isAchieved = row.monthlyTarget > 0 && row.monthlySales >= row.monthlyTarget;
             const isMonthlyOver120 = row.monthlyTarget > 0 && row.monthlyPct >= 120;
             const isMonthly80 = row.monthlyTarget > 0 && !isAchieved && !isMonthlyOver120 && roundedMonthlyPct >= 80;
             const isMonthly70 = row.monthlyTarget > 0 && !isAchieved && !isMonthlyOver120 && !isMonthly80 && roundedMonthlyPct >= 70;
             const isDailyOver120 = row.dailyPct >= 120 || (row.dailyTarget > 0 && row.dailySales >= row.dailyTarget && row.dailyPct >= 100);
+            const isDaily70 = row.dailyTarget > 0 && !isDailyOver120 && roundedDailyPct >= 70 && roundedDailyPct < 80;
+            const hasFullCardGreen = isMonthlyOver120 || isAchieved || isMonthly80;
 
             return (
               <div
@@ -6187,10 +6190,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                     ? isDarkMode
                       ? 'bg-emerald-950/75 border-emerald-500/70 shadow-emerald-950/30 text-emerald-50'
                       : 'bg-emerald-100 border-emerald-500/70 shadow-emerald-100 text-emerald-950'
-                    : isMonthly70
-                    ? isDarkMode
-                      ? 'bg-yellow-950/55 border-yellow-500/60 shadow-yellow-950/20 text-yellow-50'
-                      : 'bg-yellow-100 border-yellow-400 shadow-yellow-100 text-slate-900'
                     : isDarkMode
                     ? 'bg-[#08153a] border-slate-800 text-slate-100'
                     : 'bg-white border-slate-200 text-slate-900'
@@ -6198,10 +6197,14 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
               >
                 {/* Top Section: Category & Daily Stats */}
                 <div className={`p-2.5 sm:p-4 grid grid-cols-12 items-center gap-1.5 sm:gap-2 transition-colors ${
-                  !isAchieved && !isMonthly80 && !isMonthly70 && isDailyOver120
+                  !hasFullCardGreen && isDailyOver120
                     ? isDarkMode
                       ? 'bg-emerald-950/70 text-emerald-100'
                       : 'bg-emerald-100/80 text-emerald-950'
+                    : !hasFullCardGreen && isDaily70
+                    ? isDarkMode
+                      ? 'bg-yellow-950/55 text-yellow-50'
+                      : 'bg-yellow-100 text-slate-900'
                     : ''
                 }`}>
                   {/* Far Right (RTL Child 1): Category Title & Trophy Badge */}
@@ -6211,7 +6214,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         ? isDarkMode ? 'text-lime-300' : 'text-slate-950'
                         : isMonthly80
                         ? isDarkMode ? 'text-emerald-200' : 'text-emerald-950'
-                        : isMonthly70
+                        : !hasFullCardGreen && isDaily70
                         ? isDarkMode ? 'text-yellow-200' : 'text-yellow-950'
                         : isDarkMode ? 'text-white' : 'text-slate-900'
                     }`}>
@@ -6264,7 +6267,9 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         </span>
                       )}
                       <span className={`font-black text-xs sm:text-base ${
-                        row.dailyPct < 75
+                        !hasFullCardGreen && isDaily70
+                          ? 'text-amber-800 dark:text-yellow-300'
+                          : row.dailyPct < 75
                           ? 'text-red-600 dark:text-red-400'
                           : row.dailyPct >= 100
                           ? 'text-emerald-700 dark:text-emerald-400'
@@ -6276,7 +6281,9 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                     <div className="w-full max-w-[90px] sm:max-w-[160px] h-1.5 sm:h-2 bg-slate-200/80 dark:bg-slate-700 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
-                          row.dailyPct < 75
+                          !hasFullCardGreen && isDaily70
+                            ? 'bg-yellow-500 dark:bg-yellow-400'
+                            : row.dailyPct < 75
                             ? 'bg-red-500'
                             : isAchieved
                             ? 'bg-lime-600 dark:bg-lime-400'
@@ -6294,13 +6301,17 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                     ? 'border-lime-400/80 dark:border-lime-500/40'
                     : isMonthly80
                     ? 'border-emerald-400/70 dark:border-emerald-600/50'
-                    : isMonthly70
-                    ? 'border-yellow-400/80 dark:border-yellow-600/50'
                     : 'border-slate-300 dark:border-slate-700/80'
                 }`} />
 
                 {/* Bottom Section: Monthly Stats */}
-                <div className="p-2.5 sm:p-4 grid grid-cols-12 items-center gap-1.5 sm:gap-2 text-xs">
+                <div className={`p-2.5 sm:p-4 grid grid-cols-12 items-center gap-1.5 sm:gap-2 text-xs transition-colors ${
+                  isMonthly70
+                    ? isDarkMode
+                      ? 'bg-yellow-950/55 text-yellow-50'
+                      : 'bg-yellow-100 text-slate-900'
+                    : ''
+                }`}>
                   {/* Far Right (RTL Child 1): • الشهري: */}
                   <div className={`col-span-3 sm:col-span-4 text-right flex items-center gap-1 font-black text-xs sm:text-sm min-w-0 ${
                     isMonthly80
@@ -6591,11 +6602,18 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                 const isEven = idx % 2 === 0;
                 const hasSalesToday = row.dailySales > 0;
                 const roundedMonthlyPct = row.monthlyTarget > 0 ? Math.round(row.monthlyPct) : 0;
+                const roundedDailyPct = row.dailyTarget > 0 ? Math.round(row.dailyPct) : 0;
                 const isHighestAchieved = row.monthlyTarget > 0 && row.monthlySales >= row.monthlyTarget;
                 const isRowMonthlyOver120 = row.monthlyTarget > 0 && row.monthlyPct >= 120;
                 const isRowMonthly80 = row.monthlyTarget > 0 && !isHighestAchieved && !isRowMonthlyOver120 && roundedMonthlyPct >= 80;
                 const isRowMonthly70 = row.monthlyTarget > 0 && !isHighestAchieved && !isRowMonthlyOver120 && !isRowMonthly80 && roundedMonthlyPct >= 70;
                 const isRowDailyOver120 = row.dailyPct >= 120 || (row.dailyTarget > 0 && row.dailySales >= row.dailyTarget && row.dailyPct >= 100);
+                const isRowDaily70 = row.dailyTarget > 0 && !isRowDailyOver120 && roundedDailyPct >= 70 && roundedDailyPct < 80;
+                const hasFullRowGreen = isRowMonthlyOver120 || isHighestAchieved || isRowMonthly80;
+                const isDailyYellowCell = !hasFullRowGreen && isRowDaily70;
+                const isMonthlyYellowCell = !hasFullRowGreen && isRowMonthly70;
+                const dailyYellowBg = isDarkMode ? 'bg-yellow-950/45 text-yellow-100' : 'bg-yellow-100/90 text-yellow-950';
+                const monthlyYellowBg = isDarkMode ? 'bg-yellow-950/45 text-yellow-100' : 'bg-yellow-100/90 text-yellow-950';
 
                 return (
                   <tr
@@ -6613,10 +6631,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         ? isDarkMode
                           ? 'bg-emerald-950/60 text-emerald-100 ring-1 ring-inset ring-emerald-500/40'
                           : 'bg-emerald-100/80 text-emerald-950 ring-1 ring-inset ring-emerald-400/60'
-                        : isRowMonthly70
-                        ? isDarkMode
-                          ? 'bg-yellow-950/45 text-yellow-100 ring-1 ring-inset ring-yellow-500/40'
-                          : 'bg-yellow-100/90 text-yellow-950 ring-1 ring-inset ring-yellow-400/60'
                         : isEven
                         ? isDarkMode ? 'bg-slate-900/40' : 'bg-white'
                         : isDarkMode ? 'bg-slate-900/80' : 'bg-slate-50/70'
@@ -6634,8 +6648,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         <span className={`text-[11px] ${
                           isHighestAchieved || isRowMonthly80
                             ? (isDarkMode ? 'text-emerald-300 font-black' : 'text-emerald-950 font-black')
-                            : isRowMonthly70
-                            ? (isDarkMode ? 'text-yellow-200 font-black' : 'text-yellow-950 font-black')
                             : (isDarkMode ? 'text-white' : 'text-slate-900')
                         }`}>
                           <span className={isDarkMode ? 'text-white font-black' : ''}>
@@ -6653,8 +6665,10 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
 
                     {/* Daily Target */}
                     <td className={`p-1 text-center font-black border-l border-slate-200 dark:border-slate-800 text-[9px] ${
-                      !isRowMonthly80 && !isRowMonthly70 && isRowDailyOver120
+                      !hasFullRowGreen && isRowDailyOver120
                         ? isDarkMode ? 'bg-emerald-950/90 text-emerald-200' : 'bg-emerald-100/90 text-emerald-950'
+                        : isDailyYellowCell
+                        ? dailyYellowBg
                         : 'text-slate-700 dark:text-slate-300'
                     }`}>
                       {row.dailyTarget > 0 ? formatWithCommas(Math.round(row.dailyTarget)) : '0'}
@@ -6662,8 +6676,10 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
 
                     {/* Daily Sales */}
                     <td className={`p-1 text-center font-black border-l border-slate-200 dark:border-slate-800 text-[9px] ${
-                      !isRowMonthly80 && !isRowMonthly70 && isRowDailyOver120
+                      !hasFullRowGreen && isRowDailyOver120
                         ? isDarkMode ? 'bg-emerald-950/90 text-emerald-200' : 'bg-emerald-100/90 text-emerald-950'
+                        : isDailyYellowCell
+                        ? `${dailyYellowBg} ${hasSalesToday ? (isDarkMode ? 'text-emerald-300' : 'text-emerald-800') : ''}`
                         : hasSalesToday ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
                     }`}>
                       {hasSalesToday ? formatWithCommas(Math.round(row.dailySales)) : '0'}
@@ -6671,30 +6687,46 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
 
                     {/* Daily % */}
                     <td className={`p-1 text-center border-l border-slate-200 dark:border-slate-800 ${
-                      !isRowMonthly80 && !isRowMonthly70 && isRowDailyOver120
+                      !hasFullRowGreen && isRowDailyOver120
                         ? isDarkMode ? 'bg-emerald-950/90' : 'bg-emerald-100/90'
+                        : isDailyYellowCell
+                        ? dailyYellowBg
                         : ''
                     }`}>
                       <div className="flex justify-center scale-90">{renderPercentBadge(row.dailyPct)}</div>
                     </td>
 
                     {/* Monthly Target */}
-                    <td className="p-1 text-center font-black text-slate-800 dark:text-slate-200 border-l border-slate-200 dark:border-slate-800 text-[9px]">
+                    <td className={`p-1 text-center font-black border-l border-slate-200 dark:border-slate-800 text-[9px] ${
+                      isMonthlyYellowCell
+                        ? monthlyYellowBg
+                        : 'text-slate-800 dark:text-slate-200'
+                    }`}>
                       {row.monthlyTarget > 0 ? formatWithCommas(Math.round(row.monthlyTarget)) : '0'}
                     </td>
 
                     {/* Monthly Sales */}
-                    <td className="p-1 text-center font-black text-slate-800 dark:text-slate-200 border-l border-slate-200 dark:border-slate-800 text-[9px]">
+                    <td className={`p-1 text-center font-black border-l border-slate-200 dark:border-slate-800 text-[9px] ${
+                      isMonthlyYellowCell
+                        ? monthlyYellowBg
+                        : 'text-slate-800 dark:text-slate-200'
+                    }`}>
                       {row.monthlySales > 0 ? formatWithCommas(Math.round(row.monthlySales)) : '0'}
                     </td>
 
                     {/* Remaining Target */}
-                    <td className="p-1 text-center font-black text-amber-700 dark:text-amber-400 border-l border-slate-200 dark:border-slate-800 text-[9px]">
+                    <td className={`p-1 text-center font-black border-l border-slate-200 dark:border-slate-800 text-[9px] ${
+                      isMonthlyYellowCell
+                        ? (isDarkMode ? 'bg-yellow-950/45 text-amber-300' : 'bg-yellow-100/90 text-amber-800')
+                        : 'text-amber-700 dark:text-amber-400'
+                    }`}>
                       {row.remainingMonthly > 0 ? formatWithCommas(Math.round(row.remainingMonthly)) : '0'}
                     </td>
 
                     {/* Monthly % */}
-                    <td className="p-1 text-center">
+                    <td className={`p-1 text-center ${
+                      isMonthlyYellowCell ? monthlyYellowBg : ''
+                    }`}>
                       <div className="flex justify-center scale-90">{renderPercentBadge(row.monthlyPct)}</div>
                     </td>
                   </tr>
@@ -6852,9 +6884,15 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                     const isEven = idx % 2 === 0;
                     const hasSalesToday = row.dailySales > 0;
                     const roundedMonthlyPct = row.monthlyTarget > 0 ? Math.round(row.monthlyPct) : 0;
+                    const roundedDailyPct = row.dailyTarget > 0 ? Math.round(row.dailyPct) : 0;
                     const isHighestAchieved = row.monthlyTarget > 0 && row.monthlySales >= row.monthlyTarget;
                     const isSupMonthly80 = row.monthlyTarget > 0 && !isHighestAchieved && roundedMonthlyPct >= 80;
                     const isSupMonthly70 = row.monthlyTarget > 0 && !isHighestAchieved && !isSupMonthly80 && roundedMonthlyPct >= 70;
+                    const isSupDaily70 = row.dailyTarget > 0 && roundedDailyPct >= 70 && roundedDailyPct < 80;
+                    const hasFullSupGreen = isHighestAchieved || isSupMonthly80;
+                    const isSupDailyYellowCell = !hasFullSupGreen && isSupDaily70;
+                    const isSupMonthlyYellowCell = !hasFullSupGreen && isSupMonthly70;
+                    const supYellowBg = isDarkMode ? 'bg-yellow-950/45 text-yellow-100' : 'bg-yellow-100/90 text-yellow-950';
 
                     return (
                       <tr
@@ -6868,10 +6906,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                             ? isDarkMode
                               ? 'bg-emerald-950/60 text-emerald-100 ring-1 ring-inset ring-emerald-500/40'
                               : 'bg-emerald-100/80 text-emerald-950 ring-1 ring-inset ring-emerald-400/60'
-                            : isSupMonthly70
-                            ? isDarkMode
-                              ? 'bg-yellow-950/45 text-yellow-100 ring-1 ring-inset ring-yellow-500/40'
-                              : 'bg-yellow-100/90 text-yellow-950 ring-1 ring-inset ring-yellow-400/60'
                             : isEven
                             ? isDarkMode ? 'bg-slate-900/40' : 'bg-white'
                             : isDarkMode ? 'bg-slate-900/80' : 'bg-indigo-50/30'
@@ -6887,8 +6921,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                             <span className={`text-xs sm:text-[13px] ${
                               isHighestAchieved || isSupMonthly80
                                 ? (isDarkMode ? 'text-emerald-300 font-black' : 'text-emerald-950 font-black')
-                                : isSupMonthly70
-                                ? (isDarkMode ? 'text-yellow-200 font-black' : 'text-yellow-950 font-black')
                                 : (isDarkMode ? 'text-white font-black' : 'text-slate-900')
                             }`}>
                               {getCategoryDisplayName(row.categoryName)}
@@ -6901,13 +6933,17 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                             )}
                           </div>
                         </td>
-                        <td className="p-2.5 text-center font-black text-slate-700 dark:text-slate-300 border-l border-indigo-100 dark:border-indigo-950">
+                        <td className={`p-2.5 text-center font-black border-l border-indigo-100 dark:border-indigo-950 ${
+                          isSupDailyYellowCell ? supYellowBg : 'text-slate-700 dark:text-slate-300'
+                        }`}>
                           <span className="text-xs">
                             {row.dailyTarget > 0 ? `${formatWithCommas(Math.round(row.dailyTarget))} كغم` : '0'}
                           </span>
                         </td>
                         <td className={`p-2.5 text-center font-black border-l border-indigo-100 dark:border-indigo-950 ${
-                          hasSalesToday ? 'text-emerald-600 dark:text-emerald-400 font-black' : 'text-slate-400 dark:text-slate-500'
+                          isSupDailyYellowCell
+                            ? `${supYellowBg} ${hasSalesToday ? (isDarkMode ? 'text-emerald-300' : 'text-emerald-800') : ''}`
+                            : hasSalesToday ? 'text-emerald-600 dark:text-emerald-400 font-black' : 'text-slate-400 dark:text-slate-500'
                         }`}>
                           <div className="flex items-center justify-center gap-1">
                             <span className="text-xs">
@@ -6921,7 +6957,9 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                           </div>
                         </td>
                         <td className={`p-2.5 text-center border-l border-indigo-100 dark:border-indigo-950 transition-colors ${
-                          row.dailyPct < 75
+                          isSupDailyYellowCell
+                            ? supYellowBg
+                            : row.dailyPct < 75
                             ? isDarkMode ? 'bg-red-950/30' : 'bg-red-50/70'
                             : row.dailyPct > 120
                             ? isDarkMode ? 'bg-emerald-950/30' : 'bg-emerald-50/70'
@@ -6929,19 +6967,29 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         }`}>
                           {renderPercentBadge(row.dailyPct)}
                         </td>
-                        <td className="p-2.5 text-center font-black text-slate-800 dark:text-slate-200 border-l border-indigo-100 dark:border-indigo-950">
+                        <td className={`p-2.5 text-center font-black border-l border-indigo-100 dark:border-indigo-950 ${
+                          isSupMonthlyYellowCell ? supYellowBg : 'text-slate-800 dark:text-slate-200'
+                        }`}>
                           <span>{row.monthlyTarget > 0 ? `${formatWithCommas(Math.round(row.monthlyTarget))} كغم` : '0'}</span>
                         </td>
-                        <td className="p-2.5 text-center font-black text-slate-800 dark:text-slate-200 border-l border-indigo-100 dark:border-indigo-950">
+                        <td className={`p-2.5 text-center font-black border-l border-indigo-100 dark:border-indigo-950 ${
+                          isSupMonthlyYellowCell ? supYellowBg : 'text-slate-800 dark:text-slate-200'
+                        }`}>
                           <span>{row.monthlySales > 0 ? `${formatWithCommas(Math.round(row.monthlySales))} كغم` : '0'}</span>
                         </td>
-                        <td className="p-2.5 text-center font-black text-amber-700 dark:text-amber-400 border-l border-indigo-100 dark:border-indigo-950">
+                        <td className={`p-2.5 text-center font-black border-l border-indigo-100 dark:border-indigo-950 ${
+                          isSupMonthlyYellowCell
+                            ? (isDarkMode ? 'bg-yellow-950/45 text-amber-300' : 'bg-yellow-100/90 text-amber-800')
+                            : 'text-amber-700 dark:text-amber-400'
+                        }`}>
                           <span className="text-xs">
                             {row.remainingMonthly > 0 ? `${formatWithCommas(Math.round(row.remainingMonthly))} كغم` : '0'}
                           </span>
                         </td>
                         <td className={`p-2.5 text-center transition-colors ${
-                          row.monthlyPct < 75
+                          isSupMonthlyYellowCell
+                            ? supYellowBg
+                            : row.monthlyPct < 75
                             ? isDarkMode ? 'bg-red-950/30' : 'bg-red-50/70'
                             : row.monthlyPct > 120
                             ? isDarkMode ? 'bg-emerald-950/30' : 'bg-emerald-50/70'
