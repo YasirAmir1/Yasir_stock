@@ -118,6 +118,10 @@ export interface SalesEntry {
   dateString: string;
   isGift?: boolean;            // هل السطر هدية مجانية ترويجية
   giftPromotionId?: string;   // معرف عرض الهدية المرتبط إن وجد
+  discountPercent?: number;    // نسبة التخفيض % المطبقة على سعر القطعة (للمفرد فقط)
+  originalUnitPrice?: number;  // سعر القطعة الأصلي قبل التخفيض
+  discountedUnitPrice?: number; // سعر القطعة بعد التخفيض
+  discountPromotionId?: string; // معرف عرض التخفيض المطبق إن وجد
   status?: 'active' | 'cancelled'; // حالة الطلب
 }
 
@@ -195,6 +199,22 @@ export interface GiftPromotion {
   endDate: string;               // تاريخ انتهاء التنفيذ (YYYY-MM-DD)
   notes?: string;                // ملاحظات إضافية
   isActive?: boolean;            // حالة التفعيل (مفعل أم معطل)
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface DiscountPromotion {
+  id: string;
+  productCode: string;           // كود المنتج المشمول بالتخفيض
+  productName?: string;          // اسم المنتج (اختياري أو مستخرج من الكتالوج)
+  minQuantity: number;           // العدد المطلوب من (بالقطع)
+  maxQuantity: number;           // العدد المطلوب إلى (بالقطع)
+  discountPercent: number;       // نسبة التخفيض % من سعر القطعة
+  customerType: 'مفرد' | 'جملة'; // مفرد لفواتير المفرد فقط، أو جملة لفواتير الجملة فقط
+  startDate?: string;            // تاريخ بدء التنفيذ (YYYY-MM-DD)
+  endDate?: string;              // تاريخ انتهاء التنفيذ (YYYY-MM-DD)
+  isActive?: boolean;            // حالة التفعيل (مفعل أم معطل)
+  notes?: string;
   createdAt?: number;
   updatedAt?: number;
 }

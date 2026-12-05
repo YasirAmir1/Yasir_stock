@@ -262,7 +262,7 @@ export const UnsuccessfulVisitModal: React.FC<UnsuccessfulVisitModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-150"
-      onClick={triggerBlockedCloseWarning}
+      onClick={() => { if (!isSubmitting) onClose(); }}
       dir="rtl"
     >
       <div

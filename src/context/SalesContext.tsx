@@ -26,8 +26,20 @@ import {
   DelegateSalesStatsBreakdown,
   PowerSavingSyncConfig,
   DebtItem,
-  UnlockedDebtRecord
+  UnlockedDebtRecord,
+  DiscountPromotion
 } from '../types';
+import {
+  DEFAULT_RETAIL_DISCOUNT_PROMOTIONS,
+  DEFAULT_WHOLESALE_DISCOUNT_PROMOTIONS,
+  DEFAULT_ALL_DISCOUNT_PROMOTIONS,
+  findMatchingDiscountPromotion,
+  calculateDiscountedPiecePrice,
+  getEffectiveEntryUnitPrice,
+  isRetailPriceMode,
+  getBaghdadDateYMD,
+  getDiscountEndDec29YMD
+} from '../utils/discountUtils';
 import {
   uploadExcelToSupabaseStorage,
   uploadInvoiceImageToSupabaseStorage,
@@ -426,6 +438,11 @@ interface SalesContextType {
   addGiftPromotion: (gift: Omit<GiftPromotion, 'id' | 'createdAt'>) => Promise<void>;
   updateGiftPromotion: (id: string, updatedData: Partial<GiftPromotion>) => Promise<void>;
   deleteGiftPromotion: (id: string) => Promise<void>;
+  discountPromotions: DiscountPromotion[];
+  addDiscountPromotion: (discount: Omit<DiscountPromotion, 'id' | 'createdAt'>) => Promise<void>;
+  updateDiscountPromotion: (id: string, updatedData: Partial<DiscountPromotion>) => Promise<void>;
+  deleteDiscountPromotion: (id: string) => Promise<void>;
+  bulkUpdateDiscountDates: (customerType: 'الكل' | 'مفرد' | 'جملة', startDate: string, endDate: string) => Promise<void>;
   prefilledEntryData: { customerCode: string, customerName: string, customerAddress: string, customerType?: 'مفرد' | 'جملة', customerInvoiceType?: 'مفرد' | 'جملة', lastInvoiceToday?: Partial<SalesEntry>, isEditing?: boolean } | null;
   showQuickAdd: boolean;
   setPrefilledEntryData: (data: { customerCode: string, customerName: string, customerAddress: string, customerType?: 'مفرد' | 'جملة', customerInvoiceType?: 'مفرد' | 'جملة', lastInvoiceToday?: Partial<SalesEntry>, isEditing?: boolean } | null) => void;
@@ -3507,6 +3524,399 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setUserMessage('تم حذف عرض الهدية بنجاح 🗑️🎁');
   };
 
+  const getDefaultDiscountDateRange = () => {
+    const start = getBaghdadDateYMD();
+    const end = getDiscountEndDec29YMD(start);
+    return { start, end };
+  };
+
+  // Percentage Quantity Discount Promotions (عروض تخفيض الأسعار % للمفرد والجملة)
+  const [discountPromotions, setDiscountPromotions] = useState<DiscountPromotion[]>(() => {
+    const { start, end } = getDefaultDiscountDateRange();
+    const dec29AppliedLocal = (() => {
+      try {
+        return localStorage.getItem('app_discount_dec29_v1') === '1';
+      } catch {
+        return false;
+      }
+    })();
+    try {
+      const saved = localStorage.getItem('app_discount_promotions');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((d: DiscountPromotion) => ({
+            ...d,
+            startDate: d.startDate || start,
+            endDate: dec29AppliedLocal ? (d.endDate || end) : end,
+          }));
+        }
+      }
+    } catch {}
+    return DEFAULT_ALL_DISCOUNT_PROMOTIONS.map((item) => ({
+      ...item,
+      startDate: item.startDate || start,
+      endDate: item.endDate || end,
+    }));
+  });
+
+  const discountSeedAttemptedRef = useRef<boolean>(false);
+  const discountWholesaleSeedAttemptedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (isPowerSavingMode || isFirestoreQuotaExceeded) return;
+    let isCancelled = false;
+    let unsub: (() => void) | null = null;
+
+    const timer = setTimeout(() => {
+      if (isCancelled) return;
+      unsub = safeOnSnapshot(
+        collection(db, 'discount_promotions'),
+        async (snapshot: any) => {
+          if (isCancelled) return;
+          const { start: defaultStart, end: defaultEnd } = getDefaultDiscountDateRange();
+          const list: DiscountPromotion[] = [];
+          if (!snapshot.empty) {
+            snapshot.forEach((docSnap: any) => {
+              const data = docSnap.data() as DiscountPromotion;
+              if (data) {
+                list.push({
+                  ...data,
+                  id: docSnap.id,
+                  customerType: data.customerType === 'جملة' ? 'جملة' : 'مفرد',
+                });
+              }
+            });
+
+            const hasWholesaleInSnapshot = list.some((d) => d.customerType === 'جملة');
+            const hasMissingDates = list.some((d) => !d.startDate || !d.endDate);
+            const needsDec29Check = list.some((d) => d.endDate !== defaultEnd);
+
+            if ((!hasWholesaleInSnapshot || hasMissingDates || needsDec29Check) && !discountWholesaleSeedAttemptedRef.current) {
+              discountWholesaleSeedAttemptedRef.current = true;
+              try {
+                const seedRef = doc(db, 'settings', 'discount_promotions_seed');
+                const seedSnap = await getDoc(seedRef);
+                const seedData = seedSnap.exists() ? seedSnap.data() : {};
+                const needsWholesaleSeed = !hasWholesaleInSnapshot && !seedData?.seededWholesaleV1;
+                const needsDateBackfill = hasMissingDates && !seedData?.backfilledDatesV1;
+                const needsDec29Migration = !seedData?.dec29EndDateV1 && needsDec29Check;
+
+                if (needsWholesaleSeed || needsDateBackfill || needsDec29Migration) {
+                  const nowTs = Date.now();
+                  const batch = writeBatch(db);
+                  let updatedList = [...list];
+
+                  if (needsDateBackfill || needsDec29Migration) {
+                    updatedList = updatedList.map((existing) => {
+                      const shouldSetStart = !existing.startDate;
+                      const shouldSetEnd = !existing.endDate || (needsDec29Migration && existing.endDate !== defaultEnd);
+                      if (shouldSetStart || shouldSetEnd) {
+                        const patchDates = {
+                          startDate: existing.startDate || defaultStart,
+                          endDate: needsDec29Migration ? defaultEnd : (existing.endDate || defaultEnd),
+                          updatedAt: nowTs,
+                        };
+                        batch.set(doc(db, 'discount_promotions', existing.id), cleanFirestoreData(patchDates), { merge: true });
+                        return { ...existing, ...patchDates };
+                      }
+                      return existing;
+                    });
+                  }
+
+                  if (needsWholesaleSeed) {
+                    DEFAULT_WHOLESALE_DISCOUNT_PROMOTIONS.forEach((item) => {
+                      const fullItem: DiscountPromotion = {
+                        ...item,
+                        customerType: 'جملة',
+                        startDate: item.startDate || defaultStart,
+                        endDate: defaultEnd,
+                        createdAt: nowTs,
+                        updatedAt: nowTs,
+                      };
+                      batch.set(doc(db, 'discount_promotions', item.id), cleanFirestoreData(fullItem));
+                      updatedList.push(fullItem);
+                    });
+                  }
+
+                  batch.set(
+                    seedRef,
+                    {
+                      seededV1: true,
+                      seededWholesaleV1: true,
+                      backfilledDatesV1: true,
+                      dec29EndDateV1: true,
+                      seededWholesaleAt: nowTs,
+                    },
+                    { merge: true }
+                  );
+                  await batch.commit();
+                  if (!isCancelled) {
+                    setDiscountPromotions(updatedList);
+                    try {
+                      localStorage.setItem('app_discount_promotions', JSON.stringify(updatedList));
+                      localStorage.setItem('app_discount_dec29_v1', '1');
+                    } catch {}
+                  }
+                  return;
+                }
+              } catch (wsSeedErr) {
+                console.error('Error seeding wholesale discount promotions:', wsSeedErr);
+              }
+            }
+
+            setDiscountPromotions(list);
+            try {
+              localStorage.setItem('app_discount_promotions', JSON.stringify(list));
+              localStorage.setItem('app_discount_dec29_v1', '1');
+            } catch {}
+          } else if (!discountSeedAttemptedRef.current) {
+            discountSeedAttemptedRef.current = true;
+            try {
+              const seedRef = doc(db, 'settings', 'discount_promotions_seed');
+              const seedSnap = await getDoc(seedRef);
+              if (!seedSnap.exists() || !seedSnap.data()?.seededV1) {
+                const nowTs = Date.now();
+                const batch = writeBatch(db);
+                const seededList: DiscountPromotion[] = DEFAULT_ALL_DISCOUNT_PROMOTIONS.map((item) => {
+                  const fullItem: DiscountPromotion = {
+                    ...item,
+                    startDate: item.startDate || defaultStart,
+                    endDate: item.endDate || defaultEnd,
+                    createdAt: nowTs,
+                    updatedAt: nowTs,
+                  };
+                  batch.set(doc(db, 'discount_promotions', item.id), cleanFirestoreData(fullItem));
+                  return fullItem;
+                });
+                batch.set(
+                  seedRef,
+                  { seededV1: true, seededWholesaleV1: true, backfilledDatesV1: true, dec29EndDateV1: true, seededAt: nowTs },
+                  { merge: true }
+                );
+                await batch.commit();
+                if (!isCancelled) {
+                  setDiscountPromotions(seededList);
+                  try {
+                    localStorage.setItem('app_discount_promotions', JSON.stringify(seededList));
+                    localStorage.setItem('app_discount_dec29_v1', '1');
+                  } catch {}
+                }
+              } else {
+                setDiscountPromotions([]);
+                try {
+                  localStorage.setItem('app_discount_promotions', JSON.stringify([]));
+                } catch {}
+              }
+            } catch (seedErr) {
+              console.error('Error seeding discount promotions:', seedErr);
+            }
+          } else {
+            setDiscountPromotions([]);
+            try {
+              localStorage.setItem('app_discount_promotions', JSON.stringify([]));
+            } catch {}
+          }
+        },
+        (err: any) => {
+          handleFirestoreError(err, 'discount_promotions');
+        },
+        'discount_promotions'
+      );
+    }, 1500);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+      if (unsub) {
+        try { unsub(); } catch {}
+      }
+    };
+  }, [isPowerSavingMode, isFirestoreQuotaExceeded]);
+
+  const addDiscountPromotion = async (discountData: Omit<DiscountPromotion, 'id' | 'createdAt'>) => {
+    const newId = `disc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const { start: defaultStart, end: defaultEnd } = getDefaultDiscountDateRange();
+    const resolvedCustomerType: 'مفرد' | 'جملة' = discountData.customerType === 'جملة' ? 'جملة' : 'مفرد';
+    const newDiscount: DiscountPromotion = {
+      ...discountData,
+      customerType: resolvedCustomerType,
+      startDate: discountData.startDate || defaultStart,
+      endDate: discountData.endDate || defaultEnd,
+      id: newId,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+
+    setDiscountPromotions(prev => {
+      const next = [newDiscount, ...prev];
+      try {
+        localStorage.setItem('app_discount_promotions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    try {
+      const docRef = doc(db, 'discount_promotions', newId);
+      await setDoc(docRef, cleanFirestoreData(newDiscount));
+    } catch (err) {
+      console.error('Error adding discount promotion to Firestore:', err);
+    }
+
+    setUserMessage(`تمت إضافة عرض التخفيض (${discountData.discountPercent}% - ${resolvedCustomerType}) للمنتج (${discountData.productCode}) بنجاح 🏷️✅`);
+  };
+
+  const updateDiscountPromotion = async (id: string, updatedData: Partial<DiscountPromotion>) => {
+    const updatePayload: Partial<DiscountPromotion> = {
+      ...updatedData,
+      ...(updatedData.customerType ? { customerType: updatedData.customerType === 'جملة' ? 'جملة' : 'مفرد' } : {}),
+      updatedAt: Date.now(),
+    };
+    const cleaned = cleanFirestoreData(updatePayload);
+    setDiscountPromotions(prev => {
+      const next = prev.map(d => (d.id === id ? { ...d, ...updatePayload } : d));
+      try {
+        localStorage.setItem('app_discount_promotions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    try {
+      const docRef = doc(db, 'discount_promotions', id);
+      await setDoc(docRef, cleaned, { merge: true });
+    } catch (err) {
+      console.error('Error updating discount promotion in Firestore:', err);
+    }
+
+    setUserMessage('تم تحديث بيانات عرض التخفيض بنجاح 🏷️✨');
+  };
+
+  const bulkUpdateDiscountDates = async (
+    customerType: 'الكل' | 'مفرد' | 'جملة',
+    startDate: string,
+    endDate: string
+  ) => {
+    if (!startDate || !endDate) return;
+    const nowTs = Date.now();
+    const targetDocs: DiscountPromotion[] = [];
+
+    setDiscountPromotions(prev => {
+      const next = prev.map(d => {
+        const dType = d.customerType === 'جملة' ? 'جملة' : 'مفرد';
+        if (customerType === 'الكل' || dType === customerType) {
+          const updated = { ...d, startDate, endDate, updatedAt: nowTs };
+          targetDocs.push(updated);
+          return updated;
+        }
+        return d;
+      });
+      try {
+        localStorage.setItem('app_discount_promotions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    if (targetDocs.length === 0) return;
+
+    try {
+      const batch = writeBatch(db);
+      targetDocs.forEach((d) => {
+        batch.set(
+          doc(db, 'discount_promotions', d.id),
+          cleanFirestoreData({ startDate, endDate, updatedAt: nowTs }),
+          { merge: true }
+        );
+      });
+      await batch.commit();
+    } catch (err) {
+      console.error('Error bulk updating discount dates in Firestore:', err);
+    }
+
+    const label = customerType === 'الكل' ? 'جميع العروض' : customerType === 'جملة' ? 'عروض الجملة' : 'عروض المفرد';
+    setUserMessage(`تم تحديث تاريخ (${label}) من ${startDate} إلى ${endDate} بنجاح 📅✅`);
+  };
+
+  const deleteDiscountPromotion = async (id: string) => {
+    setDiscountPromotions(prev => {
+      const next = prev.filter(d => d.id !== id);
+      try {
+        localStorage.setItem('app_discount_promotions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    try {
+      const docRef = doc(db, 'discount_promotions', id);
+      await deleteDoc(docRef);
+    } catch (err) {
+      console.error('Error deleting discount promotion from Firestore:', err);
+    }
+
+    setUserMessage('تم حذف عرض التخفيض بنجاح 🗑️🏷️');
+  };
+
+  const resolveDiscountFields = useCallback((
+    entryLike: {
+      productName: string;
+      quantity: number;
+      priceMode?: 'retail' | 'wholesale';
+      customerType?: string;
+      isGift?: boolean;
+    }
+  ): Pick<SalesEntry, 'discountPercent' | 'originalUnitPrice' | 'discountedUnitPrice' | 'discountPromotionId'> => {
+    if (entryLike.isGift) {
+      return {
+        discountPercent: 0,
+        originalUnitPrice: 0,
+        discountedUnitPrice: 0,
+        discountPromotionId: ''
+      };
+    }
+
+    const normName = (entryLike.productName || '').trim().toLowerCase();
+    const prod = productsList.find(p => (p.productName || '').trim().toLowerCase() === normName);
+    if (!prod) {
+      return {
+        discountPercent: 0,
+        originalUnitPrice: 0,
+        discountedUnitPrice: 0,
+        discountPromotionId: ''
+      };
+    }
+
+    const targetMode: 'retail' | 'wholesale' = isRetailPriceMode(entryLike.priceMode, entryLike.customerType)
+      ? 'retail'
+      : 'wholesale';
+
+    const matchedTier = findMatchingDiscountPromotion(
+      discountPromotions,
+      prod.productCode,
+      prod.productName,
+      Number(entryLike.quantity) || 0,
+      targetMode
+    );
+
+    const baseRt = typeof prod.retailPrice === 'string' ? parseArabicNumber(prod.retailPrice) : Number(prod.retailPrice) || 0;
+    const baseWs = typeof prod.wholesalePrice === 'string' ? parseArabicNumber(prod.wholesalePrice) : Number(prod.wholesalePrice) || 0;
+    const baseUnitPrice = targetMode === 'wholesale' ? (baseWs > 0 ? baseWs : baseRt) : (baseRt > 0 ? baseRt : baseWs);
+
+    if (!matchedTier || baseUnitPrice <= 0) {
+      return {
+        discountPercent: 0,
+        originalUnitPrice: baseUnitPrice,
+        discountedUnitPrice: baseUnitPrice,
+        discountPromotionId: ''
+      };
+    }
+
+    return {
+      discountPercent: matchedTier.discountPercent,
+      originalUnitPrice: baseUnitPrice,
+      discountedUnitPrice: calculateDiscountedPiecePrice(baseUnitPrice, matchedTier.discountPercent),
+      discountPromotionId: matchedTier.id
+    };
+  }, [productsList, discountPromotions]);
+
   // Strict Data Retention Policy:
   // Invoices and sales entries are NEVER deleted automatically.
   // Records in current month tables remain intact throughout the month,
@@ -4634,18 +5044,36 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const alreadyUpdatedIndex = updatedEntries.findIndex(e => e.id === existing.id);
         if (alreadyUpdatedIndex >= 0) {
            const prevUpd = updatedEntries[alreadyUpdatedIndex];
+           const mergedQty = prevUpd.quantity + data.quantity;
+           const discFields = resolveDiscountFields({
+             productName: prevUpd.productName,
+             quantity: mergedQty,
+             priceMode: prevUpd.priceMode,
+             customerType: prevUpd.customerType,
+             isGift: prevUpd.isGift
+           });
            updatedEntries[alreadyUpdatedIndex] = {
              ...prevUpd,
-             quantity: prevUpd.quantity + data.quantity,
+             quantity: mergedQty,
              enteredQuantity: (prevUpd.enteredQuantity || 0) + (data.enteredQuantity || 0),
-             totalWeightKg: prevUpd.totalWeightKg + data.totalWeightKg
+             totalWeightKg: prevUpd.totalWeightKg + data.totalWeightKg,
+             ...discFields
            };
         } else {
+           const mergedQty = existing.quantity + data.quantity;
+           const discFields = resolveDiscountFields({
+             productName: existing.productName,
+             quantity: mergedQty,
+             priceMode: existing.priceMode,
+             customerType: existing.customerType,
+             isGift: existing.isGift
+           });
            updatedEntries.push({
              ...existing,
-             quantity: existing.quantity + data.quantity,
+             quantity: mergedQty,
              enteredQuantity: (existing.enteredQuantity || 0) + (data.enteredQuantity || 0),
-             totalWeightKg: existing.totalWeightKg + data.totalWeightKg
+             totalWeightKg: existing.totalWeightKg + data.totalWeightKg,
+             ...discFields
            });
         }
       } else {
@@ -4657,15 +5085,31 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
         if (alreadyNewIndex >= 0) {
            const prevNew = newCommittedEntries[alreadyNewIndex];
+           const mergedQty = prevNew.quantity + data.quantity;
+           const discFields = resolveDiscountFields({
+             productName: prevNew.productName,
+             quantity: mergedQty,
+             priceMode: prevNew.priceMode,
+             customerType: prevNew.customerType,
+             isGift: prevNew.isGift
+           });
            newCommittedEntries[alreadyNewIndex] = {
              ...prevNew,
-             quantity: prevNew.quantity + data.quantity,
+             quantity: mergedQty,
              enteredQuantity: (prevNew.enteredQuantity || 0) + (data.enteredQuantity || 0),
-             totalWeightKg: prevNew.totalWeightKg + data.totalWeightKg
+             totalWeightKg: prevNew.totalWeightKg + data.totalWeightKg,
+             ...discFields
            };
         } else {
            const id = `${now}_${idx}_${Math.random().toString(36).substr(2, 5)}`;
-           newCommittedEntries.push({ ...data, id, timestamp: now });
+           const discFields = resolveDiscountFields({
+             productName: data.productName,
+             quantity: data.quantity,
+             priceMode: data.priceMode,
+             customerType: data.customerType,
+             isGift: data.isGift
+           });
+           newCommittedEntries.push({ ...data, ...discFields, id, timestamp: now });
         }
       }
     });
@@ -4753,8 +5197,27 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const newStatus = updatedData.status;
     const isCancelling = newStatus === 'cancelled' && entry.status !== 'cancelled';
+
+    let finalPatch: Partial<SalesEntry> = { ...updatedData };
+    if (
+      updatedData.quantity !== undefined ||
+      updatedData.productName !== undefined ||
+      updatedData.priceMode !== undefined ||
+      updatedData.customerType !== undefined ||
+      updatedData.isGift !== undefined
+    ) {
+      const mergedEntry = { ...entry, ...updatedData };
+      const discFields = resolveDiscountFields({
+        productName: mergedEntry.productName,
+        quantity: Number(mergedEntry.quantity) || 0,
+        priceMode: mergedEntry.priceMode,
+        customerType: mergedEntry.customerType,
+        isGift: mergedEntry.isGift
+      });
+      finalPatch = { ...finalPatch, ...discFields };
+    }
     
-    const cleaned = cleanFirestoreData(updatedData);
+    const cleaned = cleanFirestoreData(finalPatch);
     setSalesEntries(prev => prev.map(e => e.id === id ? { ...e, ...cleaned } : e));
     setAllSalesEntries(prev => prev.map(e => e.id === id ? { ...e, ...cleaned } : e));
     
@@ -5744,7 +6207,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const retailSalesPrice = retailEntries.reduce((sum, e) => {
         if (e.isGift) return sum;
         const prod = productsList.find((p) => p.productName === e.productName);
-        const price = prod ? (prod.retailPrice || 0) : 0;
+        const price = getEffectiveEntryUnitPrice(e, prod, 'retail');
         return sum + price * (Number(e.quantity) || 0);
       }, 0);
 
@@ -5757,7 +6220,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const wholesaleSalesPrice = wholesaleEntries.reduce((sum, e) => {
         if (e.isGift) return sum;
         const prod = productsList.find((p) => p.productName === e.productName);
-        const price = prod ? (prod.wholesalePrice || 0) : 0;
+        const price = getEffectiveEntryUnitPrice(e, prod, 'wholesale');
         return sum + price * (Number(e.quantity) || 0);
       }, 0);
 
@@ -5789,7 +6252,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const dRetailPrice = delRetail.reduce((sum, e) => {
           if (e.isGift) return sum;
           const prod = productsList.find((p) => p.productName === e.productName);
-          const price = prod ? (prod.retailPrice || 0) : 0;
+          const price = getEffectiveEntryUnitPrice(e, prod, 'retail');
           return sum + price * (Number(e.quantity) || 0);
         }, 0);
 
@@ -5800,7 +6263,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const dWholesalePrice = delWholesale.reduce((sum, e) => {
           if (e.isGift) return sum;
           const prod = productsList.find((p) => p.productName === e.productName);
-          const price = prod ? (prod.wholesalePrice || 0) : 0;
+          const price = getEffectiveEntryUnitPrice(e, prod, 'wholesale');
           return sum + price * (Number(e.quantity) || 0);
         }, 0);
 
@@ -6034,6 +6497,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addGiftPromotion,
         updateGiftPromotion,
         deleteGiftPromotion,
+        discountPromotions,
+        addDiscountPromotion,
+        updateDiscountPromotion,
+        deleteDiscountPromotion,
+        bulkUpdateDiscountDates,
         syncData: syncPendingEntries,
         prefilledEntryData,
         showQuickAdd,

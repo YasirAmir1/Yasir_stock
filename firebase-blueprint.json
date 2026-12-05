@@ -382,6 +382,27 @@
         "unlockedBy": { "type": "string" },
         "unlockedAt": { "type": "number" }
       }
+    },
+    "discount_promotion": {
+      "title": "Percentage Discount Promotion",
+      "description": "Quantity-based percentage piece-price discount offer scoped to either retail (مفرد) or wholesale (جملة) with active date window",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productCode": { "type": "string" },
+        "productName": { "type": "string" },
+        "minQuantity": { "type": "number" },
+        "maxQuantity": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "customerType": { "type": "string", "enum": ["مفرد", "جملة"] },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "productCode", "minQuantity", "maxQuantity", "discountPercent", "customerType"]
     }
   },
   "firestore": {
@@ -556,6 +577,14 @@
     "/unlocked_debts/{unlockId}": {
       "schema": "unlocked_debt",
       "description": "Customers listed in debts table manually unlocked via the Open button",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/discount_promotions/{promoId}": {
+      "schema": "discount_promotion",
+      "description": "Admin-managed percentage discount offers for retail and wholesale invoices",
       "allow": {
         "read": "true",
         "write": "true"

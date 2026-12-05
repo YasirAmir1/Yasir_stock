@@ -46,8 +46,7 @@ export const GlobalDialogModal: React.FC = () => {
       className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200" 
       dir="rtl"
       onClick={() => {
-        // If alert, clicking outside can dismiss
-        if (!isConfirm) handleClose(true);
+        handleClose(!isConfirm);
       }}
     >
       <div 

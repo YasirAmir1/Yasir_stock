@@ -29,7 +29,7 @@ export const RepresentativeBroadcastAlertModal: React.FC<RepresentativeBroadcast
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200" onClick={() => onAcknowledge(alert.id)}>
       <div
         className={`w-full max-w-md rounded-3xl border-2 shadow-2xl p-5 sm:p-6 text-right space-y-4 relative overflow-hidden transition-all animate-in zoom-in-95 duration-200 ${
           isDarkMode

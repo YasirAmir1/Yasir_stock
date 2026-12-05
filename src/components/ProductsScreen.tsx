@@ -12,6 +12,11 @@ import { GiftsManagementTable } from './GiftsManagementTable';
 import { StoreNotificationsModal } from './StoreNotificationsModal';
 import { AdminProductDemandPanel } from './AdminProductDemandPanel';
 import {
+  getProductDiscountTiers,
+  findMatchingDiscountPromotion,
+  calculateDiscountedPiecePrice,
+} from '../utils/discountUtils';
+import {
   getLastKnownGpsTrackingStatus,
   getLastKnownRepCoords,
   isFieldRepresentativeUser,
@@ -191,6 +196,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     addGiftPromotion,
     updateGiftPromotion,
     deleteGiftPromotion,
+    discountPromotions = [],
+    addDiscountPromotion,
+    updateDiscountPromotion,
+    deleteDiscountPromotion,
+    bulkUpdateDiscountDates,
     addToast,
     inventoryLogs = [],
     deleteInventoryLog,
@@ -1334,7 +1344,9 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       }
 
       const price = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
-      totalAmount += (price * q);
+      const matchedDisc = findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, q, priceMode);
+      const effectivePrice = calculateDiscountedPiecePrice(price, matchedDisc?.discountPercent || 0);
+      totalAmount += (effectivePrice * q);
       itemCount += 1;
       uniqueProducts.add(prod.productName);
 
@@ -1350,7 +1362,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       cartItemCount,
       uniqueCount: uniqueProducts.size,
     };
-  }, [selectedQuantities, productsList, entryModes, priceMode]);
+  }, [selectedQuantities, productsList, entryModes, priceMode, discountPromotions]);
 
   const liveInvoiceItems = useMemo(() => {
     const items: {
@@ -1361,6 +1373,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       enteredQty: number;
       totalPieces: number;
       cartonQuantity: number;
+      originalUnitPiecePrice: number;
+      discountPercent: number;
       unitPiecePrice: number;
       displayUnitPrice: number;
       lineTotal: number;
@@ -1395,6 +1409,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           enteredQty: q,
           totalPieces,
           cartonQuantity: upc,
+          originalUnitPiecePrice: unitPiecePrice,
+          discountPercent: 0,
           unitPiecePrice,
           displayUnitPrice,
           lineTotal: unitPiecePrice * totalPieces,
@@ -1410,7 +1426,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       const { totalUnits, unitsPerCarton } = getProductLiveStock(prod);
       const upc = Number(prod.cartonQuantity || unitsPerCarton) || 12;
       const totalPieces = entryUnit === 'carton' ? q * upc : q;
-      const unitPiecePrice = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
+      const originalUnitPiecePrice = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
+      const matchedDisc = findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, totalPieces, priceMode);
+      const discountPercent = matchedDisc?.discountPercent || 0;
+      const unitPiecePrice = calculateDiscountedPiecePrice(originalUnitPiecePrice, discountPercent);
       const displayUnitPrice = entryUnit === 'carton' ? unitPiecePrice * upc : unitPiecePrice;
       const wGrams = Math.round(Number(prod.pieceWeightKg) * 1000) || 0;
       const effectiveAvailable = prod.isAvailable === false ? 0 : totalUnits;
@@ -1423,6 +1442,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         enteredQty: q,
         totalPieces,
         cartonQuantity: upc,
+        originalUnitPiecePrice,
+        discountPercent,
         unitPiecePrice,
         displayUnitPrice,
         lineTotal: unitPiecePrice * totalPieces,
@@ -1435,7 +1456,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     }
 
     return items;
-  }, [selectedQuantities, productsList, selectedProductSnapshots, entryModes, priceMode, getProductLiveStock]);
+  }, [selectedQuantities, productsList, selectedProductSnapshots, entryModes, priceMode, getProductLiveStock, discountPromotions]);
 
   const prepareSave = () => {
     setErrorMessage(null);
@@ -1492,7 +1513,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       }
       
       const price = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
-      const discountedPrice = price;
+      const matchedDisc = findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, q, priceMode);
+      const discountedPrice = calculateDiscountedPiecePrice(price, matchedDisc?.discountPercent || 0);
       total += (discountedPrice * q);
       itemCount += 1;
       uniqueProducts.add(prod.productName);
@@ -1636,7 +1658,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       }
       
       const price = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
-      total += (price * q);
+      const matchedDisc = findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, q, priceMode);
+      const discPct = matchedDisc?.discountPercent || 0;
+      const effectivePrice = calculateDiscountedPiecePrice(price, discPct);
+      total += (effectivePrice * q);
       uniqueProducts.add(prod.productName);
 
       const wGrams = Math.round(Number(prod.pieceWeightKg) * 1000) || 0;
@@ -1657,7 +1682,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         customerCode: String(customerCode || '').trim(),
         customerAddress: String(customerAddress || '').trim(),
         priceMode: priceMode,
-        invoiceId: currentInvoiceId
+        invoiceId: currentInvoiceId,
+        discountPercent: discPct > 0 ? discPct : 0,
+        originalUnitPrice: discPct > 0 ? price : 0,
+        discountedUnitPrice: discPct > 0 ? effectivePrice : 0,
+        discountPromotionId: discPct > 0 && matchedDisc ? matchedDisc.id : '',
       });
     }
 
@@ -2015,12 +2044,17 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         {!isSauceUser && (
           <GiftsManagementTable
             giftPromotions={giftPromotions}
+            discountPromotions={discountPromotions}
             productsList={productsList}
             isAdmin={Boolean(isAdmin)}
             isDarkMode={isDarkMode}
             onAddGift={addGiftPromotion}
             onUpdateGift={updateGiftPromotion}
             onDeleteGift={deleteGiftPromotion}
+            onAddDiscount={addDiscountPromotion}
+            onUpdateDiscount={updateDiscountPromotion}
+            onDeleteDiscount={deleteDiscountPromotion}
+            onBulkUpdateDiscountDates={bulkUpdateDiscountDates}
             splitHeaderMode={true}
           />
         )}
@@ -2525,8 +2559,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
       {/* Confirm Dialog */}
       {showConfirmDialog && saveSummary && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className={`w-full max-w-sm rounded-2xl p-6 shadow-2xl ${isDarkMode ? 'bg-slate-800 text-white' : 'bg-white'}`}>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4" onClick={() => { if (!isSavingOrder) setShowConfirmDialog(false); }}>
+          <div className={`w-full max-w-sm rounded-2xl p-6 shadow-2xl ${isDarkMode ? 'bg-slate-800 text-white' : 'bg-white'}`} onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-black mb-3">تأكيد حفظ المنتجات</h3>
             
             {/* Status indicator inside confirm modal */}
@@ -3263,6 +3297,21 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               const { totalUnits, cartons: remainingCartons, unitsPerCarton } = getProductLiveStock(prod);
               const priceStatus = getPriceChangeStatus(prod, priceMode);
 
+              const productDiscountTiers = getProductDiscountTiers(discountPromotions, prod.productCode, prod.productName, priceMode);
+              const cardQtyValForDisc = parseInt(selectedQuantities[prod.id] || '0', 10);
+              const cardModeForDisc = entryModes[prod.id] || 'piece';
+              const cardReqPiecesForDisc = cardQtyValForDisc > 0
+                ? (cardModeForDisc === 'carton' ? cardQtyValForDisc * unitsPerCarton : cardQtyValForDisc)
+                : 0;
+              const draftCartonsForDisc = Math.max(0, parseInt(draftCartons || '0', 10) || 0);
+              const draftPiecesForDisc = Math.max(0, parseInt(draftPieces || '0', 10) || 0);
+              const activePiecesForDisc = addingQuantityId === prod.id
+                ? (draftCartonsForDisc * unitsPerCarton) + draftPiecesForDisc
+                : cardReqPiecesForDisc;
+              const activeMatchedDiscount = activePiecesForDisc > 0
+                ? findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, activePiecesForDisc, priceMode)
+                : null;
+
               return (
                 <div
                   key={prod.id || idx}
@@ -3412,6 +3461,18 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                             >
                               <span>🎁 هدية</span>
                             </button>
+                          )}
+                          {productDiscountTiers.length > 0 && (
+                            <span
+                              title={priceMode === 'wholesale' ? 'تخفيض كمية للجملة (نسبة مئوية)' : 'تخفيض كمية للمفرد (نسبة مئوية)'}
+                              className={`px-1 py-0.2 text-[8.5px] font-black rounded flex items-center gap-0.5 text-white border shadow-2xs ${
+                                priceMode === 'wholesale'
+                                  ? 'bg-purple-600 border-purple-700'
+                                  : 'bg-teal-600 border-teal-700'
+                              }`}
+                            >
+                              <span>{priceMode === 'wholesale' ? '🏷️ خصم جملة %' : '🏷️ خصم مفرد %'}</span>
+                            </span>
                           )}
                         </div>
 
@@ -3637,6 +3698,35 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                         })}
                       </div>
                     )}
+
+                    {/* نص تفاصيل تخفيضات النسبة المئوية (حسب نوع السعر: مفرد أو جملة) أسفل الصورة */}
+                    {!isEditing && productDiscountTiers.length > 0 && (
+                      <div className="w-full flex flex-wrap items-center justify-center gap-0.5 px-0.5" dir="rtl">
+                        {productDiscountTiers.map((tier, tIdx) => {
+                          const isMatchedTier = activeMatchedDiscount?.id === tier.id;
+                          return (
+                            <span
+                              key={tier.id || tIdx}
+                              className={`font-black leading-tight rounded px-1 py-0.5 border transition-colors ${
+                                isMatchedTier
+                                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                                  : priceMode === 'wholesale'
+                                    ? (isDarkMode
+                                        ? 'bg-purple-950/50 text-purple-300 border-purple-800/70'
+                                        : 'bg-purple-50/90 text-purple-800 border-purple-200/90')
+                                    : (isDarkMode
+                                        ? 'bg-teal-950/50 text-teal-300 border-teal-800/70'
+                                        : 'bg-teal-50/90 text-teal-800 border-teal-200/90')
+                              }`}
+                              style={{ fontSize: '7.5px' }}
+                              title={`${priceMode === 'wholesale' ? 'جملة' : 'مفرد'}: من ${tier.minQuantity} إلى ${tier.maxQuantity} قطعة تخفيض ${tier.discountPercent}%`}
+                            >
+                              🏷️ {tier.minQuantity}–{tier.maxQuantity}ق (-{tier.discountPercent}%)
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Compact Stats Grid */}
@@ -3712,13 +3802,34 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                                 </span>
                               </div>
                             ) : null}
-                            <span className={`font-black text-sm sm:text-base mt-0.5 ${
-                              priceStatus.hasCurrentModeChange
-                                ? (priceStatus.isIncrease ? 'text-amber-600 dark:text-amber-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold')
-                                : 'text-emerald-600 dark:text-emerald-400'
-                            }`}>
-                              {Number(priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)).toLocaleString('en-US', {maximumFractionDigits: 2})}
-                            </span>
+                            {activeMatchedDiscount ? (() => {
+                              const currentModeUnitPrice = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
+                              return (
+                                <div className="flex flex-col items-center mt-0.5">
+                                  <div className="flex items-center gap-1">
+                                    <span className="line-through text-slate-400 dark:text-slate-500 text-[9px] font-bold">
+                                      {Number(currentModeUnitPrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                                    </span>
+                                    <span className={`text-[8px] font-black px-1 rounded text-white ${
+                                      priceMode === 'wholesale' ? 'bg-purple-600' : 'bg-emerald-600'
+                                    }`}>
+                                      -{activeMatchedDiscount.discountPercent}%
+                                    </span>
+                                  </div>
+                                  <span className="font-black text-sm sm:text-base text-emerald-600 dark:text-emerald-400">
+                                    {calculateDiscountedPiecePrice(currentModeUnitPrice, activeMatchedDiscount.discountPercent).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                                  </span>
+                                </div>
+                              );
+                            })() : (
+                              <span className={`font-black text-sm sm:text-base mt-0.5 ${
+                                priceStatus.hasCurrentModeChange
+                                  ? (priceStatus.isIncrease ? 'text-amber-600 dark:text-amber-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold')
+                                  : 'text-emerald-600 dark:text-emerald-400'
+                              }`}>
+                                {Number(priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                              </span>
+                            )}
                             {priceMode === 'retail' && (
                               <span className="text-[6.5px] font-extrabold text-slate-400 dark:text-slate-500 leading-none" style={{ fontSize: '6.5px' }}>
                                 جملة: {Number(prod.wholesalePrice || 0).toLocaleString('en-US', {maximumFractionDigits: 2})}
@@ -3736,9 +3847,25 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                               {Number(priceStatus.prevCartonPrice).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
                           ) : null}
-                          <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base mt-0.5">
-                            {Number((priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
-                          </span>
+                          {activeMatchedDiscount ? (() => {
+                            const currentModeUnitPrice = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
+                            const upc = Number(prod.cartonQuantity) || 1;
+                            const discountedPiece = calculateDiscountedPiecePrice(currentModeUnitPrice, activeMatchedDiscount.discountPercent);
+                            return (
+                              <>
+                                <span className="line-through text-slate-400 dark:text-slate-500 text-[8.5px] font-bold mt-0.5">
+                                  {Number(currentModeUnitPrice * upc).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                                </span>
+                                <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base">
+                                  {Number(discountedPiece * upc).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                                </span>
+                              </>
+                            );
+                          })() : (
+                            <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base mt-0.5">
+                              {Number((priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -3851,11 +3978,25 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                               </div>
                             </div>
 
-                            {draftTotalPieces > 0 && !isDraftOversold && (
-                              <div className="mt-1.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300 text-center">
-                                الإجمالي: {draftTotalPieces} قطعة
-                              </div>
-                            )}
+                            {draftTotalPieces > 0 && !isDraftOversold && (() => {
+                              const draftMatchedDisc = findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, draftTotalPieces, priceMode);
+                              const draftBaseUnitPrice = priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0);
+                              const draftDiscPrice = draftMatchedDisc
+                                ? calculateDiscountedPiecePrice(draftBaseUnitPrice, draftMatchedDisc.discountPercent)
+                                : null;
+                              return (
+                                <div className="mt-1.5 flex flex-col items-center gap-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300 text-center">
+                                  <span>الإجمالي: {draftTotalPieces} قطعة</span>
+                                  {draftMatchedDisc && draftDiscPrice !== null && (
+                                    <span className={`px-1.5 py-0.5 rounded text-white text-[9px] ${
+                                      priceMode === 'wholesale' ? 'bg-purple-600' : 'bg-teal-600'
+                                    }`}>
+                                      🏷️ خصم {priceMode === 'wholesale' ? 'جملة' : 'مفرد'} {draftMatchedDisc.discountPercent}% — سعر القطعة: {draftDiscPrice.toLocaleString('en-US', {maximumFractionDigits: 2})} د.ع
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             {/* Inline error message & delete option if oversold */}
                             {isDraftOversold && (
@@ -4072,8 +4213,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       </div>
 
       {showImageUploadModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className={`w-full max-w-sm p-6 rounded-2xl shadow-2xl border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setShowImageUploadModal(false)}>
+          <div className={`w-full max-w-sm p-6 rounded-2xl shadow-2xl border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className={`font-black text-lg ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>إضافة صورة لمنتج</h3>
               <button onClick={() => setShowImageUploadModal(false)} className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors">
@@ -4345,10 +4486,22 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           </div>
 
                           {/* Compact Piece Price Pill */}
-                          <div className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
-                            isDarkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'
+                          <div className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 flex items-center gap-1 ${
+                            item.discountPercent > 0
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : isDarkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'
                           }`}>
-                            {item.unitPiecePrice.toLocaleString()} د.ع
+                            {item.discountPercent > 0 && (
+                              <>
+                                <span className="line-through opacity-60 text-[9px]">
+                                  {item.originalUnitPiecePrice.toLocaleString()}
+                                </span>
+                                <span className="px-1 rounded bg-emerald-600 text-white text-[8.5px]">
+                                  -{item.discountPercent}%
+                                </span>
+                              </>
+                            )}
+                            <span>{item.unitPiecePrice.toLocaleString()} د.ع</span>
                           </div>
 
                           {/* Line Total */}
@@ -4497,10 +4650,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
       {/* 🏷️ Price Changes Comparison Modal */}
       {showPriceChangesModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-in fade-in" onClick={() => setShowPriceChangesModal(false)}>
           <div className={`w-full max-w-4xl max-h-[90vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${
             isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-          }`}>
+          }`} onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div className={`p-4 border-b flex items-center justify-between gap-3 ${
               isDarkMode ? 'bg-slate-950 border-slate-800' : 'bg-slate-100 border-slate-200'

@@ -378,8 +378,8 @@ export const MonthlyWeightReport: React.FC<{
 
         {/* Modal for Admin to Edit Total Monthly Working Days */}
         {showDaysModal && isAdmin && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className={`w-full max-w-sm p-5 sm:p-6 rounded-2xl shadow-2xl border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`} dir="rtl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => { if (!isSavingDays) setShowDaysModal(false); }}>
+            <div className={`w-full max-w-sm p-5 sm:p-6 rounded-2xl shadow-2xl border ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'}`} dir="rtl" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-4 pb-2 border-b">
                 <h3 className="font-black text-base sm:text-lg text-amber-500 flex items-center gap-2">
                   <Calendar className="w-5 h-5" />

@@ -1827,10 +1827,10 @@ export const ReturnsScreen: React.FC = () => {
 
       {/* MODAL: Manual Add Item */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setShowAddModal(false)}>
           <div className={`p-6 rounded-3xl shadow-2xl w-full max-w-md border space-y-4 ${
             isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-          }`}>
+          }`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-black text-base flex items-center gap-2">
                 <Plus className="w-5 h-5 text-emerald-500" />
@@ -1908,10 +1908,10 @@ export const ReturnsScreen: React.FC = () => {
 
       {/* MODAL: Edit Delegate Daily Target (Admin Only) */}
       {isAdmin && editingDailyTargetDelegate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setEditingDailyTargetDelegate(null)}>
           <div className={`p-6 rounded-3xl shadow-2xl w-full max-w-md border space-y-4 ${
             isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-          }`}>
+          }`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-black text-base flex items-center gap-2">
                 <Pencil className="w-5 h-5 text-amber-500" />

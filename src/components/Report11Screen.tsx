@@ -8,6 +8,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 import { safeOnSnapshot, logFirestoreErrorGracefully, isGlobalQuotaExceeded } from '../lib/firestoreUtils';
 import { SalesEntry, Report11CategoryTarget, Report11Config } from '../types';
 import { formatWithCommas, parseArabicDigits } from '../utils/numberUtils';
+import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { showConfirm } from '../utils/dialogService';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
@@ -1848,11 +1849,7 @@ export const Report11Screen: React.FC = () => {
 
       const actualIqdSales = delMonthSales.reduce((sum, s) => {
         const prod = productsList.find((p) => p.productName === s.productName);
-        const price = prod
-          ? s.priceMode === 'wholesale'
-            ? prod.wholesalePrice || 0
-            : prod.retailPrice || 0
-          : 0;
+        const price = getEffectiveEntryUnitPrice(s, prod);
         return sum + price * (s.quantity || 0);
       }, 0);
 
@@ -1930,11 +1927,7 @@ export const Report11Screen: React.FC = () => {
 
         const actualIqdSales = delMonthSales.reduce((sum, s) => {
           const prod = productsList.find((p) => p.productName === s.productName);
-          const price = prod
-            ? s.priceMode === 'wholesale'
-              ? prod.wholesalePrice || 0
-              : prod.retailPrice || 0
-            : 0;
+          const price = getEffectiveEntryUnitPrice(s, prod);
           return sum + price * (s.quantity || 0);
         }, 0);
 
@@ -4410,10 +4403,10 @@ export const Report11Screen: React.FC = () => {
 
       {/* Inline Edit Modal for Admin */}
       {editingCell && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs" onClick={() => setEditingCell(null)}>
           <div className={`w-full max-w-sm p-5 rounded-2xl shadow-2xl border text-right space-y-4 animate-in zoom-in-95 ${
             isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-          }`}>
+          }`} onClick={(e) => e.stopPropagation()}>
             <div>
               <h3 className="text-sm font-black text-emerald-600 dark:text-emerald-400">
                 تعديل {editingCell.field === 'monthlyTarget' ? 'الهدف الشهري' : 'المبيعات الشهرية'}

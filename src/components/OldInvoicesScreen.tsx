@@ -24,6 +24,7 @@ import { parseArabicDigits, parseArabicNumber } from '../utils/numberUtils';
 import html2canvas from 'html2canvas-pro';
 import { captureInvoiceToBlob, shareOrDownloadInvoice } from '../utils/invoiceCapture';
 import { printInvoiceDirectly } from '../utils/directInvoicePrint';
+import { getEffectiveEntryPriceInfo, getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { 
   FileText, 
   Search, 
@@ -727,9 +728,7 @@ export const OldInvoicesScreen: React.FC = () => {
       grp.totalWeight += (entry.totalWeightKg || 0);
 
       const prod = productsByNameMap.get(entry.productName);
-      const unitPrice = prod 
-        ? (mode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) 
-        : 0;
+      const unitPrice = getEffectiveEntryUnitPrice(entry, prod, mode);
       grp.totalAmount += (unitPrice * (entry.quantity || 0));
     });
 
@@ -823,7 +822,8 @@ export const OldInvoicesScreen: React.FC = () => {
     inv.entries.forEach((e, idx) => {
       const isGift = Boolean(e.isGift);
       const prod = productsList.find(p => p.productName === e.productName);
-      const price = prod && !isGift ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+      const priceInfo = getEffectiveEntryPriceInfo(e, prod);
+      const price = isGift ? 0 : priceInfo.effectiveUnitPrice;
       const rowPrice = price * e.quantity;
       totalPrice += rowPrice;
       
@@ -857,7 +857,7 @@ export const OldInvoicesScreen: React.FC = () => {
             ${idx + 1}
           </td>
           <td style="padding: 7px 4px; text-align: right; font-size: 12px; font-weight: bold; line-height: 1.25; color: #000; width: 42%;">
-            ${isGift ? '<span style="color: #b45309;">[هدية] </span>' : ''}${e.productName}
+            ${isGift ? '<span style="color: #b45309;">[هدية] </span>' : ''}${e.productName}${!isGift && priceInfo.discountPercent > 0 ? `<span style="color: #047857; font-size: 10px;"> (خصم ${priceInfo.discountPercent}%)</span>` : ''}
           </td>
           <td style="padding: 7px 2px; text-align: center; font-size: 12px; line-height: 1.2; width: 25%;">
             <div style="font-weight: 900; color: #000;">${qtyMain}</div>
@@ -980,6 +980,9 @@ export const OldInvoicesScreen: React.FC = () => {
         entryUnit: e.entryUnit,
         isGift: Boolean(e.isGift),
         priceMode: e.priceMode,
+        discountPercent: e.discountPercent,
+        originalUnitPrice: e.originalUnitPrice,
+        discountedUnitPrice: e.discountedUnitPrice,
       })),
       productsList,
     });
@@ -1079,9 +1082,7 @@ export const OldInvoicesScreen: React.FC = () => {
 
       if (!entry.isGift) {
         const prod = productsList.find(p => p.productName === entry.productName);
-        const unitPrice = prod 
-          ? (mode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) 
-          : 0;
+        const unitPrice = getEffectiveEntryUnitPrice(entry, prod, mode);
         grp.totalAmount += (unitPrice * (entry.quantity || 0));
       }
     });
@@ -1102,9 +1103,7 @@ export const OldInvoicesScreen: React.FC = () => {
       inv.entries.forEach(e => {
         if (e.isGift) return; // skip gifts
         const prod = productsList.find(p => p.productName === e.productName);
-        const unitPrice = prod 
-          ? (inv.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) 
-          : 0;
+        const unitPrice = getEffectiveEntryUnitPrice(e, prod, inv.priceMode);
         data.push({
           'تاريخ الفاتورة': inv.dateString,
           'اسم المندوب': inv.delegateName,
@@ -1226,7 +1225,7 @@ export const OldInvoicesScreen: React.FC = () => {
       item.totalWeight += (entry.totalWeightKg || 0);
 
       const prod = productsList.find((p) => p.productName === entry.productName);
-      const price = prod ? (entry.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+      const price = getEffectiveEntryUnitPrice(entry, prod);
       item.totalAmount += (price * (entry.quantity || 0));
 
       if (entry.dateString) {
@@ -2393,20 +2392,15 @@ export const OldInvoicesScreen: React.FC = () => {
               return 0;
             };
 
-            const getEntryUnitPrice = (entry: SalesEntry) => {
-              if (entry.isGift) return 0;
+            const getEntryPriceInfo = (entry: SalesEntry) => {
               const prod = findProduct(entry);
-              if (!prod) return 0;
-              const isWholesale = Boolean(
-                entry.priceMode === 'wholesale' ||
-                (entry.priceMode as unknown as string) === 'جملة' ||
-                inv.priceMode === 'wholesale' ||
-                entry.customerType === 'جملة' ||
-                entries[0]?.customerType === 'جملة'
-              );
-              const ws = typeof prod.wholesalePrice === 'string' ? parseArabicNumber(prod.wholesalePrice) : Number(prod.wholesalePrice) || 0;
-              const rt = typeof prod.retailPrice === 'string' ? parseArabicNumber(prod.retailPrice) : Number(prod.retailPrice) || 0;
-              return isWholesale ? (ws > 0 ? ws : rt) : (rt > 0 ? rt : ws);
+              const fallbackMode: 'retail' | 'wholesale' =
+                inv.priceMode === 'wholesale' || entries[0]?.customerType === 'جملة' ? 'wholesale' : 'retail';
+              return getEffectiveEntryPriceInfo(entry, prod, fallbackMode);
+            };
+
+            const getEntryUnitPrice = (entry: SalesEntry) => {
+              return getEntryPriceInfo(entry).effectiveUnitPrice;
             };
 
             const totalInvoiceCartons = entries.reduce((sum, e) => sum + getEntryCartons(e), 0);
@@ -2658,7 +2652,8 @@ export const OldInvoicesScreen: React.FC = () => {
                     <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
                       {entries.map((entry, index) => {
                         const isGift = Boolean(entry.isGift);
-                        const unitPrice = getEntryUnitPrice(entry);
+                        const priceInfo = getEntryPriceInfo(entry);
+                        const unitPrice = priceInfo.effectiveUnitPrice;
                         const itemAmount = isGift ? 0 : unitPrice * (Number(entry.quantity) || 0);
                         const itemCartons = getEntryCartons(entry);
 
@@ -2751,7 +2746,16 @@ export const OldInvoicesScreen: React.FC = () => {
 
                             {/* سعر القطعة (د.ع) */}
                             <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-bold text-slate-700 dark:text-slate-300 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
-                              {isGift ? '0' : formatPriceValue(unitPrice)}
+                              {isGift ? '0' : (
+                                <div className="flex flex-col items-center leading-tight">
+                                  <span>{formatPriceValue(unitPrice)}</span>
+                                  {priceInfo.discountPercent > 0 && (
+                                    <span className="text-[7.5px] sm:text-[8.5px] font-black text-emerald-700 dark:text-emerald-400">
+                                      (-{priceInfo.discountPercent}%)
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </td>
 
                             {/* المبلغ (د.ع) */}

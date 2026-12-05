@@ -18,6 +18,12 @@ import html2canvas from 'html2canvas-pro';
 import { captureInvoiceToBlob, shareOrDownloadInvoice } from '../utils/invoiceCapture';
 import { printInvoiceDirectly } from '../utils/directInvoicePrint';
 import { safeSetItem } from '../utils/safeStorage';
+import {
+  getEffectiveEntryPriceInfo,
+  getEffectiveEntryUnitPrice,
+  findMatchingDiscountPromotion,
+  calculateDiscountedPiecePrice,
+} from '../utils/discountUtils';
 
 const TARGET_CATEGORIES = [
   'قشطة', 'جبن بيتزا', 'جبن 1', 'جبن ويلي', 'لبن', 'حليب بطل', 'حليب باكيت',
@@ -48,6 +54,7 @@ export const EntryScreen: React.FC = () => {
     setShowQuickAdd,
     setActiveTab,
     giftPromotions = [],
+    discountPromotions = [],
     addToast,
     processOrder,
     todaySalesByProductName = {},
@@ -433,7 +440,15 @@ export const EntryScreen: React.FC = () => {
       const simulatedUniqueProducts = new Set(simulatedEntries.map(e => e.productName)).size;
       const simulatedTotalPrice = simulatedEntries.reduce((sum, e) => {
         const p = productsList.find(prodItem => prodItem.productName === e.productName);
-        const price = p ? (e.priceMode === 'wholesale' ? (p.wholesalePrice || 0) : (p.retailPrice || 0)) : 0;
+        if (e.id === id) {
+          const mode = e.priceMode || invoicePriceMode;
+          const isWs = mode === 'wholesale';
+          const base = p ? (isWs ? (p.wholesalePrice || 0) : (p.retailPrice || 0)) : 0;
+          const matchedDisc = findMatchingDiscountPromotion(discountPromotions, p?.productCode, e.productName, e.quantity, mode);
+          const effective = calculateDiscountedPiecePrice(base, matchedDisc?.discountPercent || 0);
+          return sum + (effective * e.quantity);
+        }
+        const price = getEffectiveEntryUnitPrice(e, p);
         return sum + (price * e.quantity);
       }, 0);
 
@@ -598,25 +613,40 @@ export const EntryScreen: React.FC = () => {
     const targetIsWholesale = selectedTransferTargetRoute.customerType === 'جملة';
     const currentIsWholesale = customerTransferModal.currentPriceMode === 'wholesale';
 
-    const calcTotal = (isWs: boolean) =>
-      customerTransferModal.entries.reduce((sum, e) => {
-        if (e.isGift) return sum;
-        const normName = (e.productName || '').trim().toLowerCase();
-        const prod = productsList.find((p) => (p.productName || '').trim().toLowerCase() === normName);
-        if (!prod) return sum;
-        const ws = typeof prod.wholesalePrice === 'string' ? parseArabicNumber(prod.wholesalePrice) : Number(prod.wholesalePrice) || 0;
-        const rt = typeof prod.retailPrice === 'string' ? parseArabicNumber(prod.retailPrice) : Number(prod.retailPrice) || 0;
-        const price = isWs ? (ws > 0 ? ws : rt) : (rt > 0 ? rt : ws);
-        return sum + price * (Number(e.quantity) || 0);
-      }, 0);
+    const currentTotal = customerTransferModal.entries.reduce((sum, e) => {
+      if (e.isGift) return sum;
+      const normName = (e.productName || '').trim().toLowerCase();
+      const prod = productsList.find((p) => (p.productName || '').trim().toLowerCase() === normName);
+      if (!prod) return sum;
+      const unitPrice = getEffectiveEntryUnitPrice(e, prod, currentIsWholesale ? 'wholesale' : 'retail');
+      return sum + unitPrice * (Number(e.quantity) || 0);
+    }, 0);
+
+    const newTotal = customerTransferModal.entries.reduce((sum, e) => {
+      if (e.isGift) return sum;
+      const normName = (e.productName || '').trim().toLowerCase();
+      const prod = productsList.find((p) => (p.productName || '').trim().toLowerCase() === normName);
+      if (!prod) return sum;
+      const ws = typeof prod.wholesalePrice === 'string' ? parseArabicNumber(prod.wholesalePrice) : Number(prod.wholesalePrice) || 0;
+      const rt = typeof prod.retailPrice === 'string' ? parseArabicNumber(prod.retailPrice) : Number(prod.retailPrice) || 0;
+      const basePrice = targetIsWholesale ? (ws > 0 ? ws : rt) : (rt > 0 ? rt : ws);
+      const matchedDisc = findMatchingDiscountPromotion(
+        discountPromotions,
+        prod.productCode,
+        prod.productName,
+        Number(e.quantity) || 0,
+        targetIsWholesale ? 'wholesale' : 'retail'
+      );
+      return sum + calculateDiscountedPiecePrice(basePrice, matchedDisc?.discountPercent || 0) * (Number(e.quantity) || 0);
+    }, 0);
 
     return {
-      currentTotal: calcTotal(currentIsWholesale),
-      newTotal: calcTotal(targetIsWholesale),
+      currentTotal,
+      newTotal,
       targetCustomerType: (targetIsWholesale ? 'جملة' : 'مفرد') as 'مفرد' | 'جملة',
       targetPriceMode: (targetIsWholesale ? 'wholesale' : 'retail') as 'retail' | 'wholesale',
     };
-  }, [customerTransferModal, selectedTransferTargetRoute, productsList]);
+  }, [customerTransferModal, selectedTransferTargetRoute, productsList, discountPromotions]);
 
   const handleConfirmCustomerTransfer = async () => {
     if (!isStrictAdmin || !customerTransferModal || isTransferringCustomer) return;
@@ -719,7 +749,7 @@ export const EntryScreen: React.FC = () => {
   const totalSavedPrice = safeSavedEntries.reduce((sum, e) => {
     if (e.isGift) return sum;
     const prod = productsList.find(p => p.productName === e.productName);
-    const price = prod ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+    const price = getEffectiveEntryUnitPrice(e, prod);
     return sum + (price * (Number(e.quantity) || 0));
   }, 0);
 
@@ -731,7 +761,7 @@ export const EntryScreen: React.FC = () => {
     const price = delegateEntries.reduce((sum, e) => {
       if (e.isGift) return sum;
       const prod = productsList.find(p => p.productName === e.productName);
-      const price = prod ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+      const price = getEffectiveEntryUnitPrice(e, prod);
       return sum + (price * (Number(e.quantity) || 0));
     }, 0);
     return { modalTotalWeight: weight, modalTotalPrice: price };
@@ -948,7 +978,8 @@ export const EntryScreen: React.FC = () => {
     entries.forEach((e, idx) => {
       const isGift = Boolean(e.isGift);
       const prod = productsList.find(p => p.productName === e.productName);
-      const price = prod && !isGift ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+      const priceInfo = getEffectiveEntryPriceInfo(e, prod);
+      const price = isGift ? 0 : priceInfo.effectiveUnitPrice;
       const rowPrice = price * e.quantity;
       totalPrice += rowPrice;
       
@@ -982,7 +1013,7 @@ export const EntryScreen: React.FC = () => {
             ${idx + 1}
           </td>
           <td style="padding: 7px 4px; text-align: right; font-size: 12px; font-weight: bold; line-height: 1.25; color: #000; width: 42%;">
-            ${isGift ? '<span style="color: #b45309;">[هدية] </span>' : ''}${e.productName}
+            ${isGift ? '<span style="color: #b45309;">[هدية] </span>' : ''}${e.productName}${!isGift && priceInfo.discountPercent > 0 ? `<span style="color: #047857; font-size: 10px;"> (خصم ${priceInfo.discountPercent}%)</span>` : ''}
           </td>
           <td style="padding: 7px 2px; text-align: center; font-size: 12px; line-height: 1.2; width: 25%;">
             <div style="font-weight: 900; color: #000;">${qtyMain}</div>
@@ -1101,6 +1132,9 @@ export const EntryScreen: React.FC = () => {
         quantity: e.quantity,
         isGift: Boolean(e.isGift),
         priceMode: e.priceMode,
+        discountPercent: e.discountPercent,
+        originalUnitPrice: e.originalUnitPrice,
+        discountedUnitPrice: e.discountedUnitPrice,
       })),
       productsList,
     });
@@ -1139,6 +1173,10 @@ export const EntryScreen: React.FC = () => {
       invoiceId?: string;
       isGift?: boolean;
       giftPromotionId?: string;
+      discountPercent?: number;
+      originalUnitPrice?: number;
+      discountedUnitPrice?: number;
+      discountPromotionId?: string;
     }[] = [];
 
     let invalidFound = false;
@@ -1204,6 +1242,11 @@ export const EntryScreen: React.FC = () => {
           break;
         }
 
+        const baseUnitPrice = invoicePriceMode === 'wholesale' ? (matchedProd.wholesalePrice || 0) : (matchedProd.retailPrice || 0);
+        const matchedDisc = findMatchingDiscountPromotion(discountPromotions, matchedProd.productCode, matchedProd.productName, effectiveQ, invoicePriceMode);
+        const discPct = matchedDisc?.discountPercent || 0;
+        const discountedUnitPrice = calculateDiscountedPiecePrice(baseUnitPrice, discPct);
+
         itemsToSave.push({
           productName: name,
           categoryName: cat,
@@ -1218,7 +1261,11 @@ export const EntryScreen: React.FC = () => {
           customerCode: String(customerCode || '').trim(),
           customerAddress: String(customerAddress || '').trim(),
           priceMode: invoicePriceMode,
-          invoiceId: invoiceId
+          invoiceId: invoiceId,
+          discountPercent: discPct > 0 ? discPct : 0,
+          originalUnitPrice: discPct > 0 ? baseUnitPrice : 0,
+          discountedUnitPrice: discPct > 0 ? discountedUnitPrice : 0,
+          discountPromotionId: discPct > 0 && matchedDisc ? matchedDisc.id : '',
         });
       }
     }
@@ -1248,13 +1295,13 @@ export const EntryScreen: React.FC = () => {
 
       const existingTotal = existingEntriesForCustomer.reduce((sum, e) => {
         const prod = productsList.find(p => p.productName === e.productName);
-        const price = prod ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+        const price = getEffectiveEntryUnitPrice(e, prod);
         return sum + (price * e.quantity);
       }, 0);
 
       const newItemsTotal = itemsToSave.reduce((sum, e) => {
         const prod = productsList.find(p => p.productName === e.productName);
-        const price = prod ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+        const price = getEffectiveEntryUnitPrice(e, prod, invoicePriceMode);
         return sum + (price * e.quantity);
       }, 0);
 
@@ -1425,9 +1472,7 @@ export const EntryScreen: React.FC = () => {
             const customerCode = entry.customerCode ? String(entry.customerCode).trim() : 'بدون كود';
 
             const prod = productsList.find(p => p.productName === entry.productName);
-            const unitPrice = prod 
-                ? (entry.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0))
-                : 0;
+            const unitPrice = getEffectiveEntryUnitPrice(entry, prod);
 
             // Add separator row for new delegate
             if (index > 0 && delegate !== lastDelegate) {
@@ -1515,9 +1560,7 @@ export const EntryScreen: React.FC = () => {
             grp.totalWeight += (entry.totalWeightKg || 0);
 
             const prod = productsList.find(p => p.productName === entry.productName);
-            const unitPrice = prod 
-                ? (mode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) 
-                : 0;
+            const unitPrice = getEffectiveEntryUnitPrice(entry, prod, mode);
             grp.totalAmount += (unitPrice * (entry.quantity || 0));
         });
 
@@ -1526,9 +1569,7 @@ export const EntryScreen: React.FC = () => {
             inv.entries.forEach(e => {
                 if (e.isGift) return; // skip gifts
                 const prod = productsList.find(p => p.productName === e.productName);
-                const unitPrice = prod
-                    ? (inv.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0))
-                    : 0;
+                const unitPrice = getEffectiveEntryUnitPrice(e, prod, inv.priceMode);
                 invoiceRows.push({
                     'تاريخ الفاتورة': inv.dateString,
                     'اسم المندوب': inv.delegateName,
@@ -1867,8 +1908,10 @@ export const EntryScreen: React.FC = () => {
   const currentInvoiceTotalPrice = gridRows.reduce((sum, row) => {
     const qVal = getEffectivePieces(row.quantity, row.productName, row.entryUnit || 'piece');
     const prod = productsList.find(p => p.productName === row.productName);
-    const price = prod ? (invoicePriceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
-    return sum + (qVal * price);
+    const basePrice = prod ? (invoicePriceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+    const matchedDisc = prod ? findMatchingDiscountPromotion(discountPromotions, prod.productCode, prod.productName, qVal, invoicePriceMode) : null;
+    const effectivePrice = calculateDiscountedPiecePrice(basePrice, matchedDisc?.discountPercent || 0);
+    return sum + (qVal * effectivePrice);
   }, 0);
 
   return (
@@ -2611,24 +2654,12 @@ export const EntryScreen: React.FC = () => {
                   const prod = productsList.find(p => (p.productName || '').trim() === normalizedName)
                     || productsList.find(p => (p.productName || '').trim().toLowerCase() === normalizedName.toLowerCase())
                     || (e.customerCode ? productsList.find(p => Boolean(p.productCode && e.customerCode && p.productCode.trim() === e.customerCode.trim())) : undefined);
-                  const isWholesale = Boolean(
-                    e.priceMode === 'wholesale' ||
-                    (e.priceMode as unknown as string) === 'جملة' ||
+                  const fallbackMode: 'retail' | 'wholesale' = (
                     entries[0]?.priceMode === 'wholesale' ||
                     (entries[0]?.priceMode as unknown as string) === 'جملة' ||
-                    e.customerType === 'جملة' ||
                     entries[0]?.customerType === 'جملة'
-                  );
-                  let price = 0;
-                  if (prod) {
-                    const ws = typeof prod.wholesalePrice === 'string' ? parseArabicNumber(prod.wholesalePrice) : Number(prod.wholesalePrice) || 0;
-                    const rt = typeof prod.retailPrice === 'string' ? parseArabicNumber(prod.retailPrice) : Number(prod.retailPrice) || 0;
-                    if (isWholesale) {
-                      price = ws > 0 ? ws : rt;
-                    } else {
-                      price = rt > 0 ? rt : ws;
-                    }
-                  }
+                  ) ? 'wholesale' : 'retail';
+                  const price = getEffectiveEntryUnitPrice(e, prod, fallbackMode);
                   return sum + (price * e.quantity);
                 }, 0);
 
@@ -3142,25 +3173,13 @@ export const EntryScreen: React.FC = () => {
                               || productsList.find((p) => (p.productName || '').trim().toLowerCase() === normalizedEntryName.toLowerCase())
                               || (entry.customerCode ? productsList.find((p) => Boolean(p.productCode && entry.customerCode && p.productCode.trim() === entry.customerCode.trim())) : undefined);
 
-                            const isWholesale = Boolean(
-                              entry.priceMode === 'wholesale' ||
-                              (entry.priceMode as unknown as string) === 'جملة' ||
+                            const fallbackMode: 'retail' | 'wholesale' = (
                               entries[0]?.priceMode === 'wholesale' ||
                               (entries[0]?.priceMode as unknown as string) === 'جملة' ||
-                              entry.customerType === 'جملة' ||
                               entries[0]?.customerType === 'جملة'
-                            );
-
-                            let unitPrice = 0;
-                            if (prod) {
-                              const ws = typeof prod.wholesalePrice === 'string' ? parseArabicNumber(prod.wholesalePrice) : Number(prod.wholesalePrice) || 0;
-                              const rt = typeof prod.retailPrice === 'string' ? parseArabicNumber(prod.retailPrice) : Number(prod.retailPrice) || 0;
-                              if (isWholesale) {
-                                unitPrice = ws > 0 ? ws : rt;
-                              } else {
-                                unitPrice = rt > 0 ? rt : ws;
-                              }
-                            }
+                            ) ? 'wholesale' : 'retail';
+                            const priceInfo = getEffectiveEntryPriceInfo(entry, prod, fallbackMode);
+                            const unitPrice = isGift ? 0 : priceInfo.effectiveUnitPrice;
                             const itemAmount = isGift ? 0 : unitPrice * entry.quantity;
                             const itemCartons = getEntryCartons(entry);
 
@@ -3211,11 +3230,7 @@ export const EntryScreen: React.FC = () => {
                                             const remainingCount = new Set(remainingEntries.map((e) => e.productName)).size;
                                             const remainingTotal = remainingEntries.reduce((sum, e) => {
                                               const p = productsList.find((prodItem) => prodItem.productName === e.productName);
-                                              const price = p
-                                                ? e.priceMode === 'wholesale'
-                                                  ? p.wholesalePrice || 0
-                                                  : p.retailPrice || 0
-                                                : 0;
+                                              const price = getEffectiveEntryUnitPrice(e, p);
                                               return sum + price * e.quantity;
                                             }, 0);
 
@@ -3325,7 +3340,16 @@ export const EntryScreen: React.FC = () => {
 
                                 {/* سعر القطعة (د.ع) */}
                                 <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-bold text-slate-700 dark:text-slate-300 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
-                                  {isGift ? '0' : formatPriceValue(unitPrice)}
+                                  {isGift ? '0' : (
+                                    <div className="flex flex-col items-center leading-tight">
+                                      <span>{formatPriceValue(unitPrice)}</span>
+                                      {priceInfo.discountPercent > 0 && (
+                                        <span className="text-[7.5px] sm:text-[8.5px] font-black text-emerald-700 dark:text-emerald-400">
+                                          (-{priceInfo.discountPercent}%)
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </td>
 
                                 {/* المبلغ (د.ع) */}

@@ -8829,16 +8829,27 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
       {/* Admin Action & Approval Modal */}
       {isStrictAdmin && actionModalNote && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className={`w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl p-4 sm:p-5 space-y-4 my-auto ${
-            actionModalNote.adminActionTaken
-              ? isDarkMode
-                ? 'bg-emerald-950 border-emerald-700 text-emerald-50'
-                : 'bg-emerald-50 border-emerald-300 text-emerald-950'
-              : isDarkMode
-              ? 'bg-slate-900 border-slate-700 text-white'
-              : 'bg-white border-slate-200 text-slate-900'
-          }`}>
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          onClick={() => {
+            if (!isSubmittingAdminAction) {
+              setActionModalNote(null);
+              setActionDetailsInput('');
+            }
+          }}
+        >
+          <div
+            className={`w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl p-4 sm:p-5 space-y-4 my-auto ${
+              actionModalNote.adminActionTaken
+                ? isDarkMode
+                  ? 'bg-emerald-950 border-emerald-700 text-emerald-50'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                : isDarkMode
+                ? 'bg-slate-900 border-slate-700 text-white'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">

@@ -9,6 +9,7 @@ import { REPORT_11_CATEGORIES, isMatchingReport11Category, calculateRemainingWor
 import { deactivateRepLiveLocation, getRepTrackingId, normalizeTrackingText, getActiveBaghdadRouteDay } from '../lib/fleetTrackingService';
 import { formatEnglishTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay } from '../utils/routeUtils';
+import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { Report11Config, UnsuccessfulVisit, RouteItem } from '../types';
 
 export const formatTo12HourArabic = (timeStr?: string): string => {
@@ -453,11 +454,7 @@ export const DailySalesCompletionBar: React.FC = () => {
     const weight = delegateEntries.reduce((sum, e) => sum + (e.totalWeightKg || 0), 0);
     const price = delegateEntries.reduce((sum, e) => {
       const prod = productsList.find((p) => p.productName === e.productName);
-      const unitPrice = prod
-        ? e.priceMode === 'wholesale'
-          ? prod.wholesalePrice || 0
-          : prod.retailPrice || 0
-        : 0;
+      const unitPrice = getEffectiveEntryUnitPrice(e, prod);
       return sum + unitPrice * (e.quantity || 0);
     }, 0);
     return { totalWeight: weight, totalPrice: price };
@@ -923,7 +920,7 @@ export const DailySalesCompletionBar: React.FC = () => {
       const totalWeight = delEntries.reduce((sum, e) => sum + (e.totalWeightKg || 0), 0);
       const totalAmount = delEntries.reduce((sum, e) => {
         const prod = productsList.find(p => p.productName === e.productName);
-        const price = prod ? (e.priceMode === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+        const price = getEffectiveEntryUnitPrice(e, prod);
         return sum + (price * e.quantity);
       }, 0);
 
@@ -1218,8 +1215,8 @@ export const DailySalesCompletionBar: React.FC = () => {
 
       {/* Activation Modal (إدارة وتفعيل مبيعات ومؤقتات المندوبين) */}
       {showActivationModal && canManageActivation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200" dir="rtl">
-          <div className="w-full max-w-lg rounded-3xl p-5 sm:p-6 shadow-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 space-y-4 max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200" dir="rtl" onClick={() => setShowActivationModal(false)}>
+          <div className="w-full max-w-lg rounded-3xl p-5 sm:p-6 shadow-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 space-y-4 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 shrink-0">
               <h3 className="text-base font-black flex items-center gap-2 text-amber-600 dark:text-amber-400">

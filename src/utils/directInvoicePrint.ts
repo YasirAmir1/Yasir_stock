@@ -1,5 +1,6 @@
 import logoImg from '../assets/images/logo.png';
 import { formatWithCommas, parseArabicDigits } from './numberUtils';
+import { getEffectiveEntryPriceInfo } from './discountUtils';
 
 export interface InvoiceEntryForPrint {
   productName: string;
@@ -8,6 +9,9 @@ export interface InvoiceEntryForPrint {
   entryUnit?: string;
   priceMode?: 'wholesale' | 'retail';
   isGift?: boolean;
+  discountPercent?: number;
+  originalUnitPrice?: number;
+  discountedUnitPrice?: number;
 }
 
 export interface InvoicePrintOptions {
@@ -63,7 +67,19 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
   const rowsHtml = entries.map((e, idx) => {
     const isGift = Boolean(e.isGift);
     const prod = productsList.find((p) => p.productName === e.productName);
-    const price = prod && !isGift ? ((e.priceMode || priceMode) === 'wholesale' ? (prod.wholesalePrice || 0) : (prod.retailPrice || 0)) : 0;
+    const priceInfo = getEffectiveEntryPriceInfo(
+      {
+        productName: e.productName,
+        isGift: e.isGift,
+        priceMode: e.priceMode,
+        discountPercent: e.discountPercent,
+        originalUnitPrice: e.originalUnitPrice,
+        discountedUnitPrice: e.discountedUnitPrice,
+      },
+      prod,
+      e.priceMode || priceMode
+    );
+    const price = isGift ? 0 : priceInfo.effectiveUnitPrice;
     const rowPrice = price * e.quantity;
     totalPrice += rowPrice;
 
@@ -103,7 +119,7 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
           ${isGift ? '🎁' : idx + 1}
         </td>
         <td style="padding: 5px 4px; text-align: right; font-weight: 900; line-height: 1.25; width: 44%; color: #000;">
-          ${isGift ? '<span style="color: #b45309; margin-left: 2px;">[هدية] </span>' : ''}${e.productName}
+          ${isGift ? '<span style="color: #b45309; margin-left: 2px;">[هدية] </span>' : ''}${e.productName}${!isGift && priceInfo.discountPercent > 0 ? `<span style="font-size: 10px; color: #047857; margin-right: 4px;">(خصم ${priceInfo.discountPercent}%)</span>` : ''}
         </td>
         <td style="padding: 5px 2px; text-align: center; width: 25%; color: #000;">
           ${qtyDisplay}

@@ -3828,11 +3828,12 @@ export const AdditionalTargetScreen: React.FC = () => {
 
         {/* LOCKED CONDITION NOTIFICATION MODAL FOR PRESELLER */}
         {showLockedConditionModal && (
-          <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200" onClick={() => setShowLockedConditionModal(false)}>
             <div
               className={`w-full max-w-md p-6 rounded-3xl border shadow-2xl space-y-5 animate-in zoom-in-95 duration-200 ${
                 isDarkMode ? 'bg-slate-900 border-amber-500/40 text-white' : 'bg-white border-amber-300 text-slate-900'
               }`}
+              onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
