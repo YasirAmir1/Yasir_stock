@@ -1104,6 +1104,14 @@ export const Report11Screen: React.FC = () => {
   const [activeDelegate, setActiveDelegate] = useState<string>(defaultDelegate);
   const [viewMode, setViewMode] = useState<'single' | 'all'>('all');
 
+  const isSpecificDelegateView = Boolean(
+    isAdmin &&
+    viewMode === 'single' &&
+    activeDelegate &&
+    activeDelegate !== '__SUPERVISOR__' &&
+    activeDelegate !== 'الكل'
+  );
+
   // Excel Upload state
   const [isUploading, setIsUploading] = useState(false);
   const [uploadFeedback, setUploadFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -1725,9 +1733,9 @@ export const Report11Screen: React.FC = () => {
     }).sort((a, b) => b.dailySalesWeight - a.dailySalesWeight);
   }, [delegateNamesList, getDelegateTableData, unifiedStats]);
 
-  // Scoped metrics for Comprehensive Daily Sales Report KPI cards (branch totals for admin, personal metrics for delegates)
+  // Scoped metrics for Comprehensive Daily Sales Report KPI cards (branch totals for admin/all, selected delegate when picked, or personal metrics for delegates)
   const comprehensiveSummaryMetrics = useMemo(() => {
-    if (isAdmin) {
+    if (isAdmin && !isSpecificDelegateView) {
       return {
         count: totalAllStats.count,
         retailCount: totalRetailStats.count,
@@ -1743,12 +1751,13 @@ export const Report11Screen: React.FC = () => {
       };
     }
 
-    const normUser = normalizeArabic(currentUser?.name || '');
+    const scopedName = isSpecificDelegateView ? activeDelegate : (currentUser?.name || '');
+    const normUser = normalizeArabic(scopedName);
     const myRetail = retailSalesList.find(s => normalizeArabic(s.name) === normUser) || { count: 0, weight: 0, amount: 0 };
     const myWholesale = wholesaleSalesList.find(s => normalizeArabic(s.name) === normUser) || { count: 0, weight: 0, amount: 0 };
     const myAll = allSalesList.find(s => normalizeArabic(s.name) === normUser) || { count: 0, weight: 0, amount: 0 };
     const myDaily = delegateDailySummaryList.find(d => normalizeArabic(d.name) === normUser);
-    const dailyTarget = myDaily ? myDaily.dailyTarget : getDelegateTableData(currentUser?.name || '').totals.totalDailyTarget;
+    const dailyTarget = myDaily ? myDaily.dailyTarget : getDelegateTableData(scopedName).totals.totalDailyTarget;
     const dailyPct = dailyTarget > 0 ? (myAll.weight / dailyTarget) * 100 : 0;
 
     return {
@@ -1766,6 +1775,8 @@ export const Report11Screen: React.FC = () => {
     };
   }, [
     isAdmin,
+    isSpecificDelegateView,
+    activeDelegate,
     currentUser?.name,
     totalAllStats,
     totalRetailStats,
@@ -1829,13 +1840,13 @@ export const Report11Screen: React.FC = () => {
 
   // Compute stats for Section 2: الأهداف والمبيعات التراكمية الإضافية
   const extraTargetsStats = useMemo(() => {
-    const isTotal = viewMode === 'all' && activeDelegate === 'الكل';
+    const isTotal = isAdmin && (viewMode === 'all' || activeDelegate === '__SUPERVISOR__' || activeDelegate === 'الكل' || !activeDelegate);
     const targetDelName = activeDelegate;
 
-    if (!isTotal && targetDelName && targetDelName !== 'الكل') {
-      const delNorm = normalizeArabic(targetDelName);
+    const computeForDelegate = (delName: string) => {
+      const delNorm = normalizeArabic(delName);
       const targetRecord = extraTargetsList.find(
-        (t) => normalizeArabic(t.delegateName) === delNorm || t.delegateName === targetDelName
+        (t) => normalizeArabic(t.delegateName) === delNorm || t.delegateName === delName
       );
 
       const iqdTarget = targetRecord?.monthlyIqdTarget || 0;
@@ -1888,8 +1899,7 @@ export const Report11Screen: React.FC = () => {
       const extraCustPct = extraCustTarget > 0 ? (extraCustActual / extraCustTarget) * 100 : 0;
 
       return {
-        title: 'الأهداف والمبيعات التراكمية الإضافية',
-        isTotal: false,
+        delegateName: delName,
         iqdTarget,
         iqdSales,
         iqdPct,
@@ -1901,71 +1911,25 @@ export const Report11Screen: React.FC = () => {
         extraCustActual,
         extraCustPct,
       };
+    };
+
+    if (!isTotal && targetDelName && targetDelName !== 'الكل' && targetDelName !== '__SUPERVISOR__') {
+      const single = computeForDelegate(targetDelName);
+      return {
+        title: 'الأهداف والمبيعات التراكمية الإضافية',
+        isTotal: false,
+        ...single,
+        delegateBreakdown: [] as Array<ReturnType<typeof computeForDelegate>>,
+      };
     } else {
-      let sumIqdTarget = 0;
-      let sumIqdSales = 0;
-      let sumShopsTarget = 0;
-      let sumShopsActual = 0;
-      let sumExtraCustTarget = 0;
-      let sumExtraCustActual = 0;
-      let commonExtraProdName = 'جبن مسدمر مثلث 90 غم';
-
-      delegateNamesList.forEach((delName) => {
-        const delNorm = normalizeArabic(delName);
-        const targetRecord = extraTargetsList.find(
-          (t) => normalizeArabic(t.delegateName) === delNorm || t.delegateName === delName
-        );
-
-        const iqdTarget = targetRecord?.monthlyIqdTarget || 0;
-        sumIqdTarget += iqdTarget;
-
-        const delMonthSales = salesPool.filter((s) => {
-          if (s.status === 'cancelled') return false;
-          if (!s.dateString || !s.dateString.startsWith(currentMonthStr)) return false;
-          return normalizeArabic(s.delegateName) === delNorm;
-        });
-
-        const actualIqdSales = delMonthSales.reduce((sum, s) => {
-          const prod = productsList.find((p) => p.productName === s.productName);
-          const price = getEffectiveEntryUnitPrice(s, prod);
-          return sum + price * (s.quantity || 0);
-        }, 0);
-
-        const iqdSales = targetRecord?.monthlyIqdSalesOverride !== undefined && targetRecord.monthlyIqdSalesOverride > 0 ? targetRecord.monthlyIqdSalesOverride : actualIqdSales;
-        sumIqdSales += iqdSales;
-
-        const shopsTarget = targetRecord?.targetShopsCount || 0;
-        sumShopsTarget += shopsTarget;
-
-        const uniqueShopsSet = new Set(
-          delMonthSales
-            .map((s) => (s.customerCode || s.customerName || '').trim())
-            .filter((name) => name.length > 0)
-        );
-
-        const shopsActual = targetRecord?.actualShopsCountOverride !== undefined && targetRecord.actualShopsCountOverride > 0 ? targetRecord.actualShopsCountOverride : uniqueShopsSet.size;
-        sumShopsActual += shopsActual;
-
-        const extraProdName = targetRecord?.extraProductName || commonExtraProdName;
-        commonExtraProdName = extraProdName;
-        const extraCustTarget = targetRecord?.extraProductCustomersTarget || 0;
-        sumExtraCustTarget += extraCustTarget;
-
-        const normProdName = normalizeArabic(extraProdName);
-        const extraCustSet = new Set(
-          delMonthSales
-            .filter((s) => {
-              const pNorm = normalizeArabic(s.productName || '');
-              const cNorm = normalizeArabic(s.categoryName || '');
-              return pNorm === normProdName || cNorm === normProdName || pNorm.includes(normProdName);
-            })
-            .map((s) => (s.customerCode || s.customerName || '').trim())
-            .filter((name) => name.length > 0)
-        );
-
-        const extraCustActual = targetRecord?.extraProductCustomersActualOverride !== undefined && targetRecord.extraProductCustomersActualOverride > 0 ? targetRecord.extraProductCustomersActualOverride : extraCustSet.size;
-        sumExtraCustActual += extraCustActual;
-      });
+      const delegateBreakdown = delegateNamesList.map((delName) => computeForDelegate(delName));
+      const sumIqdTarget = delegateBreakdown.reduce((s, d) => s + d.iqdTarget, 0);
+      const sumIqdSales = delegateBreakdown.reduce((s, d) => s + d.iqdSales, 0);
+      const sumShopsTarget = delegateBreakdown.reduce((s, d) => s + d.shopsTarget, 0);
+      const sumShopsActual = delegateBreakdown.reduce((s, d) => s + d.shopsActual, 0);
+      const sumExtraCustTarget = delegateBreakdown.reduce((s, d) => s + d.extraCustTarget, 0);
+      const sumExtraCustActual = delegateBreakdown.reduce((s, d) => s + d.extraCustActual, 0);
+      const commonExtraProdName = delegateBreakdown.find((d) => d.extraProdName)?.extraProdName || 'جبن مسدمر مثلث 90 غم';
 
       const iqdPct = sumIqdTarget > 0 ? (sumIqdSales / sumIqdTarget) * 100 : 0;
       const shopsPct = sumShopsTarget > 0 ? (sumShopsActual / sumShopsTarget) * 100 : 0;
@@ -1974,6 +1938,7 @@ export const Report11Screen: React.FC = () => {
       return {
         title: 'الأهداف والمبيعات التراكمية الإضافية',
         isTotal: true,
+        delegateName: 'مجموع كافة المندوبين',
         iqdTarget: sumIqdTarget,
         iqdSales: sumIqdSales,
         iqdPct,
@@ -1984,6 +1949,7 @@ export const Report11Screen: React.FC = () => {
         extraCustTarget: sumExtraCustTarget,
         extraCustActual: sumExtraCustActual,
         extraCustPct,
+        delegateBreakdown,
       };
     }
   }, [
@@ -3317,7 +3283,7 @@ export const Report11Screen: React.FC = () => {
       <div className="w-full min-w-0 overflow-x-clip max-w-7xl mx-auto px-2 sm:px-4 py-4 space-y-5 animate-in fade-in duration-200">
       
       {/* Daily Sales Completion Bar & Priority Table (Moved from ReportsScreen) */}
-      <DailySalesCompletionBar />
+      <DailySalesCompletionBar focusedDelegateName={isSpecificDelegateView ? activeDelegate : null} />
 
       {/* 🚀 New Delegate Selector Bar (Moved to Top) */}
       {isAdmin && (
@@ -3349,7 +3315,10 @@ export const Report11Screen: React.FC = () => {
             </button>
 
             <button
-              onClick={() => setViewMode('all')}
+              onClick={() => {
+                setViewMode('all');
+                setActiveDelegate('الكل');
+              }}
               className={`px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap shadow-sm cursor-pointer ${
                 viewMode === 'all'
                   ? 'bg-amber-600 border-amber-500 text-white'
@@ -3552,17 +3521,21 @@ export const Report11Screen: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-black text-xs sm:text-sm text-slate-900 dark:text-white leading-tight truncate">
-                    {isAdmin ? 'تقرير مبيعات اليوم الشامل' : 'تقرير مبيعاتك اليومي'}
+                    {isSpecificDelegateView
+                      ? `تقرير مبيعات اليوم للمندوب: ${activeDelegate}`
+                      : isAdmin
+                      ? 'تقرير مبيعات اليوم الشامل'
+                      : 'تقرير مبيعاتك اليومي'}
                   </h3>
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap overflow-hidden">
-                    {!isAdmin && currentUser?.name && (
+                    {(!isAdmin && currentUser?.name) || isSpecificDelegateView ? (
                       <>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold truncate max-w-[110px] sm:max-w-none">
-                          {currentUser.name}
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold truncate max-w-[140px] sm:max-w-none">
+                          {isSpecificDelegateView ? activeDelegate : currentUser?.name}
                         </span>
                         <span aria-hidden="true">·</span>
                       </>
-                    )}
+                    ) : null}
                     <span>مفرد وجملة</span>
                     <span aria-hidden="true">·</span>
                     <span dir="ltr" className="font-mono tabular-nums shrink-0">
@@ -3668,7 +3641,7 @@ export const Report11Screen: React.FC = () => {
           >
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                {isAdmin ? 'إجمالي الفواتير' : 'فواتير اليوم'}
+                {isAdmin && !isSpecificDelegateView ? 'إجمالي الفواتير' : 'فواتير اليوم'}
               </span>
               <Receipt className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
             </div>
@@ -3691,7 +3664,7 @@ export const Report11Screen: React.FC = () => {
           >
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                {isAdmin ? 'إجمالي الوزن لليوم' : 'وزن مبيعاتك'}
+                {isAdmin && !isSpecificDelegateView ? 'إجمالي الوزن لليوم' : isSpecificDelegateView ? 'وزن مبيعات المندوب' : 'وزن مبيعاتك'}
               </span>
               <Scale className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             </div>
@@ -3714,7 +3687,7 @@ export const Report11Screen: React.FC = () => {
           >
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                {isAdmin ? 'إجمالي المبيعات نقدياً' : 'مبيعاتك نقدياً'}
+                {isAdmin && !isSpecificDelegateView ? 'إجمالي المبيعات نقدياً' : isSpecificDelegateView ? 'مبيعات المندوب نقدياً' : 'مبيعاتك نقدياً'}
               </span>
               <Coins className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             </div>
@@ -3737,7 +3710,7 @@ export const Report11Screen: React.FC = () => {
           >
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                {isAdmin ? 'الهدف اليومي للفرع' : 'هدفك اليومي'}
+                {isAdmin && !isSpecificDelegateView ? 'الهدف اليومي للفرع' : isSpecificDelegateView ? 'الهدف اليومي للمندوب' : 'هدفك اليومي'}
               </span>
               <Target className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
             </div>
@@ -3809,7 +3782,10 @@ export const Report11Screen: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700/70">
-                      {(isAdmin ? retailSalesList : retailSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))).map(s => (
+                      {(isAdmin && !isSpecificDelegateView
+                        ? retailSalesList
+                        : retailSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(isSpecificDelegateView ? activeDelegate : (currentUser?.name || '')))
+                      ).map(s => (
                         <tr key={s.name} className={`transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-500/10' : isDarkMode ? 'hover:bg-slate-700/40' : 'hover:bg-white'}`}>
                           <td className={`py-2 px-1.5 sm:px-3 font-black text-right sm:text-center ${
                             isDelegateCompleted(s.name) ? 'text-emerald-600 dark:text-emerald-300' : ''
@@ -3831,7 +3807,7 @@ export const Report11Screen: React.FC = () => {
                       ))}
                       <tr className={`border-t-2 font-black text-[11px] sm:text-sm ${isDarkMode ? 'border-slate-600 bg-slate-900 text-emerald-300' : 'border-slate-300 bg-emerald-50/70 text-emerald-800'}`}>
                         <td className="py-2 px-1.5 sm:px-3 text-right sm:text-center">
-                          {isAdmin ? 'إجمالي المفرد' : `مفرد ${currentUser?.name}`}
+                          {isSpecificDelegateView ? `مفرد ${activeDelegate}` : isAdmin ? 'إجمالي المفرد' : `مفرد ${currentUser?.name}`}
                         </td>
                         <td className={`py-2 px-1 sm:px-2.5 tabular-nums ${comprehensiveSummaryMetrics.retailCount < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
                           {comprehensiveSummaryMetrics.retailCount}
@@ -3879,7 +3855,10 @@ export const Report11Screen: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700/70">
-                      {(isAdmin ? wholesaleSalesList : wholesaleSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))).map(s => (
+                      {(isAdmin && !isSpecificDelegateView
+                        ? wholesaleSalesList
+                        : wholesaleSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(isSpecificDelegateView ? activeDelegate : (currentUser?.name || '')))
+                      ).map(s => (
                         <tr key={s.name} className={`transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-500/10' : isDarkMode ? 'hover:bg-slate-700/40' : 'hover:bg-white'}`}>
                           <td className={`py-2 px-1.5 sm:px-3 font-black text-right sm:text-center ${
                             isDelegateCompleted(s.name) ? 'text-emerald-600 dark:text-emerald-300' : ''
@@ -3901,7 +3880,7 @@ export const Report11Screen: React.FC = () => {
                       ))}
                       <tr className={`border-t-2 font-black text-[11px] sm:text-sm ${isDarkMode ? 'border-slate-600 bg-slate-900 text-indigo-300' : 'border-slate-300 bg-indigo-50/70 text-indigo-800'}`}>
                         <td className="py-2 px-1.5 sm:px-3 text-right sm:text-center">
-                          {isAdmin ? 'إجمالي الجملة' : `جملة ${currentUser?.name}`}
+                          {isSpecificDelegateView ? `جملة ${activeDelegate}` : isAdmin ? 'إجمالي الجملة' : `جملة ${currentUser?.name}`}
                         </td>
                         <td className={`py-2 px-1 sm:px-2.5 tabular-nums ${comprehensiveSummaryMetrics.wholesaleCount < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
                           {comprehensiveSummaryMetrics.wholesaleCount}
@@ -3966,7 +3945,10 @@ export const Report11Screen: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isDarkMode ? 'divide-amber-500/20' : 'divide-amber-200/70'}`}>
-                      {(isAdmin ? allSalesList : allSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(currentUser?.name || ''))).map(s => (
+                      {(isAdmin && !isSpecificDelegateView
+                        ? allSalesList
+                        : allSalesList.filter(s => normalizeArabic(s.name) === normalizeArabic(isSpecificDelegateView ? activeDelegate : (currentUser?.name || '')))
+                      ).map(s => (
                         <tr key={s.name} className={`transition-colors ${isDelegateCompleted(s.name) ? 'bg-emerald-500/10' : isDarkMode ? 'hover:bg-amber-900/25' : 'hover:bg-white/70'}`}>
                           <td className={`py-2 px-1.5 sm:px-3 font-black text-right sm:text-center ${
                             isDelegateCompleted(s.name) ? 'text-emerald-600 dark:text-emerald-300' : ''
@@ -3988,7 +3970,7 @@ export const Report11Screen: React.FC = () => {
                       ))}
                       <tr className={`border-t-2 font-black text-[11px] sm:text-sm ${isDarkMode ? 'border-amber-500/40 bg-amber-950 text-amber-300' : 'border-amber-300 bg-amber-100/70 text-amber-900'}`}>
                         <td className="py-2 px-1.5 sm:px-3 text-right sm:text-center">
-                          {isAdmin ? 'الإجمالي الكلي' : `إجمالي ${currentUser?.name}`}
+                          {isSpecificDelegateView ? `إجمالي ${activeDelegate}` : isAdmin ? 'الإجمالي الكلي' : `إجمالي ${currentUser?.name}`}
                         </td>
                         <td className={`py-2 px-1 sm:px-2.5 tabular-nums ${comprehensiveSummaryMetrics.count < 1 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
                           {comprehensiveSummaryMetrics.count}
@@ -4020,13 +4002,17 @@ export const Report11Screen: React.FC = () => {
           <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
             <h4 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
               <Users className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>جدول التقرير الكلي لجميع المندوبين (اليوم الحالي)</span>
+              <span>
+                {isSpecificDelegateView
+                  ? `ملخص تقرير اليوم للمندوب: ${activeDelegate}`
+                  : 'جدول التقرير الكلي لجميع المندوبين (اليوم الحالي)'}
+              </span>
             </h4>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[11px] text-slate-400">
-                {delegateDailySummaryList.length} مندوبين
+                {isSpecificDelegateView ? 'مندوب محدد' : `${delegateDailySummaryList.length} مندوبين`}
               </span>
-              {isStrictAdmin && (
+              {isStrictAdmin && !isSpecificDelegateView && (
                 <button
                   type="button"
                   data-no-capture="true"
@@ -4069,7 +4055,10 @@ export const Report11Screen: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {(isAdmin ? delegateDailySummaryList : delegateDailySummaryList.filter(item => normalizeArabic(item.name) === normalizeArabic(currentUser?.name || ''))).map(item => {
+                {(isAdmin && !isSpecificDelegateView
+                  ? delegateDailySummaryList
+                  : delegateDailySummaryList.filter(item => normalizeArabic(item.name) === normalizeArabic(isSpecificDelegateView ? activeDelegate : (currentUser?.name || '')))
+                ).map(item => {
                   const isCurrent = activeDelegate === item.name;
                   return (
                     <tr
@@ -4077,6 +4066,7 @@ export const Report11Screen: React.FC = () => {
                       onClick={() => {
                         if (isAdmin) {
                           setActiveDelegate(item.name);
+                          setViewMode('single');
                         }
                       }}
                       className={`transition-colors font-bold ${
@@ -4139,7 +4129,8 @@ export const Report11Screen: React.FC = () => {
                   );
                 })}
 
-                {/* Branch Totals Row */}
+                {/* Branch Totals Row - shown when viewing all delegates or supervisor */}
+                {!isSpecificDelegateView && (
                 <tr className={`font-black border-t-2 leading-tight sm:whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-slate-950 text-emerald-400 border-emerald-500/40'
@@ -4179,6 +4170,7 @@ export const Report11Screen: React.FC = () => {
                     )}
                   </td>
                 </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -4394,7 +4386,7 @@ export const Report11Screen: React.FC = () => {
                 setEditingCell({ delegateName, categoryName, field });
                 setEditValue(String(currentVal || ''));
               }}
-              supervisorTable={supervisorTableData}
+              supervisorTable={isSpecificDelegateView ? undefined : supervisorTableData}
               isRafatJamal={isRafatJamal}
             />
           </div>
@@ -4460,8 +4452,8 @@ export const Report11Screen: React.FC = () => {
 
 
 
-      {/* Note / Guide Footer (Admin Only) */}
-      {isAdmin && (
+      {/* Note / Guide Footer (Admin Only - hidden when a specific delegate is selected) */}
+      {isAdmin && !isSpecificDelegateView && (
         <div className={`p-4 rounded-2xl border text-xs leading-relaxed space-y-1 ${
           isDarkMode ? 'bg-slate-900/60 border-slate-800/80 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'
         }`}>
@@ -4514,16 +4506,20 @@ export const Report11Screen: React.FC = () => {
             <div className="min-w-0">
               <h3 className="font-black text-xs sm:text-sm flex items-center gap-1.5 flex-wrap leading-tight">
                 <span className="text-slate-900 dark:text-white">{String(extraTargetsStats.title || '')}</span>
-                {extraTargetsStats.isTotal && (
+                {extraTargetsStats.isTotal ? (
                   <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-blue-900/40 text-blue-300 border border-blue-700/40">
                     مجموع كافة المندوبين
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    المندوب: {extraTargetsStats.delegateName}
                   </span>
                 )}
               </h3>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5">
                 {extraTargetsStats.isTotal
                   ? 'إجمالي ومجموع أداء المبيعات والتاركت الإضافي لكافة المندوبين للشهر الحالي'
-                  : 'متابعة التاركت الديناري، تغطية المحلات، وأداء زبائن الصنف التأكيدي للشهر الحالي'}
+                  : `متابعة التاركت الديناري، تغطية المحلات، وأداء زبائن الصنف التأكيدي للمندوب (${extraTargetsStats.delegateName}) للشهر الحالي`}
               </p>
             </div>
           </div>
@@ -4740,6 +4736,61 @@ export const Report11Screen: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* All Delegates Breakdown for Extra Targets (only shown when viewing all delegates / supervisor) */}
+        {isAdmin && extraTargetsStats.isTotal && extraTargetsStats.delegateBreakdown && extraTargetsStats.delegateBreakdown.length > 0 && (
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="text-[11px] font-black text-slate-700 dark:text-slate-300 flex items-center justify-between flex-wrap gap-1">
+              <span>تفاصيل الأهداف والمبيعات التراكمية الإضافية لجميع المندوبين:</span>
+              <span className="text-[10px] text-slate-400">{extraTargetsStats.delegateBreakdown.length} مندوبين</span>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-[10.5px] sm:text-xs text-center border-collapse">
+                <thead>
+                  <tr className={`font-black border-b ${
+                    isDarkMode ? 'bg-slate-950 text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-800 border-slate-200'
+                  }`}>
+                    <th className="p-2 text-right">المندوب</th>
+                    <th className="p-2">التاركت الديناري</th>
+                    <th className="p-2">المبيعات النقدية</th>
+                    <th className="p-2">النسبة %</th>
+                    <th className="p-2">المحلات (فعلي / مطلوب)</th>
+                    <th className="p-2">الصنف التأكيدي (زبائن)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {extraTargetsStats.delegateBreakdown.map((d) => (
+                    <tr
+                      key={d.delegateName}
+                      className={`font-bold transition-colors ${
+                        isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="p-2 text-right font-black whitespace-nowrap">{d.delegateName}</td>
+                      <td className="p-2 font-mono tabular-nums whitespace-nowrap">
+                        {formatWithCommas(Math.round(d.iqdTarget), true)}
+                      </td>
+                      <td className="p-2 font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                        {formatWithCommas(Math.round(d.iqdSales), true)}
+                      </td>
+                      <td className="p-2 font-mono font-black whitespace-nowrap">
+                        <span className={d.iqdPct >= 100 ? 'text-lime-600 dark:text-[#39ff14]' : 'text-blue-600 dark:text-blue-400'}>
+                          {d.iqdPct.toFixed(0)}%
+                        </span>
+                      </td>
+                      <td className="p-2 font-mono tabular-nums whitespace-nowrap">
+                        <span className="text-emerald-600 dark:text-emerald-400">{d.shopsActual}</span> / {d.shopsTarget} ({d.shopsPct.toFixed(0)}%)
+                      </td>
+                      <td className="p-2 font-mono tabular-nums whitespace-nowrap">
+                        <span className="text-purple-600 dark:text-purple-400">{d.extraCustActual}</span> / {d.extraCustTarget} ({d.extraCustPct.toFixed(0)}%)
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 📦 1. تاركت اضافي للمنتج : (اسم المنتج) — مخفي من التطبيق */}
@@ -5248,42 +5299,46 @@ export const Report11Screen: React.FC = () => {
         <div className={`p-4 sm:p-5 rounded-2xl border-2 shadow-xl ${
           isDarkMode ? 'bg-slate-900 border-amber-500/30 text-white' : 'bg-white border-amber-200 text-slate-900'
         }`}>
-          {(!isAdmin) ? (
-            /* Delegate View */
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3.5">
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-emerald-500 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
-                  <Award className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-black text-sm sm:text-base">
-                      الحوافز الكلية لحد الان ({currentUser?.name})
-                    </h4>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                    إجمالي مبالغ الحوافز والعمولات المكتسبة للشهر الحالي بناءً على الأداء والمبيعات المعتمدة
-                  </p>
-                </div>
-              </div>
+          {(!isAdmin || isSpecificDelegateView) ? (
+            /* Single Delegate Incentive View (Delegate's own view OR Admin viewing a single selected delegate) */
+            (() => {
+              const targetIncName = isSpecificDelegateView ? activeDelegate : (currentUser?.name || '');
+              const targetIncAmount = delegateIncentives.find(
+                (inc) =>
+                  normalizeArabic(inc.delegateName || '') === normalizeArabic(targetIncName) ||
+                  inc.delegateName?.trim().toLowerCase() === targetIncName.trim().toLowerCase()
+              )?.incentivesAmount || 0;
 
-              <div className="w-full sm:w-auto bg-white dark:bg-slate-900 px-5 py-2.5 rounded-2xl border-2 border-emerald-500/50 shadow-sm flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                <span className="text-xs text-slate-400 font-bold">مبلغ الحوافز:</span>
-                <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight">
-                  {formatWithCommas(
-                    delegateIncentives.find(
-                      (inc) =>
-                        normalizeArabic(inc.delegateName || '') === normalizeArabic(currentUser?.name || '') ||
-                        inc.delegateName?.trim().toLowerCase() === currentUser?.name?.trim().toLowerCase()
-                    )?.incentivesAmount || 0,
-                    true
-                  )}
-                  <span className="text-xs font-bold text-slate-500 mr-1.5">د.ع</span>
-                </span>
-              </div>
-            </div>
+              return (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3.5">
+                  <div className="flex items-center gap-3 w-full sm:w-auto">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-emerald-500 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
+                      <Award className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-black text-sm sm:text-base">
+                          الحوافز الكلية لحد الان ({targetIncName})
+                        </h4>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                        إجمالي مبالغ الحوافز والعمولات المكتسبة للشهر الحالي بناءً على الأداء والمبيعات المعتمدة
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="w-full sm:w-auto bg-white dark:bg-slate-900 px-5 py-2.5 rounded-2xl border-2 border-emerald-500/50 shadow-sm flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <span className="text-xs text-slate-400 font-bold">مبلغ الحوافز:</span>
+                    <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight">
+                      {formatWithCommas(targetIncAmount, true)}
+                      <span className="text-xs font-bold text-slate-500 mr-1.5">د.ع</span>
+                    </span>
+                  </div>
+                </div>
+              );
+            })()
           ) : (
-            /* Admin View */
+            /* Admin View (All Delegates / Supervisor) */
             <div className="space-y-3">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>

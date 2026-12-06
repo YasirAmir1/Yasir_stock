@@ -33,7 +33,11 @@ export const formatTo12HourArabic = (timeStr?: string): string => {
   }
 };
 
-export const DailySalesCompletionBar: React.FC = () => {
+interface DailySalesCompletionBarProps {
+  focusedDelegateName?: string | null;
+}
+
+export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = ({ focusedDelegateName }) => {
   const {
     currentUser,
     selectedDelegate,
@@ -970,6 +974,11 @@ export const DailySalesCompletionBar: React.FC = () => {
     });
   }, [priorityTableDelegates, todaysEntries, productsList, report11Config.remainingDays, monthlyItemTargets, delegateTargets]);
 
+  const visiblePriorityTableRows = useMemo(() => {
+    if (!focusedDelegateName) return priorityTableRows;
+    return priorityTableRows.filter((row) => isDelMatch(row.delName, focusedDelegateName));
+  }, [priorityTableRows, focusedDelegateName]);
+
   // Number of delegates completed today for Admin overview
   const completedCount = Object.keys(completedDelegates).length;
   const totalDelegatesCount = delegatesList.length || 0;
@@ -1550,17 +1559,21 @@ export const DailySalesCompletionBar: React.FC = () => {
         </div>
 
         {/* 📊 Admin & Data Entry Completed Delegates Priority Table */}
-        {canManageActivation && (isPastTargetTime ? priorityTableRows.length > 0 : completedDelegatesList.length > 0) && (
+        {canManageActivation && (focusedDelegateName ? visiblePriorityTableRows.length > 0 : (isPastTargetTime ? priorityTableRows.length > 0 : completedDelegatesList.length > 0)) && (
           <div className="bg-slate-900 border-2 border-amber-500/80 rounded-2xl p-2.5 sm:p-4 text-white shadow-xl space-y-3 w-full animate-in fade-in duration-300">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
               <div className="space-y-0.5">
                 <h3 className="text-xs sm:text-sm font-black text-amber-400 flex items-center gap-1.5">
                   <span>📊</span>
-                  <span>جدول المندوبين الذين أكملوا مبيعات اليوم (حسب التسلسل الزمني للأسبقية):</span>
+                  <span>
+                    {focusedDelegateName
+                      ? `حالة إكمال مبيعات اليوم للمندوب (${focusedDelegateName}):`
+                      : 'جدول المندوبين الذين أكملوا مبيعات اليوم (حسب التسلسل الزمني للأسبقية):'}
+                  </span>
                 </h3>
-                {isPastTargetTime && (
+                {isPastTargetTime && !focusedDelegateName && (
                   <p className="text-[11px] font-bold text-emerald-300">
-                    ✓ بعد الإغلاق الرسمي (<span dir="ltr" className="font-mono tabular-nums">{formattedTargetTime}</span>) · عرض كافة المندوبين ({priorityTableRows.length})
+                    ✓ بعد الإغلاق الرسمي (<span dir="ltr" className="font-mono tabular-nums">{formattedTargetTime}</span>) · عرض كافة المندوبين ({visiblePriorityTableRows.length})
                   </p>
                 )}
               </div>
@@ -1575,7 +1588,7 @@ export const DailySalesCompletionBar: React.FC = () => {
 
             {/* Mobile Zero-Horizontal-Scroll Cards View */}
             <div className="md:hidden space-y-2">
-              {priorityTableRows.map((row) => (
+              {visiblePriorityTableRows.map((row) => (
                 <div
                   key={`mobile-priority-${row.delName}`}
                   className={`p-2.5 rounded-xl border space-y-2 transition-colors ${
@@ -1688,7 +1701,7 @@ export const DailySalesCompletionBar: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {priorityTableRows.map((row) => (
+                  {visiblePriorityTableRows.map((row) => (
                     <tr
                       key={row.delName}
                       className={`transition-all ${
