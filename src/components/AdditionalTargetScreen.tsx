@@ -1704,7 +1704,7 @@ export const AdditionalTargetScreen: React.FC = () => {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight text-blue-700 dark:text-blue-400">
-                  الاضافي (Additional Target)
+                  الاضافي
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
                   حليب بطل وجبن ويلي

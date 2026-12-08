@@ -11,6 +11,7 @@ import { formatEnglishTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay } from '../utils/routeUtils';
 import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { Report11Config, UnsuccessfulVisit, RouteItem } from '../types';
+import { runEndOfDayCheckForCurrentUser } from '../utils/endOfDayEvaluationNotifier';
 
 export const formatTo12HourArabic = (timeStr?: string): string => {
   if (!timeStr) return '';
@@ -47,6 +48,8 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     setUserMessage,
     addToast,
     delegatesList = [],
+    delegateAccounts = [],
+    allSalesEntries = [],
     delegateTargets = [],
     routes = [],
   } = useSales();
@@ -527,6 +530,23 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
         });
         setUserMessage(`تم إكمال مبيعات اليوم تلقائياً لجميع المندوبين بحلول توقيت الإغلاق ✅`);
       }
+
+      runEndOfDayCheckForCurrentUser({
+        isAdmin: Boolean(currentUser?.isAdmin),
+        currentUserName: activeDelegateName || currentUser?.delegateName || currentUser?.name || '',
+        currentUserCode: currentUser?.delegateCode,
+        currentUserMonthlyTarget: currentUser?.monthlyTargetKg,
+        delegatesList,
+        delegateAccounts,
+        salesEntries: allSalesEntries.length > 0 ? allSalesEntries : salesEntries,
+        productsList,
+        routes,
+        report11Targets: monthlyItemTargets as any,
+        report11Config,
+        delegateTargets,
+        penaltiesList: [],
+        forceBest: Boolean(currentUser?.isAdmin),
+      }).catch(() => {});
     } catch (err) {
       console.error('Error in auto-completion all delegates:', err);
     }
@@ -582,6 +602,23 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
         percentage: 0,
       });
       setUserMessage(`تم إكمال مبيعات اليوم تلقائياً للمندوب (${delegateName}) بحلول توقيت الإغلاق ✅`);
+
+      runEndOfDayCheckForCurrentUser({
+        isAdmin: Boolean(currentUser?.isAdmin),
+        currentUserName: delegateName,
+        currentUserCode: currentUser?.delegateCode,
+        currentUserMonthlyTarget: currentUser?.monthlyTargetKg,
+        delegatesList,
+        delegateAccounts,
+        salesEntries: allSalesEntries.length > 0 ? allSalesEntries : salesEntries,
+        productsList,
+        routes,
+        report11Targets: monthlyItemTargets as any,
+        report11Config,
+        delegateTargets,
+        penaltiesList: [],
+        forceReport: true,
+      }).catch(() => {});
     } catch (err) {
       console.error('Error in auto-completion:', err);
     }
@@ -637,6 +674,23 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
       });
       setUserMessage('تم إكمال مبيعات اليوم بنجاح! ✅');
       setShowConfirmModal(false);
+
+      runEndOfDayCheckForCurrentUser({
+        isAdmin: Boolean(currentUser?.isAdmin),
+        currentUserName: activeDelegateName,
+        currentUserCode: currentUser?.delegateCode,
+        currentUserMonthlyTarget: currentUser?.monthlyTargetKg,
+        delegatesList,
+        delegateAccounts,
+        salesEntries: allSalesEntries.length > 0 ? allSalesEntries : salesEntries,
+        productsList,
+        routes,
+        report11Targets: monthlyItemTargets as any,
+        report11Config,
+        delegateTargets,
+        penaltiesList: [],
+        forceReport: true,
+      }).catch(() => {});
     } catch (err) {
       console.error('Error confirming daily sales completion:', err);
       alert('حدث خطأ أثناء حفظ إنهاء المبيعات. يرجى المحاولة مرة أخرى.');

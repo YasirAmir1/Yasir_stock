@@ -559,23 +559,35 @@ export const AdminScreen: React.FC = () => {
     }
   };
 
-  const handleSaveGlobalNotification = async () => {
-    if (!globalNotifText) {
+  const [showGlobalNotifPreview, setShowGlobalNotifPreview] = useState(false);
+  const [isSendingGlobalNotif, setIsSendingGlobalNotif] = useState(false);
+
+  const handleSaveGlobalNotification = () => {
+    if (!globalNotifText.trim()) {
       setGlobalNotifMessage('يرجى كتابة نص الإشعار.');
       return;
     }
+    setShowGlobalNotifPreview(true);
+  };
+
+  const confirmSendGlobalNotification = async () => {
+    if (!globalNotifText.trim() || isSendingGlobalNotif) return;
+    setIsSendingGlobalNotif(true);
     setGlobalNotifMessage('جاري الإرسال...');
     try {
       const notifId = `notif_${Date.now()}`;
       await setDoc(doc(db, 'admin_notifications', notifId), {
-        text: globalNotifText,
+        text: globalNotifText.trim(),
         timestamp: Date.now()
       });
       setGlobalNotifMessage('تم إرسال الإشعار لجميع المندوبين بنجاح!');
       setGlobalNotifText('');
+      setShowGlobalNotifPreview(false);
     } catch (err) {
       console.error(err);
       setGlobalNotifMessage('حدث خطأ أثناء إرسال الإشعار.');
+    } finally {
+      setIsSendingGlobalNotif(false);
     }
   };
 
@@ -1842,6 +1854,67 @@ export const AdminScreen: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Global Notification Preview Modal Before Sending */}
+      {showGlobalNotifPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          dir="rtl"
+          onClick={() => !isSendingGlobalNotif && setShowGlobalNotifPreview(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden text-right"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-emerald-500" />
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  معاينة نص الإشعار قبل الإرسال
+                </h4>
+              </div>
+              <button
+                type="button"
+                disabled={isSendingGlobalNotif}
+                onClick={() => setShowGlobalNotifPreview(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-black cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                المستلم: <span className="text-emerald-600 dark:text-emerald-400 font-black">جميع المندوبين</span>
+              </div>
+              <textarea
+                rows={4}
+                value={globalNotifText}
+                onChange={(e) => setGlobalNotifText(e.target.value)}
+                className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none leading-relaxed"
+              />
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isSendingGlobalNotif}
+                  onClick={() => setShowGlobalNotifPreview(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-black cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={isSendingGlobalNotif || !globalNotifText.trim()}
+                  onClick={confirmSendGlobalNotification}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isSendingGlobalNotif ? 'جاري الإرسال...' : 'تأكيد وإرسال الإشعار'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </PullToRefresh>
   );
 };

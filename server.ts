@@ -9,26 +9,24 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === "production";
 
-// Enable Brotli and Gzip compression middleware in production
-if (isProduction) {
-  app.use(
-    compression({
-      level: 6,
-      threshold: 512,
-      filter: (req, res) => {
-        if (req.headers["x-no-compression"]) {
-          return false;
-        }
-        return compression.filter(req, res);
+// Enable Brotli and Gzip compression middleware in both dev and production so large TSX/JS modules transfer fast and reliably
+app.use(
+  compression({
+    level: isProduction ? 6 : 4,
+    threshold: 512,
+    filter: (req, res) => {
+      if (req.headers["x-no-compression"]) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+    brotli: {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: isProduction ? 5 : 2,
       },
-      brotli: {
-        params: {
-          [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
-        },
-      },
-    })
-  );
-}
+    },
+  })
+);
 
 // Ensure proper HTTP headers for CDN edge caching and Acceptance negotiation
 app.use((req, res, next) => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Bell, FileText, Info, Trash2, Edit2, Volume2, VolumeX, Radio, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { X, Bell, FileText, Info, Trash2, Edit2, Volume2, VolumeX, Radio, CheckCircle2, XCircle, Clock, Trophy, AlertTriangle, Award } from 'lucide-react';
 import { useSales } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { collection, doc, setDoc, deleteDoc, updateDoc, query, where, getDocs, getDoc } from 'firebase/firestore';
@@ -936,24 +936,146 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
                   );
                 }
 
+                const isEvalNotif =
+                  notif.notificationType === 'evaluation_daily_report' ||
+                  notif.notificationType === 'evaluation_best_recognition' ||
+                  notif.notificationType === 'evaluation_warning';
+
+                if (isEvalNotif) {
+                  const isBest = notif.notificationType === 'evaluation_best_recognition';
+                  const isWarning = notif.notificationType === 'evaluation_warning';
+
+                  const cardBorderClass = isBest
+                    ? isDarkMode
+                      ? 'bg-slate-900 border-amber-500/45 hover:bg-slate-800/80'
+                      : 'bg-white border-amber-300 hover:bg-amber-50/40'
+                    : isWarning
+                    ? isDarkMode
+                      ? 'bg-slate-900 border-rose-500/45 hover:bg-slate-800/80'
+                      : 'bg-white border-rose-300 hover:bg-rose-50/40'
+                    : isDarkMode
+                    ? 'bg-slate-900 border-emerald-500/35 hover:bg-slate-800/80'
+                    : 'bg-white border-emerald-200 hover:bg-emerald-50/30';
+
+                  const accentBarClass = isBest
+                    ? 'border-r-4 border-r-amber-500'
+                    : isWarning
+                    ? 'border-r-4 border-r-rose-500'
+                    : 'border-r-4 border-r-emerald-500';
+
+                  const iconWrapClass = isBest
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    : isWarning
+                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+
+                  const categoryLabel = isBest
+                    ? 'تهنئة وتقدير'
+                    : isWarning
+                    ? 'تنبيه التزام وأداء'
+                    : 'التقرير اليومي للتقييم';
+
+                  const categoryLabelColor = isBest
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : isWarning
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400';
+
+                  return (
+                    <div
+                      key={notif.id}
+                      onClick={markAsRead}
+                      className={`p-3.5 sm:p-4 rounded-xl border ${accentBarClass} flex items-start gap-3 cursor-pointer transition-colors ${cardBorderClass}`}
+                    >
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${iconWrapClass}`}>
+                        {isBest ? (
+                          <Trophy className="w-4.5 h-4.5" />
+                        ) : isWarning ? (
+                          <AlertTriangle className="w-4.5 h-4.5" />
+                        ) : (
+                          <Award className="w-4.5 h-4.5" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className={`text-[11px] font-black ${categoryLabelColor}`}>
+                            {categoryLabel}
+                          </span>
+                          {notif.timestamp && (
+                            <span dir="ltr" className="text-[10px] font-mono font-bold text-slate-400 tabular-nums">
+                              {formatEnglishDateTime(notif.timestamp, '', false)}
+                            </span>
+                          )}
+                        </div>
+
+                        {notif.title && (
+                          <h4 className="font-black text-xs sm:text-sm text-slate-900 dark:text-white leading-snug">
+                            {notif.title}
+                          </h4>
+                        )}
+
+                        <p className="text-xs font-bold leading-relaxed whitespace-pre-line text-slate-700 dark:text-slate-200">
+                          {notif.text}
+                        </p>
+
+                        <div
+                          className={`pt-1.5 border-t flex items-center justify-between gap-2 text-[10px] font-black ${
+                            isDarkMode ? 'border-slate-800' : 'border-slate-100'
+                          }`}
+                        >
+                          {!isRead ? (
+                            <span className="text-indigo-600 dark:text-indigo-400">
+                              رسالة جديدة — انقر لتأكيد القراءة
+                            </span>
+                          ) : (
+                            <span className="text-emerald-600 dark:text-emerald-400">تمت القراءة ✓</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div 
                     key={notif.id} 
                     onClick={markAsRead}
-                    className={`p-4 rounded-xl border flex items-start gap-4 cursor-pointer transition-all ${isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700' : 'bg-white border-slate-200 hover:bg-slate-50'}`}
+                    className={`p-4 rounded-xl border flex items-start gap-3.5 cursor-pointer transition-all ${
+                      isDarkMode
+                        ? 'bg-slate-800 border-slate-700 hover:bg-slate-700'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
                   >
-                    <div className={`p-3 rounded-lg ${isRead ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
-                      <Info className="w-6 h-6" />
+                    <div
+                      className={`p-2.5 rounded-lg shrink-0 ${
+                        isRead
+                          ? 'bg-emerald-100 text-emerald-600'
+                          : 'bg-blue-100 text-blue-600'
+                      }`}
+                    >
+                      <Info className="w-5 h-5" />
                     </div>
-                    <div className="flex-1 mt-1">
+                    <div className="flex-1 min-w-0">
+                      {notif.title && (
+                        <h4 className="font-black text-xs sm:text-sm text-slate-900 dark:text-white mb-1">
+                          {notif.title}
+                        </h4>
+                      )}
                       <p 
-                        className={`transition-all duration-300 whitespace-pre-wrap ${isRead ? 'font-normal text-sm opacity-90' : 'font-black text-lg blur-[3px] opacity-70 select-none'}`}
+                        className={`transition-all duration-300 whitespace-pre-wrap leading-relaxed ${
+                          isRead
+                            ? 'font-normal text-sm opacity-90'
+                            : 'font-black text-lg blur-[3px] opacity-70 select-none'
+                        }`}
                       >
                         {notif.text}
                       </p>
                       <div className="flex items-center justify-between gap-2 mt-2">
                         {!isRead ? (
-                          <p className="text-[10px] text-blue-500 font-bold">انقر للقراءة</p>
+                          <p className="text-[10px] text-blue-500 font-bold">
+                            انقر للقراءة
+                          </p>
                         ) : (
                           <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">تمت القراءة ✓</p>
                         )}

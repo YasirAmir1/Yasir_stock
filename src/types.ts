@@ -1,4 +1,4 @@
-export type AppTab = 'entry' | 'old_invoices' | 'routes' | 'report_11' | 'additional_target' | 'products' | 'returns' | 'qc' | 'admin' | 'item_tracking' | 'forecast';
+export type AppTab = 'entry' | 'old_invoices' | 'routes' | 'report_11' | 'additional_target' | 'products' | 'returns' | 'penalties' | 'qc' | 'admin' | 'item_tracking' | 'forecast';
 
 export interface AdditionalTargetConfig {
   id?: string;
@@ -494,6 +494,17 @@ export interface MonthlyDelegateReturn {
   updatedAt?: number;
 }
 
+export interface MonthlyDelegateShopReturn {
+  id: string;
+  delegateName: string;            // اسم المندوب
+  shopName: string;                // اسم المحل
+  customerCode?: string;           // كود الزبون / المحل
+  returnedWeightKg: number;        // وزن الراجع من المحل (كغم)
+  monthString?: string;            // الشهر/السنة
+  createdAt?: number;
+  updatedAt?: number;
+}
+
 export interface PowerSavingSyncConfig {
   reduceSyncFrequencyOnPowerSave: boolean; // تقليل تكرار المزامنة التلقائية عند تفعيل وضع توفير الطاقة
   powerSaveSyncIntervalMinutes: number;   // فاصل المزامنة بالدقائق في وضع توفير الطاقة (15, 30, 60, 0 = عند الإجراء فقط)
@@ -564,3 +575,54 @@ export interface DailyUnvisitedSnapshot {
   updatedAt: string;
   timestamp: number;
 }
+
+export interface DelegatePenalty {
+  id: string;
+  delegateName: string;
+  delegateCode?: string;
+  penaltyDate: string;     // YYYY-MM-DD (Baghdad date)
+  penaltyDay: string;      // Arabic weekday name (e.g. الإثنين)
+  penaltyTime: string;     // HH:mm (24h) or formatted time
+  amount: number;          // Penalty amount in IQD
+  negativePoints?: number; // Automatic negative evaluation points deducted (defaults to 1)
+  reason: string;          // Penalty reason
+  notes?: string;          // Optional extra details
+  createdBy: string;       // Admin name
+  createdAt: number;       // Timestamp ms
+  updatedAt: number;       // Timestamp ms
+}
+
+export type EvaluationPeriodType = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface EvaluationPointEntry {
+  id: string;
+  delegateName: string;
+  delegateCode?: string;
+  pointType: 'good' | 'bad';
+  points: number;
+  reason: string;
+  dateString: string;      // YYYY-MM-DD
+  monthString: string;     // YYYY-MM
+  yearString: string;      // YYYY
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface EvaluationAlertLog {
+  id: string;
+  alertCategory: 'best_recognition' | 'worst_warning' | 'bad_points_5_alert';
+  periodType: EvaluationPeriodType;
+  periodKey: string;       // e.g. 2026-12-07 or 2026-12 or 2026
+  periodLabel: string;     // e.g. الشهر الحالي (12/2026)
+  delegateName: string;
+  delegateCode?: string;
+  evaluationScore: number;
+  netBadPoints?: number;
+  goodPoints?: number;
+  message: string;
+  badPointReasons?: string[];
+  sentBy: string;
+  createdAt: number;
+}
+
+

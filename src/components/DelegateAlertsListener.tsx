@@ -6,6 +6,8 @@ import { DebtItem } from '../types';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
 import { playNotificationSound } from '../utils/soundAlert';
 import { isNotificationForDelegate } from '../utils/notificationUtils';
+import { runEndOfDayCheckForCurrentUser } from '../utils/endOfDayEvaluationNotifier';
+import { getBaghdadDateStr } from '../utils/evaluationEngine';
 
 interface AlertData {
   id: string;
@@ -15,8 +17,21 @@ interface AlertData {
 }
 
 export const DelegateAlertsListener: React.FC = () => {
-  const { currentUser, addToast } = useSales();
+  const {
+    currentUser,
+    addToast,
+    delegatesList = [],
+    delegateAccounts = [],
+    allSalesEntries = [],
+    salesEntries = [],
+    productsList = [],
+    routes = [],
+    report11Targets = [],
+    report11Config,
+    delegateTargets = [],
+  } = useSales();
   const [activeAlerts, setActiveAlerts] = useState<AlertData[]>([]);
+  const isCheckingEodRef = useRef(false);
 
   // Refs to prevent false audio alerts on initial page mount/load
   const isInitialNotifsLoaded = useRef(false);
@@ -114,13 +129,19 @@ export const DelegateAlertsListener: React.FC = () => {
               playNotificationSound();
 
               const isStatusAlert = notifData.notificationType === 'new_customer_status';
-              const toastTitle = isStatusAlert
-                ? notifData.title || 'تحديث حالة طلب تعريف محل جديد'
-                : 'إشعار جديد من الإدارة 📢';
+              const toastTitle =
+                notifData.title ||
+                (isStatusAlert
+                  ? 'تحديث حالة طلب تعريف محل جديد'
+                  : 'إشعار جديد من الإدارة 📢');
               const toastType = isStatusAlert
                 ? notifData.status === 'rejected'
                   ? 'info'
                   : 'success'
+                : notifData.notificationType === 'evaluation_best_recognition'
+                ? 'success'
+                : notifData.notificationType === 'evaluation_warning'
+                ? 'reminder'
                 : 'milestone_100';
 
               addToast({
@@ -359,6 +380,88 @@ export const DelegateAlertsListener: React.FC = () => {
     const interval = setInterval(checkAlerts, 10000);
     return () => clearInterval(interval);
   }, [activeAlerts, isAdminOrDataEntry, addToast]);
+
+  // 7. End-of-Day Evaluation & Best Delegate Check (runs safely with deterministic Firestore & localStorage guards)
+  useEffect(() => {
+    if (!currentUser || isGlobalQuotaExceeded()) return;
+    if (
+      currentUser.role === 'dataEntry' ||
+      currentUser.role === 'sauceOnly' ||
+      currentUser.role === 'viewer'
+    ) {
+      return;
+    }
+
+    const runCheck = async () => {
+      if (isCheckingEodRef.current || isGlobalQuotaExceeded()) return;
+      const baghdadToday = getBaghdadDateStr();
+      const salesPool = allSalesEntries.length > 0 ? allSalesEntries : salesEntries;
+
+      // Skip unnecessary checks if delegate already sent both EOD report & today's best check
+      if (!currentUser.isAdmin) {
+        const normKey = String(currentUser.delegateName || currentUser.name || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[أإآٱ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/[يى]/g, 'ي')
+          .replace(/\s+/g, '_');
+        const repDone = localStorage.getItem(`eod_report_sent_v1_${baghdadToday}_${normKey}`) === '1';
+        const bestDone = localStorage.getItem(`eod_best_sent_v1_${baghdadToday}`) === '1';
+        if (repDone && bestDone) return;
+      }
+
+      let cachedPenalties: any[] = [];
+      try {
+        const rawPen = localStorage.getItem('app_delegate_penalties_v1');
+        if (rawPen) {
+          const parsed = JSON.parse(rawPen);
+          if (Array.isArray(parsed)) cachedPenalties = parsed;
+        }
+      } catch {}
+
+      isCheckingEodRef.current = true;
+      try {
+        await runEndOfDayCheckForCurrentUser({
+          isAdmin: Boolean(currentUser.isAdmin),
+          currentUserName: currentUser.delegateName || currentUser.name,
+          currentUserCode: currentUser.delegateCode,
+          currentUserMonthlyTarget: currentUser.monthlyTargetKg,
+          delegatesList,
+          delegateAccounts,
+          salesEntries: salesPool,
+          productsList,
+          routes,
+          report11Targets,
+          report11Config,
+          delegateTargets,
+          penaltiesList: cachedPenalties,
+        });
+      } catch {
+        // Non-blocking background check
+      } finally {
+        isCheckingEodRef.current = false;
+      }
+    };
+
+    const initialTimer = setTimeout(runCheck, 8000);
+    const interval = setInterval(runCheck, 120000);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [
+    currentUser,
+    delegatesList,
+    delegateAccounts,
+    allSalesEntries,
+    salesEntries,
+    productsList,
+    routes,
+    report11Targets,
+    report11Config,
+    delegateTargets,
+  ]);
 
   return null;
 };

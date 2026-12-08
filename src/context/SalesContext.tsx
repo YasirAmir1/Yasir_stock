@@ -698,8 +698,23 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const savedUser = localStorage.getItem('app_current_user');
       if (savedUser) {
         const u = JSON.parse(savedUser);
-        if (u?.username?.toLowerCase() === 'mohammedsauce' || u?.role === 'sauceOnly') {
+        const isSauce =
+          u?.username?.toLowerCase() === 'mohammedsauce' ||
+          u?.role === 'sauceOnly' ||
+          u?.role === 'viewer' ||
+          u?.name === 'محمد الصلصات';
+        if (isSauce) {
           return 'item_tracking';
+        }
+        const isAdminOrDataEntry =
+          Boolean(u?.isAdmin) ||
+          u?.role === 'admin' ||
+          u?.role === 'dataEntry' ||
+          u?.username?.toLowerCase() === 'rafatdata' ||
+          u?.name === 'الأدمن' ||
+          u?.name === 'رأفت جمال';
+        if (!isAdminOrDataEntry) {
+          return 'penalties';
         }
       }
     } catch {
@@ -5394,12 +5409,22 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCurrentUser(normalizedAccount);
     const now = Date.now();
     setLoginTimestamp(now);
+    const isDataEntryAcc =
+      normalizedAccount.role === 'dataEntry' ||
+      normalizedAccount.username?.toLowerCase() === 'rafatdata' ||
+      normalizedAccount.name === 'رأفت جمال';
+    const isAdminAcc =
+      Boolean(normalizedAccount.isAdmin) ||
+      normalizedAccount.role === 'admin' ||
+      normalizedAccount.name === 'الأدمن' ||
+      isDataEntryAcc;
+
     if (isSauce) {
       setSelectedDelegate('الكل');
       setActiveTab('item_tracking');
-    } else if (!normalizedAccount.isAdmin) {
+    } else if (!isAdminAcc) {
       setSelectedDelegate(normalizedAccount.name);
-      setActiveTab('report_11');
+      setActiveTab('penalties');
     } else {
       setSelectedDelegate('الكل');
       setActiveTab('report_11');

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { FileText, BarChart2, Package, MapPin, History, RotateCcw, Layers, Shield, AlertTriangle, FileSpreadsheet, Target, TrendingUp } from 'lucide-react';
+import { FileText, BarChart2, Package, MapPin, History, RotateCcw, Layers, Shield, AlertTriangle, FileSpreadsheet, Target, TrendingUp, Award } from 'lucide-react';
 import { AppTab } from '../types';
 
 interface BottomNavProps {
@@ -41,12 +41,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         { id: 'routes', label: 'المسارات', icon: MapPin },
 
         { id: 'report_11', label: 'التقارير', icon: FileSpreadsheet },
-        ...(!isSauceUser ? [{ id: 'additional_target', label: 'الاضافي', icon: Target }] : []),
-        ...(canAccessItemTracking ? [{ id: 'item_tracking', label: 'الأصناف', icon: Layers }] : []),
+        { id: 'penalties', label: 'التقييم', icon: Award },
         { id: 'products', label: 'المنتجات', icon: Package },
-        ...((isStrictAdmin ?? isAdmin) ? [{ id: 'forecast', label: 'فوركاست', icon: TrendingUp }] : []),
-        ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
         { id: 'returns', label: 'المرتجعات', icon: RotateCcw },
+        ...((isStrictAdmin ?? isAdmin) ? [{ id: 'forecast', label: 'فوركاست', icon: TrendingUp }] : []),
+        ...(!isSauceUser ? [{ id: 'additional_target', label: 'الصلصات', icon: Target }] : []),
+        ...(canAccessItemTracking ? [{ id: 'item_tracking', label: 'الأصناف', icon: Layers }] : []),
+        ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
         { id: 'qc', label: 'QC', icon: AlertTriangle },
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'admin', label: 'الإدارة', icon: Shield }] : []),
       ];

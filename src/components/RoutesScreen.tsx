@@ -4848,22 +4848,22 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
   return (
     <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-3 space-y-2 sm:space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-        <h2 className="text-emerald-800 dark:text-emerald-200 font-black text-lg sm:text-xl">المسارات</h2>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-1">
+        <h2 className="text-emerald-800 dark:text-emerald-200 font-black text-lg sm:text-xl leading-tight">المسارات</h2>
         
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto">
           {(currentUser?.isAdmin || isDataEntry || isFieldRep) && (
             <button
               type="button"
               onClick={() => setShowFleetMap((v) => !v)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer ${
+              className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
                 showFleetMap
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
                   : 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
               title={currentUser?.isAdmin ? "خريطة مسارات المندوبين لمحافظة صلاح الدين" : "خريطة مسار ومحلات محافظة صلاح الدين"}
             >
-              <Navigation className="w-3.5 h-3.5" />
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
               <span>{showFleetMap ? 'إخفاء خريطة صلاح الدين' : (currentUser?.isAdmin ? 'خريطة المندوبين' : 'خريطة مسار اليوم')}</span>
             </button>
           )}
@@ -4874,10 +4874,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             onClick={() => {
               setActiveTab('qc');
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             title="الانتقال إلى صفحة منتجات تالفة (QC)"
           >
-            <AlertTriangle className="w-3.5 h-3.5" />
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>منتجات تالفة (QC)</span>
           </button>
 
@@ -4885,10 +4885,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           <button
             type="button"
             onClick={() => setShowNewCustomerDefModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-xs shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-xs shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             title="إرسال طلب تعريف محل جديد إلى الأدمن"
           >
-            <Store className="w-3.5 h-3.5" />
+            <Store className="w-3.5 h-3.5 shrink-0" />
             <span>تعريف جديد</span>
           </button>
         </div>
@@ -5446,17 +5446,17 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       </div>
       
       {/* Mobile Zero-Horizontal-Scroll View */}
-      <div className="md:hidden space-y-3">
+      <div className="md:hidden space-y-2">
         {!routesLoaded ? (
           Array.from({ length: 4 }).map((_, i) => (
-            <div key={`mobile-route-skeleton-${i}`} className="animate-pulse p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-2">
+            <div key={`mobile-route-skeleton-${i}`} className="animate-pulse p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-1.5">
               <div className="h-4 w-1/3 bg-slate-200 dark:bg-slate-800 rounded" />
               <div className="h-4 w-2/3 bg-slate-200 dark:bg-slate-800 rounded" />
               <div className="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded" />
             </div>
           ))
         ) : finalRoutes.length === 0 ? (
-          <div className="text-center py-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 font-bold text-xs">
+          <div className="text-center py-6 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 font-bold text-xs">
             {searchQuery.trim() ? (
               <div className="flex flex-col items-center justify-center gap-2">
                 <Search className="w-8 h-8 text-slate-400" />
@@ -5476,10 +5476,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         ) : (
           groupedRoutesByDay.map(([day, dayRoutes]) => (
             <div key={`mobile-day-${day}`} className="rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden">
-              <div className={`px-3 py-1.5 font-black text-xs border-b border-slate-300 dark:border-slate-700 ${isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-slate-100 text-emerald-700'}`}>
+              <div className={`px-3 py-1 font-black text-xs border-b border-slate-300 dark:border-slate-700 ${isDarkMode ? 'bg-slate-800 text-emerald-400' : 'bg-slate-100 text-emerald-700'}`}>
                 {day}
               </div>
-              <div className={`p-2 space-y-2 ${isDarkMode ? 'bg-slate-950/60 text-slate-300' : 'bg-slate-100/70 text-slate-700'}`}>
+              <div className={`p-1.5 space-y-1.5 ${isDarkMode ? 'bg-slate-950/60 text-slate-300' : 'bg-slate-100/70 text-slate-700'}`}>
                 {dayRoutes.map(r => {
                   const cCode = String(r.customerCode ?? '').trim();
                   const summary = getCustomerSalesSummary(r);
@@ -5521,68 +5521,40 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                     <div
                       key={`mobile-card-${r.id}`}
                       onClick={() => handleRowClick(r)}
-                      className={`px-2.5 py-1.5 rounded-lg border shadow-2xs cursor-pointer transition-all space-y-1 ${
+                      className={`group relative rounded-xl border p-1.5 shadow-2xs cursor-pointer transition-all space-y-0.5 ${
                         visitedBySale
-                          ? (isDarkMode ? 'bg-emerald-950/55 border-emerald-800/70' : 'bg-emerald-50 border-emerald-300')
+                          ? (isDarkMode ? 'bg-emerald-950/40 border-emerald-700/60' : 'bg-emerald-50/90 border-emerald-300')
                           : isCustomerInDebtTable
-                          ? (isDarkMode ? 'bg-rose-950/50 border-rose-800/70 hover:bg-rose-900/55' : 'bg-red-100/90 border-red-300 hover:bg-red-100')
+                          ? (isDarkMode ? 'bg-rose-950/45 border-rose-700/60' : 'bg-red-50/90 border-red-300')
                           : unsuccessfulToday
-                          ? (isDarkMode ? 'bg-amber-950/45 border-amber-800/70' : 'bg-amber-50 border-amber-300')
+                          ? (isDarkMode ? 'bg-amber-950/40 border-amber-700/60' : 'bg-amber-50/90 border-amber-300')
                           : selectedRowId === r.id
                           ? 'bg-red-100 border-red-400 font-black'
-                          : (isDarkMode ? 'bg-slate-900 border-slate-700 hover:bg-slate-800' : 'bg-white border-slate-300 hover:bg-slate-50')
+                          : (isDarkMode ? 'bg-slate-900 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-slate-300')
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2 leading-tight">
-                        <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
-                          <button
-                            onClick={(e) => { e.stopPropagation(); handleOrderClick(r); }}
-                            className="p-1 rounded-md flex items-center font-extrabold transition-all active:scale-95 cursor-pointer bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0"
-                            title="إنشاء فاتورة / تسجيل ملاحظة"
-                          >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                          </button>
-                          <span className={`font-mono text-[11px] font-bold shrink-0 ${(isCustomerInDebtTable || selectedRowId === r.id) ? (isDarkMode ? 'text-red-300 font-black' : 'text-red-700 font-black') : ''}`}>
+                      {/* Top Row: Customer Name, Code & Action Buttons */}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                          <span className="inline-flex items-center justify-center px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px] font-black text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
                             {r.customerCode}
                           </span>
-                          <span className="text-[11.5px] font-black text-slate-900 dark:text-white break-words">
+                          <span className="text-[11.5px] font-black text-slate-900 dark:text-white tracking-wide truncate">
                             {r.customerName}
                           </span>
                           {isDebtLocked ? (
-                            <span
-                              className="text-[9px] font-black bg-rose-500/20 text-rose-700 dark:text-rose-300 px-1 py-0.2 rounded border border-rose-500/30 shrink-0"
-                              title="ممنوع إنشاء فاتورة لذكر كود الزبون في جدول الديون (مستحق أو غير مستحق) - يمكنك النقر على الزر وتسجيل ملاحظات"
-                            >
+                            <span className="text-[9px] font-black bg-rose-500/15 text-rose-700 dark:text-rose-300 px-1 py-0.2 rounded border border-rose-500/30 shrink-0">
                               ممنوع (دين)
                             </span>
                           ) : rowDebtStatus.hasDebt && rowDebtStatus.isUnlocked ? (
-                            <span
-                              className="text-[9px] font-black bg-amber-500/20 text-amber-700 dark:text-amber-300 px-1 py-0.2 rounded border border-amber-500/30 shrink-0"
-                              title="تم فتح إمكانية إنشاء الفاتورة لهذا الزبون من جدول الديون"
-                            >
+                            <span className="text-[9px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1 py-0.2 rounded border border-amber-500/30 shrink-0">
                               طلب (مفتوح)
                             </span>
                           ) : null}
-                          {totalWeightToday > 0 && (
-                            <span className="px-1 py-0.2 bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200 rounded text-[9px] font-black shrink-0">
-                              {totalWeightToday.toFixed(0)} كجم
-                            </span>
-                          )}
-                          {unsuccessfulToday && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-amber-400 text-slate-950 border border-amber-500 shrink-0">
-                              <AlertTriangle className="w-2.5 h-2.5" />
-                              <span>زيارة غير ناجحة</span>
-                            </span>
-                          )}
-                          {customerNotesCountMap.has(cCode) && (
-                            <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-black bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-800 shrink-0">
-                              <FileText className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400" />
-                              <span>ملاحظة</span>
-                            </span>
-                          )}
                         </div>
 
-                        <div className="shrink-0 flex flex-col items-end gap-1">
+                        {/* Top Right: Distance / Add Location + Invoice Button */}
+                        <div className="shrink-0 flex items-center gap-1">
                           {hasShopCoordinates ? (
                             <div
                               onClick={(e) => {
@@ -5594,12 +5566,12 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                                   }
                                 }
                               }}
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-black whitespace-nowrap shadow-2xs ${
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded border text-[9.5px] font-black tabular-nums shadow-2xs whitespace-nowrap ${
                                 distanceFromRepMeters !== null
                                   ? distanceFromRepMeters <= geofenceRadiusMeters
                                     ? isDarkMode
                                       ? 'bg-emerald-950/70 border-emerald-700 text-emerald-300'
-                                      : 'bg-emerald-100/90 border-emerald-400 text-emerald-800'
+                                      : 'bg-emerald-100 border-emerald-400 text-emerald-800'
                                     : isDarkMode
                                     ? 'bg-sky-950/70 border-sky-700 text-sky-300'
                                     : 'bg-sky-50 border-sky-300 text-sky-800'
@@ -5626,7 +5598,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                                 e.stopPropagation();
                                 handleProceedToShopLocation(r, savedLocForCard);
                               }}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-600 hover:bg-teal-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-teal-600 hover:bg-teal-500 active:scale-95 text-white text-[9.5px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
                               title="تحديد وحفظ موقع المحل"
                             >
                               <MapPin className="w-2.5 h-2.5 shrink-0" />
@@ -5641,38 +5613,29 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                                 e.stopPropagation();
                                 handleProceedToNewOrder(r);
                               }}
-                              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-black whitespace-nowrap shadow-sm cursor-pointer transition-all"
-                              title="إنشاء فاتورة / طلب فاتورة"
+                              className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
+                              title="إنشاء فاتورة"
                             >
-                              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                              <span>{isRouteLocationExempt(r) ? 'إنشاء فاتورة' : 'فاتورة'}</span>
+                              <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
+                              <span>فاتورة</span>
                             </button>
                           )}
                         </div>
                       </div>
 
+                      {/* Address Bar */}
                       {r.customerAddress && (
-                        <div className="flex items-start gap-1 text-[10.5px] font-medium text-slate-600 dark:text-slate-300 whitespace-normal break-words leading-snug">
-                          <MapPin className="w-3 h-3 text-slate-400 shrink-0 mt-0.5" />
-                          <span>{r.customerAddress}</span>
+                        <div className="flex items-center gap-1 text-[9.5px] font-medium text-slate-600 dark:text-slate-300 leading-tight">
+                          <MapPin className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                          <span className="truncate">{r.customerAddress}</span>
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 flex-wrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {phone && (
-                            <a
-                              href={`tel:${phone}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 font-mono text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-300 dark:border-emerald-700/60 shrink-0"
-                              dir="ltr"
-                            >
-                              <Phone className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              <span className="font-mono">{phone}</span>
-                            </a>
-                          )}
+                      {/* Bottom Footer Bar: Route Path, Type, Phone, Weight, Delegate, Status */}
+                      <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-200/60 dark:border-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 flex-wrap">
+                        <div className="flex items-center gap-1 flex-wrap">
                           {isRouteOverrideActive(r) ? (
-                            <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40 inline-flex items-center gap-1">
+                            <span className="px-1 py-0.2 rounded bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30 inline-flex items-center gap-1 text-[9px] font-black">
                               <Clock className="w-2.5 h-2.5 text-amber-500" />
                               <span>مؤقت: {r.tempAssignedDay}</span>
                               {(currentUser?.isAdmin || currentUser?.name === 'الأدمن') && !isDataEntry && (
@@ -5686,17 +5649,17 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                               )}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1">
+                            <span className="inline-flex items-center gap-1 px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[9.5px] font-black">
                               <span>{r.path}</span>
                               {(currentUser?.isAdmin || currentUser?.name === 'الأدمن') && !isDataEntry && (
-                                <>
+                                <div className="flex items-center gap-0.5 mr-0.5 border-r border-slate-300 dark:border-slate-600 pr-0.5">
                                   <button
                                     type="button"
                                     onClick={(e) => handleOpenShiftModal(r, e)}
-                                    className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 cursor-pointer"
+                                    className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-600 dark:text-amber-400 cursor-pointer"
                                     title="تحويل مسار هذا المحل مؤقتاً ليوم آخر حتى 9:00 مساءً"
                                   >
-                                    <Calendar className="w-3 h-3" />
+                                    <Calendar className="w-2.5 h-2.5" />
                                   </button>
                                   <button
                                     type="button"
@@ -5712,31 +5675,66 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                                         ? 'إلغاء استثناء الموقع والمسافة لهذا المحل'
                                         : 'استثناء المحل الحالي للمندوب من شرط الموقع والمسافة وإدخال الفاتورة حتى 9:00 مساءً'
                                     }
-                                    aria-label={
-                                      isStandaloneLocationExemptActive(r)
-                                        ? 'إلغاء استثناء الموقع'
-                                        : 'استثناء الموقع'
-                                    }
                                   >
                                     {togglingExemptRouteId === r.id ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
                                     ) : (
-                                      <Unlock className="w-3 h-3" />
+                                      <Unlock className="w-2.5 h-2.5" />
                                     )}
                                   </button>
-                                </>
+                                </div>
                               )}
                             </span>
                           )}
+
                           {isRouteLocationExempt(r) && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40 text-[9.5px] font-black">
+                            <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/30 text-[9px] font-black">
                               <Unlock className="w-2.5 h-2.5 shrink-0" />
-                              <span>مستثنى موقع حتى 9 م</span>
+                              <span>مستثنى</span>
                             </span>
                           )}
-                          <span>• {r.customerType}</span>
+
+                          <span className="px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-bold border border-slate-200 dark:border-slate-700">
+                            {r.customerType}
+                          </span>
+
+                          {phone && (
+                            <a
+                              href={`tel:${phone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-300/70 dark:border-emerald-700/60 shrink-0"
+                              dir="ltr"
+                              title="رقم الزبون - اضغط للاتصال المباشر"
+                            >
+                              <Phone className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span className="font-mono">{phone}</span>
+                            </a>
+                          )}
+
+                          {totalWeightToday > 0 && (
+                            <span className="px-1 py-0.2 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 rounded text-[9.5px] font-black border border-emerald-500/30">
+                              {totalWeightToday.toFixed(0)} كجم
+                            </span>
+                          )}
+
+                          {unsuccessfulToday && (
+                            <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-black bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40">
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              <span>غير ناجحة</span>
+                            </span>
+                          )}
+
+                          {customerNotesCountMap.has(cCode) && (
+                            <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-black bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                              <FileText className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400" />
+                              <span>ملاحظة</span>
+                            </span>
+                          )}
                         </div>
-                        <span className="text-slate-700 dark:text-slate-300">{r.delegateName}</span>
+
+                        <span className="font-extrabold text-slate-700 dark:text-slate-200 text-[10px] bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-200 dark:border-slate-700">
+                          {r.delegateName}
+                        </span>
                       </div>
                     </div>
                   );
@@ -6557,76 +6555,76 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
 
       {/* Customer Notes / Delegate Information Section at the bottom of Routes page */}
-      <div className={`mt-8 p-4 sm:p-5 rounded-2xl border shadow-md space-y-4 ${
+      <div className={`mt-4 p-2.5 sm:p-3 rounded-xl border shadow-xs space-y-2 ${
         isDarkMode 
           ? 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-blue-900/60' 
           : 'bg-gradient-to-br from-blue-50/70 via-white to-slate-50 border-blue-200'
       }`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-blue-100 dark:border-slate-700/80">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/30 shrink-0">
-              <FileText className="w-6 h-6" />
+        {/* Compact Header Bar: Title, Badge, Download CSV & Search */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1.5 pb-2 border-b border-blue-100 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="p-1 rounded-lg bg-blue-600 text-white shadow-xs shrink-0">
+                <FileText className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight">
+                    ملاحظات ومعلومات المحلات
+                  </h3>
+                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-blue-600 text-white shadow-2xs">
+                    {isStrictAdmin
+                      ? 'أدمن'
+                      : isDataEntry
+                      ? 'الكل'
+                      : 'ملاحظاتي فقط'}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                <span>ملاحظات ومعلومات المحلات من المندوبين</span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-blue-600 text-white shadow-xs">
-                  {isStrictAdmin
-                    ? 'جميع الملاحظات (أدمن)'
-                    : isDataEntry
-                    ? 'جميع الملاحظات'
-                    : 'ملاحظاتي فقط (مندوب)'}
-                </span>
-                {(isStrictAdmin || isDataEntry) && (
-                  <button
-                    onClick={handleExportNotesCSV}
-                    className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-black bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-xs cursor-pointer transition-colors"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>تحميل البيانات (CSV)</span>
-                  </button>
-                )}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
-                {isStrictAdmin
-                  ? 'متابعة ملاحظات المحلات، واتخاذ الإجراءات والموافقات عليها ليراها المندوب مباشرة.'
-                  : isDataEntry
-                  ? 'عرض ومتابعة ملاحظات ومعلومات المحلات من جميع المندوبين.'
-                  : 'ملاحظاتك المسجلة للمحلات مع بيان الإجراءات والموافقات المتخذة من الإدارة.'}
-              </p>
-            </div>
+
+            {(isStrictAdmin || isDataEntry) && (
+              <button
+                onClick={handleExportNotesCSV}
+                className="flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black bg-emerald-600 text-white rounded-md hover:bg-emerald-700 shadow-2xs cursor-pointer transition-colors shrink-0"
+                title="تحميل البيانات CSV"
+              >
+                <Download className="w-2.5 h-2.5" />
+                <span>CSV</span>
+              </button>
+            )}
           </div>
 
           {/* Search Box */}
-          <div className="w-full sm:w-64 relative">
-            <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400" />
+          <div className="w-full sm:w-56 relative shrink-0">
+            <Search className="absolute right-2.5 top-2 w-3.5 h-3.5 text-slate-400" />
             <input
               type="text"
               value={notesSearchQuery}
               onChange={(e) => setNotesSearchQuery(e.target.value)}
               placeholder="بحث بالزبون، المندوب، الإجراء..."
-              className={`w-full pr-9 pl-3 py-1.5 rounded-xl border text-xs font-bold ${
+              className={`w-full pr-8 pl-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                 isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
               }`}
             />
           </div>
         </div>
 
-        {/* Action Status Filter Tabs */}
-        <div className="flex items-center gap-2 flex-wrap pt-1">
+        {/* Action Status Filter Tabs - Sleek single row grid on mobile */}
+        <div className="grid grid-cols-3 sm:flex sm:items-center gap-1">
           <button
             type="button"
             onClick={() => setNotesActionFilter('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+            className={`flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[10.5px] font-black transition-all cursor-pointer shadow-2xs ${
               notesActionFilter === 'all'
-                ? 'bg-blue-600 text-white shadow-blue-600/30'
+                ? 'bg-blue-600 text-white'
                 : isDarkMode
                 ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
             }`}
           >
             <span>الكل</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+            <span className={`px-1 py-0.2 rounded-full text-[9px] font-mono font-black ${
               notesActionFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
             }`}>
               {notesCounts.total}
@@ -6636,17 +6634,17 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           <button
             type="button"
             onClick={() => setNotesActionFilter('pending')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+            className={`flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[10.5px] font-black transition-all cursor-pointer shadow-2xs ${
               notesActionFilter === 'pending'
-                ? 'bg-amber-600 text-white shadow-amber-600/30'
+                ? 'bg-amber-600 text-white'
                 : isDarkMode
                 ? 'bg-slate-800 text-amber-300 hover:bg-slate-700'
                 : 'bg-white text-amber-700 hover:bg-amber-50 border border-amber-200'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
+            <Clock className="w-2.5 h-2.5 shrink-0" />
             <span>بانتظار إجراء</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+            <span className={`px-1 py-0.2 rounded-full text-[9px] font-mono font-black ${
               notesActionFilter === 'pending' ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
             }`}>
               {notesCounts.pending}
@@ -6656,17 +6654,17 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           <button
             type="button"
             onClick={() => setNotesActionFilter('action_taken')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+            className={`flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[10.5px] font-black transition-all cursor-pointer shadow-2xs ${
               notesActionFilter === 'action_taken'
-                ? 'bg-emerald-600 text-white shadow-emerald-600/30'
+                ? 'bg-emerald-600 text-white'
                 : isDarkMode
                 ? 'bg-slate-800 text-emerald-300 hover:bg-slate-700'
                 : 'bg-white text-emerald-700 hover:bg-emerald-50 border border-emerald-200'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
+            <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
             <span>تم اتخاذ إجراء</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+            <span className={`px-1 py-0.2 rounded-full text-[9px] font-mono font-black ${
               notesActionFilter === 'action_taken' ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
             }`}>
               {notesCounts.actionTaken}
@@ -6676,25 +6674,25 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
         {/* Delegate Name Filter Buttons (Admin & Data Entry) */}
         {(currentUser?.isAdmin || isDataEntry) && notesDelegateOptions.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <div className="text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+          <div className="space-y-1 pt-0.5">
+            <div className="text-[10px] font-black text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <User className="w-3 h-3 text-blue-600 dark:text-blue-400" />
               <span>فلترة حسب المندوب:</span>
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap">
               <button
                 type="button"
                 onClick={() => setNotesDelegateFilter('')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition-all cursor-pointer flex items-center gap-1 shadow-2xs ${
                   !notesDelegateFilter
-                    ? 'bg-blue-600 text-white shadow-blue-600/25'
+                    ? 'bg-blue-600 text-white'
                     : isDarkMode
                     ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
                     : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
                 }`}
               >
-                <span>كل المندوبين</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+                <span>الكل</span>
+                <span className={`px-1 py-0.2 rounded-full text-[9px] font-mono font-black ${
                   !notesDelegateFilter ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                 }`}>
                   {customerNotes.length}
@@ -6708,16 +6706,16 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                     key={del.name}
                     type="button"
                     onClick={() => setNotesDelegateFilter(isSelected ? '' : del.name)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition-all cursor-pointer flex items-center gap-1 shadow-2xs ${
                       isSelected
-                        ? 'bg-blue-600 text-white shadow-blue-600/25'
+                        ? 'bg-blue-600 text-white'
                         : isDarkMode
                         ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
                         : 'bg-white text-slate-700 hover:bg-blue-50 border border-slate-200'
                     }`}
                   >
                     <span>{del.name}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+                    <span className={`px-1 py-0.2 rounded-full text-[9px] font-mono font-black ${
                       isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       {del.count}

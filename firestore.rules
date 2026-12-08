@@ -34,6 +34,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
+    match /monthly_delegate_shop_returns/{shopReturnId} {
+      allow read: if true;
+      allow write: if true;
+    }
     match /inventory_notifications/{notifId} {
       allow read: if true;
       allow write: if true;
@@ -55,6 +59,18 @@ service cloud.firestore {
       allow write: if true;
     }
     match /daily_unvisited_shops/{dateId} {
+      allow read: if true;
+      allow write: if true;
+    }
+    match /delegate_penalties/{penaltyId} {
+      allow read: if true;
+      allow write: if true;
+    }
+    match /delegate_evaluation_points/{pointId} {
+      allow read: if true;
+      allow write: if true;
+    }
+    match /evaluation_alerts_log/{logId} {
       allow read: if true;
       allow write: if true;
     }

@@ -134,6 +134,8 @@ export const EntryScreen: React.FC = () => {
   }, [prefilledEntryData, setPrefilledEntryData]);
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const debouncedCustomerSearchTerm = useDebounce(customerSearchTerm, 400);
+  const [productSearchTerm, setProductSearchTerm] = useState('');
+  const debouncedProductSearchTerm = useDebounce(productSearchTerm, 300);
   const [selectedProductFilter, setSelectedProductFilter] = useState<string>('الكل');
   const [invoicePriceMode, setInvoicePriceMode] = useState<'retail' | 'wholesale'>(() => (localStorage.getItem('pref_priceMode') as 'retail' | 'wholesale') || 'retail');
   const [savedEntriesFilterDelegate, setSavedEntriesFilterDelegate] = useState<string>('الكل');
@@ -541,6 +543,46 @@ export const EntryScreen: React.FC = () => {
     }
     return Array.from(namesSet).sort((a, b) => a.localeCompare(b, 'ar'));
   }, [productsList, safeSavedEntries]);
+
+  const normalizeProductSearch = (str: any): string => {
+    if (!str) return '';
+    return parseArabicDigits(String(str))
+      .trim()
+      .toLowerCase()
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/[يى]/g, 'ي')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/\s+/g, ' ');
+  };
+
+  const productNameToCodeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (Array.isArray(productsList)) {
+      productsList.forEach((p) => {
+        if (p?.productName) {
+          const normName = normalizeProductSearch(p.productName);
+          const code = String(p.productCode || '').trim();
+          if (normName && code) map.set(normName, code);
+        }
+      });
+    }
+    return map;
+  }, [productsList]);
+
+  const filteredAvailableProductNames = useMemo(() => {
+    if (!debouncedProductSearchTerm.trim()) {
+      return availableProductNames;
+    }
+    const q = normalizeProductSearch(debouncedProductSearchTerm);
+    return availableProductNames.filter((pName) => {
+      const normName = normalizeProductSearch(pName);
+      if (normName.includes(q)) return true;
+      const code = productNameToCodeMap.get(normName) || '';
+      if (normalizeProductSearch(code).includes(q)) return true;
+      return false;
+    });
+  }, [availableProductNames, debouncedProductSearchTerm, productNameToCodeMap]);
   const activeAccountObj = safeDelegateAccounts.find((a) => a.delegateName === activeDelegateName);
 
   const transferAvailableDelegates = useMemo(() => {
@@ -1631,7 +1673,52 @@ export const EntryScreen: React.FC = () => {
         setShowCustomExportModal(false);
     };
 
-  const isProductFilterActive = Boolean(selectedProductFilter && selectedProductFilter !== 'الكل');
+  const isProductFilterActive = Boolean(
+    (selectedProductFilter && selectedProductFilter !== 'الكل') ||
+    debouncedProductSearchTerm.trim() !== ''
+  );
+
+  const activeProductFilterLabel = useMemo(() => {
+    const hasSearch = Boolean(debouncedProductSearchTerm.trim());
+    const hasDropdown = Boolean(selectedProductFilter && selectedProductFilter !== 'الكل');
+
+    if (hasSearch && hasDropdown) {
+      return `${selectedProductFilter} (بحث: ${debouncedProductSearchTerm.trim()})`;
+    }
+    if (hasDropdown) {
+      return selectedProductFilter;
+    }
+    if (hasSearch) {
+      return `بحث: "${debouncedProductSearchTerm.trim()}"`;
+    }
+    return '';
+  }, [debouncedProductSearchTerm, selectedProductFilter]);
+
+  const isEntryMatchingProductFilter = (entry: SalesEntry) => {
+    // 1. If dropdown product is selected, it must match exactly
+    if (selectedProductFilter && selectedProductFilter !== 'الكل') {
+      if ((entry.productName || '').trim() !== selectedProductFilter.trim()) {
+        return false;
+      }
+    }
+
+    // 2. If search query is entered, check product name or product code
+    const q = normalizeProductSearch(debouncedProductSearchTerm);
+    if (!q) return true;
+
+    const entryNameNorm = normalizeProductSearch(entry.productName);
+    if (entryNameNorm.includes(q)) return true;
+
+    // Check direct code on entry
+    const directCode = (entry as any).productCode ? normalizeProductSearch((entry as any).productCode) : '';
+    if (directCode && directCode.includes(q)) return true;
+
+    // Check mapped code from productsList
+    const mappedCode = productNameToCodeMap.get(entryNameNorm) || '';
+    if (mappedCode && normalizeProductSearch(mappedCode).includes(q)) return true;
+
+    return false;
+  };
 
   // Filter entries based on customer search, delegate, and price mode
   const baseFilteredSavedEntries = safeSavedEntries.filter((e) => {
@@ -1657,9 +1744,9 @@ export const EntryScreen: React.FC = () => {
   });
 
   // Apply product filter:
-  // 1. Only include invoices that contain the selected product
-  // 2. Inside each invoice, show ONLY the line item corresponding to the selected product (hide other items)
-  // When "All Products" is selected, restore full view with all original line items intact
+  // 1. Only include invoices that contain the selected/searched product
+  // 2. Inside each invoice, show ONLY the line item corresponding to the matching product (hide other items)
+  // When "All Products" is selected and search is empty, restore full view with all original line items intact
   const groupedEntries: Record<string, typeof safeSavedEntries> = {};
   const invoiceOriginalCounts: Record<string, number> = {};
 
@@ -1669,9 +1756,7 @@ export const EntryScreen: React.FC = () => {
     if (!isProductFilterActive) {
       groupedEntries[groupKey] = allInvoiceEntries;
     } else {
-      const matchingItems = allInvoiceEntries.filter(
-        (e) => (e.productName || '').trim() === selectedProductFilter.trim()
-      );
+      const matchingItems = allInvoiceEntries.filter(isEntryMatchingProductFilter);
       if (matchingItems.length > 0) {
         groupedEntries[groupKey] = matchingItems;
       }
@@ -1702,28 +1787,53 @@ export const EntryScreen: React.FC = () => {
     const totalGroupedCount = new Set(safeSavedEntries.map(getGroupKey)).size;
 
     if (isProductFilterActive) {
-      const normalizedFilter = (selectedProductFilter || '').trim().toLowerCase();
-      const matchedProd = productsList.find(
-        (p) => (p.productName || '').trim().toLowerCase() === normalizedFilter
-      );
-      const cartonQty = Number(matchedProd?.cartonQuantity) || 1;
+      const uniqueProdNames = Array.from(new Set(displayedEntriesList.map(e => normalizeProductSearch(e.productName))));
+      if (uniqueProdNames.length === 1) {
+        const matchedProd = productsList.find(
+          (p) => normalizeProductSearch(p.productName) === uniqueProdNames[0]
+        );
+        const cartonQty = Number(matchedProd?.cartonQuantity) || 1;
 
-      pieces = displayedEntriesList.reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
+        pieces = displayedEntriesList.reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
 
-      if (cartonQty > 1) {
-        cartons = Math.floor(pieces / cartonQty);
-        const remainder = pieces % cartonQty;
+        if (cartonQty > 1) {
+          cartons = Math.floor(pieces / cartonQty);
+          const remainder = pieces % cartonQty;
+          return {
+            totalDisplayedPieces: pieces,
+            totalDisplayedCartons: cartons,
+            displayedRemainderPieces: remainder,
+            currentGroupedCount,
+            totalGroupedCount
+          };
+        } else {
+          return {
+            totalDisplayedPieces: pieces,
+            totalDisplayedCartons: pieces,
+            displayedRemainderPieces: 0,
+            currentGroupedCount,
+            totalGroupedCount
+          };
+        }
+      } else {
+        displayedEntriesList.forEach((e) => {
+          const q = Number(e.quantity) || 0;
+          pieces += q;
+          const normalizedName = normalizeProductSearch(e.productName);
+          const prod = productsList.find(
+            (p) => normalizeProductSearch(p.productName) === normalizedName
+          );
+          const cq = Number(prod?.cartonQuantity) || 1;
+          if (e.entryUnit === 'carton') {
+            cartons += Number(e.enteredQuantity) || (cq > 1 ? Math.floor(q / cq) : q);
+          } else if (cq > 1 && q >= cq) {
+            cartons += Math.floor(q / cq);
+          }
+        });
+
         return {
           totalDisplayedPieces: pieces,
           totalDisplayedCartons: cartons,
-          displayedRemainderPieces: remainder,
-          currentGroupedCount,
-          totalGroupedCount
-        };
-      } else {
-        return {
-          totalDisplayedPieces: pieces,
-          totalDisplayedCartons: pieces,
           displayedRemainderPieces: 0,
           currentGroupedCount,
           totalGroupedCount
@@ -1753,7 +1863,7 @@ export const EntryScreen: React.FC = () => {
         totalGroupedCount
       };
     }
-  }, [groupedEntries, safeSavedEntries, isProductFilterActive, selectedProductFilter, productsList, displayedEntriesList, currentUser?.isAdmin, selectedDelegate]);
+  }, [groupedEntries, safeSavedEntries, isProductFilterActive, selectedProductFilter, debouncedProductSearchTerm, productsList, displayedEntriesList, currentUser?.isAdmin, selectedDelegate]);
   
   const uniqueDelegatesForFilter = Array.from(new Set(safeSavedEntries.map(e => e.delegateName || 'غير محدد'))).sort();
 
@@ -2378,202 +2488,329 @@ export const EntryScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Saved Sales List Table */}
-      <div className="space-y-2 pt-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-sm sm:text-base">
-             فواتير اليوم :  ({currentGroupedCount})
-            </h3>
-            
-            <div className="flex bg-slate-200 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-300 dark:border-slate-700 mr-2">
-              <button
-                type="button"
-                onClick={() => setSavedEntriesFilterPriceMode('الكل')}
-                className={`px-3 py-1 text-[10px] sm:text-xs font-bold rounded-md transition-all ${savedEntriesFilterPriceMode === 'الكل' ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                الكل
-              </button>
-              <button
-                type="button"
-                onClick={() => setSavedEntriesFilterPriceMode('retail')}
-                className={`px-3 py-1 text-[10px] sm:text-xs font-bold rounded-md transition-all ${savedEntriesFilterPriceMode === 'retail' ? 'bg-white dark:bg-slate-900 shadow-sm text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                مفرد
-              </button>
-              <button
-                type="button"
-                onClick={() => setSavedEntriesFilterPriceMode('wholesale')}
-                className={`px-3 py-1 text-[10px] sm:text-xs font-bold rounded-md transition-all ${savedEntriesFilterPriceMode === 'wholesale' ? 'bg-white dark:bg-slate-900 shadow-sm text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-              >
-                جملة
-              </button>
-            </div>
+      {/* Saved Sales List Toolbar & Table */}
+      <div className="space-y-2 lg:space-y-2 pt-1">
+        <div
+          className={`rounded-xl border p-2 sm:p-2.5 space-y-1.5 sm:space-y-2 transition-colors ${
+            isDarkMode
+              ? 'bg-slate-900/80 border-slate-700/80'
+              : 'bg-white border-slate-200/90 shadow-2xs'
+          }`}
+        >
+          {/* Row 1: Title + Count + Price Mode Tabs + Admin Export Actions */}
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h3 className="font-black text-slate-900 dark:text-slate-100 text-xs sm:text-sm whitespace-nowrap flex items-center gap-1">
+                <span>فواتير اليوم :</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  ({currentGroupedCount})
+                </span>
+              </h3>
 
-            {currentUser?.isAdmin && (
-              <>
-
-                <button
-                    onClick={handleExportCSV}
-                    className="px-2.5 py-1.5 bg-blue-100 dark:bg-blue-950/60 hover:bg-blue-200 dark:hover:bg-blue-900/70 text-blue-800 dark:text-blue-200 rounded-lg border border-blue-300 dark:border-blue-800 flex items-center gap-1.5 text-xs font-bold transition-colors shadow-sm cursor-pointer"
-                    title="تصدير الادخالات كملف Excel شامل الهدايا"
-                >
-                    <Download className="w-4 h-4" />
-                    <span>تصدير الادخالات</span>
-                </button>
-                <button
-                    onClick={() => setShowCustomExportModal(true)}
-                    className="px-2.5 py-1.5 bg-purple-100 dark:bg-purple-950/60 hover:bg-purple-200 dark:hover:bg-purple-900/70 text-purple-800 dark:text-purple-200 rounded-lg border border-purple-300 dark:border-purple-800 flex items-center gap-1.5 text-xs font-bold transition-colors shadow-sm cursor-pointer"
-                >
-                    <Download className="w-4 h-4" />
-                    <span>تصدير مخصص</span>
-                </button>
-              </>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
-            {/* Customer Search Bar */}
-            <div className="relative flex-1 min-w-0 sm:w-56 basis-[calc(50%-0.25rem)] sm:basis-auto">
-              <input
-                type="text"
-                placeholder="بحث باسم الزبون..."
-                value={customerSearchTerm}
-                onChange={(e) => setCustomerSearchTerm(e.target.value)}
-                className={`w-full pr-3 pl-7 py-1.5 border rounded-lg text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
-                  isDarkMode 
-                    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-400' 
-                    : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400'
-                }`}
-              />
-              {customerSearchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setCustomerSearchTerm('')}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer font-bold"
-                  title="مسح البحث"
-                >
-                  ✕
-                </button>
+              {/* Invoices Shown indicator if any filter or search is active */}
+              {(isProductFilterActive || customerSearchTerm || savedEntriesFilterPriceMode !== 'الكل') && (
+                <span className="text-[9.5px] sm:text-[10.5px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/60 shrink-0">
+                  معروض: <strong className="font-mono text-emerald-600 dark:text-emerald-400">{Object.keys(groupedEntries).length}</strong>
+                </span>
               )}
             </div>
 
-            {/* Product Filter Dropdown Component */}
-            <div className="relative flex-1 min-w-0 sm:w-60 basis-[calc(50%-0.25rem)] sm:basis-auto">
-              <div className="relative flex items-center">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Segmented Mode: الكل / مفرد / جملة */}
+              <div className="inline-flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSavedEntriesFilterPriceMode('الكل')}
+                  className={`px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
+                    savedEntriesFilterPriceMode === 'الكل'
+                      ? 'bg-white dark:bg-slate-900 shadow-2xs text-slate-900 dark:text-white'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  الكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavedEntriesFilterPriceMode('retail')}
+                  className={`px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
+                    savedEntriesFilterPriceMode === 'retail'
+                      ? 'bg-white dark:bg-slate-900 shadow-2xs text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  مفرد
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavedEntriesFilterPriceMode('wholesale')}
+                  className={`px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
+                    savedEntriesFilterPriceMode === 'wholesale'
+                      ? 'bg-white dark:bg-slate-900 shadow-2xs text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  جملة
+                </button>
+              </div>
+
+              {/* Admin Exports if Admin */}
+              {currentUser?.isAdmin && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportCSV}
+                    className="px-2 sm:px-2.5 py-1 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/70 text-blue-800 dark:text-blue-200 rounded-lg border border-blue-200 dark:border-blue-800 flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                    title="تصدير الادخالات كملف Excel شامل الهدايا"
+                  >
+                    <Download className="w-3 h-3 shrink-0" />
+                    <span className="hidden sm:inline">تصدير الادخالات</span>
+                    <span className="sm:hidden">تصدير</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomExportModal(true)}
+                    className="px-2 sm:px-2.5 py-1 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/70 text-purple-800 dark:text-purple-200 rounded-lg border border-purple-200 dark:border-purple-800 flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                    title="تصدير مخصص"
+                  >
+                    <Download className="w-3 h-3 shrink-0" />
+                    <span className="hidden sm:inline">تصدير مخصص</span>
+                    <span className="sm:hidden">مخصص</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Row 2: Search Bars & Product Filter Section */}
+          <div className="space-y-1.5 pt-1.5 border-t border-slate-200/80 dark:border-slate-800">
+            {/* Dual Search: Customer & Product side-by-side in a responsive 2-column grid */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {/* Customer Search Bar */}
+              <div className="relative min-w-0">
+                <input
+                  type="text"
+                  placeholder="بحث باسم الزبون..."
+                  value={customerSearchTerm}
+                  onChange={(e) => setCustomerSearchTerm(e.target.value)}
+                  className={`w-full pr-7 pl-6 py-1.5 border rounded-lg text-[11px] sm:text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
+                    customerSearchTerm
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-100 ring-2 ring-emerald-500/20'
+                      : isDarkMode
+                      ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-400'
+                      : 'bg-slate-50/70 border-slate-300 text-slate-800 placeholder-slate-400 focus:bg-white'
+                  }`}
+                />
+                <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                  <Search className="w-3.5 h-3.5" />
+                </div>
+                {customerSearchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomerSearchTerm('')}
+                    className="absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer font-bold p-0.5"
+                    title="مسح البحث"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {/* Product Search Bar (Name or Code) */}
+              <div className="relative min-w-0">
+                <input
+                  type="text"
+                  placeholder="بحث بالمنتج أو الكود..."
+                  value={productSearchTerm}
+                  onChange={(e) => setProductSearchTerm(e.target.value)}
+                  className={`w-full pr-7 pl-6 py-1.5 border rounded-lg text-[11px] sm:text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
+                    productSearchTerm
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-100 ring-2 ring-emerald-500/20'
+                      : isDarkMode
+                      ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-400'
+                      : 'bg-slate-50/70 border-slate-300 text-slate-800 placeholder-slate-400 focus:bg-white'
+                  }`}
+                />
+                <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 dark:text-emerald-400">
+                  <Search className="w-3.5 h-3.5" />
+                </div>
+                {productSearchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setProductSearchTerm('')}
+                    className="absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 text-xs cursor-pointer font-bold p-0.5"
+                    title="مسح بحث المنتج"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Product Dropdown Selector + Clear Filter Button */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="relative flex-1 min-w-0 flex items-center">
                 <select
                   value={selectedProductFilter}
                   onChange={(e) => setSelectedProductFilter(e.target.value)}
-                  className={`w-full py-1.5 pr-8 pl-7 border rounded-lg text-xs font-black transition-all appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs ${
-                    isProductFilterActive
+                  className={`w-full py-1.5 pr-7.5 pl-7 border rounded-lg text-[11px] sm:text-xs font-black transition-all appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                    selectedProductFilter !== 'الكل'
                       ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-500 ring-2 ring-emerald-500/20'
                       : isDarkMode
                       ? 'bg-slate-800 border-slate-700 text-slate-200'
-                      : 'bg-white border-slate-300 text-slate-700'
+                      : 'bg-slate-50/70 border-slate-300 text-slate-700'
                   }`}
                   title="فلترة الفواتير حسب منتج محدد"
                 >
-                  <option value="الكل">📦 جميع المنتجات (عرض كامل)</option>
-                  {availableProductNames.map((pName) => (
-                    <option key={`prod_filter_${pName}`} value={pName}>
-                      {pName}
-                    </option>
-                  ))}
+                  <option value="الكل">
+                    {productSearchTerm.trim()
+                      ? `جميع المنتجات المطابقة للبحث (${filteredAvailableProductNames.length})`
+                      : 'جميع المنتجات (عرض كامل)'}
+                  </option>
+                  {filteredAvailableProductNames.map((pName) => {
+                    const code = productNameToCodeMap.get(normalizeProductSearch(pName));
+                    return (
+                      <option key={`prod_filter_${pName}`} value={pName}>
+                        {pName} {code ? `(${code})` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
 
                 {/* Leading Package Icon */}
-                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 dark:text-emerald-400">
+                <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 dark:text-emerald-400">
                   <Package className="w-3.5 h-3.5" />
                 </div>
 
                 {/* Trailing Clear Button or Arrow */}
-                {isProductFilterActive ? (
+                {selectedProductFilter !== 'الكل' ? (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setSelectedProductFilter('الكل');
                     }}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 text-emerald-700 dark:text-emerald-300 hover:text-red-500 dark:hover:text-red-400 text-xs font-black cursor-pointer p-0.5 rounded-full"
+                    className="absolute left-1.5 top-1/2 -translate-y-1/2 text-emerald-700 dark:text-emerald-300 hover:text-red-500 dark:hover:text-red-400 text-xs font-black cursor-pointer p-0.5 rounded-full"
                     title="إلغاء فلترة المنتج وعرض كافة المنتجات"
                   >
                     ✕
                   </button>
                 ) : (
-                  <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                  <div className="absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
                     <ChevronDown className="w-3.5 h-3.5" />
                   </div>
                 )}
               </div>
+
+              {/* Reset / Clear Filters Pill Button */}
+              {(isProductFilterActive || customerSearchTerm || selectedProductFilter !== 'الكل') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedProductFilter('الكل');
+                    setProductSearchTerm('');
+                    setCustomerSearchTerm('');
+                  }}
+                  className="px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[10.5px] font-black text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg shrink-0 cursor-pointer transition-colors whitespace-nowrap shadow-2xs"
+                  title="إلغاء التصفية وإظهار كافة الفواتير"
+                >
+                  إلغاء التصفية ✕
+                </button>
+              )}
             </div>
+          </div>
 
-            {/* Total weight display */}
-            {safeSavedEntries.length > 0 && (
-              <span className={`text-xs font-black shrink-0 px-2.5 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-                isProductFilterActive
-                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-200 dark:border-emerald-700 shadow-xs'
-                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700'
-              }`}>
+          {/* Row 3: Totals Summary Grid (Side-by-side 2 equal columns on mobile & desktop) */}
+          {safeSavedEntries.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+              {/* Total Weight Badge */}
+              <div
+                className={`text-[10.5px] sm:text-xs font-black px-2 sm:px-3 py-1.5 rounded-lg border transition-all flex items-center justify-center gap-1.5 text-center min-w-0 ${
+                  isProductFilterActive
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-200 dark:border-emerald-700'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700'
+                }`}
+                title={isProductFilterActive ? `وزن (${activeProductFilterLabel})` : 'الوزن الكلي'}
+              >
                 <Scale className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>
-                  {isProductFilterActive ? `وزن (${selectedProductFilter}): ` : 'الوزن الكلي: '}
-                  <strong className="font-mono">{formatWithCommas(parseFloat(currentDisplayedWeight.toFixed(0)), true)}</strong> كجم
+                <span className="truncate">
+                  <span className="text-[10px] sm:text-[11px] opacity-80 font-bold">
+                    {isProductFilterActive ? 'الوزن:' : 'الوزن الكلي:'}{' '}
+                  </span>
+                  <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {formatWithCommas(parseFloat(currentDisplayedWeight.toFixed(0)), true)}
+                  </strong>{' '}
+                  <span className="text-[10px] sm:text-[11px]">كجم</span>
                 </span>
-              </span>
-            )}
+              </div>
 
-            {/* فقرة: عدد الكارتون وعدد القطع المطلوبة */}
-            {safeSavedEntries.length > 0 && (
-              <span className={`text-[11px] sm:text-xs font-black max-w-full px-2.5 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 flex-wrap sm:flex-nowrap ${
-                isProductFilterActive
-                  ? 'bg-indigo-100 text-indigo-900 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-200 dark:border-indigo-700 shadow-xs'
-                  : 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-slate-800 dark:text-indigo-300 dark:border-slate-700'
-              }`}>
+              {/* Sold Cartons & Pieces Badge */}
+              <div
+                className={`text-[10.5px] sm:text-xs font-black px-2 sm:px-3 py-1.5 rounded-lg border transition-all flex items-center justify-center gap-1.5 text-center min-w-0 ${
+                  isProductFilterActive
+                    ? 'bg-indigo-100 text-indigo-900 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-200 dark:border-indigo-700'
+                    : 'bg-indigo-50 text-indigo-900 border-indigo-200 dark:bg-slate-800 dark:text-indigo-300 dark:border-slate-700'
+                }`}
+                title="إجمالي المباع من الكراتين والقطع"
+              >
                 <Package className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <span className="flex items-center gap-1 flex-wrap">
-                  <span className="whitespace-nowrap">المطلوب:</span>
-                  <strong className="text-indigo-700 dark:text-indigo-300 font-mono text-xs sm:text-sm whitespace-nowrap">
+                <span className="truncate flex items-center justify-center gap-1">
+                  <span className="text-[10px] sm:text-[11px] opacity-80 font-bold">المباع:</span>
+                  <strong className="text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
                     {formatWithCommas(totalDisplayedCartons)}
                   </strong>
-                  <span className="whitespace-nowrap">كارتون</span>
+                  <span className="text-[10px] sm:text-[11px]">كارتون</span>
                   {displayedRemainderPieces > 0 ? (
                     <>
-                      <span>و</span>
-                      <strong className="text-indigo-700 dark:text-indigo-300 font-mono text-xs sm:text-sm whitespace-nowrap">
+                      <span className="text-[10px]">و</span>
+                      <strong className="text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
                         {formatWithCommas(displayedRemainderPieces)}
                       </strong>
-                      <span className="whitespace-nowrap">قطعة</span>
+                      <span className="text-[10px]">ق</span>
                     </>
-                  ) : null}
-                  <span className="text-[10px] sm:text-[11px] opacity-80 font-bold font-mono whitespace-nowrap mr-0.5">
-                    ({formatWithCommas(totalDisplayedPieces)} قطعة)
-                  </span>
+                  ) : (
+                    <span className="text-[9.5px] sm:text-[10.5px] opacity-75 font-mono tabular-nums">
+                      ({formatWithCommas(totalDisplayedPieces)} ق)
+                    </span>
+                  )}
                 </span>
-              </span>
-            )}
-          </div>
-        </div>
+              </div>
+            </div>
+          )}
 
-        {/* Delegate Filter Buttons for Admin */}
-        {currentUser?.isAdmin && uniqueDelegatesForFilter.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">تصفية حسب المندوب:</span>
-            <button
-              onClick={() => setSavedEntriesFilterDelegate('الكل')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${savedEntriesFilterDelegate === 'الكل' ? 'bg-slate-800 dark:bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
-            >
-              الكل
-            </button>
-            {uniqueDelegatesForFilter.map(delegate => (
+          {/* Row 3: Delegate Filter Buttons for Admin */}
+          {currentUser?.isAdmin && uniqueDelegatesForFilter.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 lg:pt-1.5 border-t border-slate-200/80 dark:border-slate-800">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 ml-1 whitespace-nowrap">
+                تصفية حسب المندوب:
+              </span>
               <button
-                key={`filter_${delegate}`}
-                onClick={() => setSavedEntriesFilterDelegate(delegate)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${savedEntriesFilterDelegate === delegate ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
+                type="button"
+                onClick={() => setSavedEntriesFilterDelegate('الكل')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  savedEntriesFilterDelegate === 'الكل'
+                    ? 'bg-slate-800 dark:bg-emerald-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
               >
-                {delegate}
+                الكل
               </button>
-            ))}
-          </div>
-        )}
+              {uniqueDelegatesForFilter.map((delegate) => (
+                <button
+                  type="button"
+                  key={`filter_${delegate}`}
+                  onClick={() => setSavedEntriesFilterDelegate(delegate)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    savedEntriesFilterDelegate === delegate
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {delegate}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {safeSavedEntries.length === 0 ? (
           <div className="p-4 bg-slate-100 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-xl text-center text-xs text-slate-600 dark:text-slate-300 font-bold">
@@ -2586,7 +2823,7 @@ export const EntryScreen: React.FC = () => {
             <div className="text-2xl">📦</div>
             <div className="text-xs font-black">
               {isProductFilterActive
-                ? `لا توجد فواتير تحتوي على منتج "${selectedProductFilter}" ${customerSearchTerm ? `مع اسم الزبون "${customerSearchTerm}"` : ''}`
+                ? `لا توجد فواتير تحتوي على ${activeProductFilterLabel} ${customerSearchTerm ? `مع اسم الزبون "${customerSearchTerm}"` : ''}`
                 : 'لا توجد فواتير مطابقة لمعايير البحث الحالية'}
             </div>
             {(isProductFilterActive || customerSearchTerm) && (
@@ -2594,6 +2831,7 @@ export const EntryScreen: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setSelectedProductFilter('الكل');
+                  setProductSearchTerm('');
                   setCustomerSearchTerm('');
                 }}
                 className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer shadow-xs inline-block"
@@ -2603,7 +2841,7 @@ export const EntryScreen: React.FC = () => {
             )}
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3 lg:space-y-2">
             {Object.entries(groupedEntries)
               .sort(([, entriesA], [, entriesB]) => {
                 const timeA = entriesA[0]?.timestamp || (entriesA[0]?.dateString ? new Date(entriesA[0].dateString).getTime() : 0);
@@ -2686,210 +2924,329 @@ export const EntryScreen: React.FC = () => {
                 return (
                   <div
                     key={customerName}
-                    className={`invoice-card border-2 rounded-2xl shadow-md overflow-hidden transition-all mb-5 ${
+                    className={`invoice-card border-2 rounded-2xl shadow-md overflow-hidden transition-all ${
                       isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'
                     }`}
                   >
                     {/* Header Bar */}
-                    <div className={`p-2.5 sm:p-3 border-b flex flex-col gap-2 relative ${
-                      isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200'
-                    }`}>
-                      {/* Top Row: Customer Name on right, Call + WhatsApp + Other Action Buttons on left */}
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        {/* Right: Customer Name */}
-                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <h3
-                            onClick={() => {
-                              if (!isStrictAdmin) return;
-                              const allInvoiceEntries = fullGroupedInvoices[customerName] || entries;
-                              setTransferTargetDelegate('');
-                              setTransferCustomerSearch('');
-                              setTransferTargetRouteId('');
-                              setTransferShowAllRoutes(false);
-                              setIsTransferringCustomer(false);
-                              setCustomerTransferModal({
-                                isOpen: true,
-                                entryIds: allInvoiceEntries.map((e) => e.id),
-                                entries: allInvoiceEntries,
-                                currentCustomerName: allInvoiceEntries[0]?.customerName || customerDisplayName,
-                                currentCustomerDisplayName: customerDisplayName,
-                                currentCustomerCode: allInvoiceEntries[0]?.customerCode || '',
-                                currentCustomerAddress: allInvoiceEntries[0]?.customerAddress || '',
-                                currentDelegate: allInvoiceEntries[0]?.delegateName || 'غير محدد',
-                                currentPriceMode:
-                                  allInvoiceEntries[0]?.priceMode === 'wholesale' ||
-                                  (allInvoiceEntries[0]?.priceMode as unknown as string) === 'جملة' ||
-                                  allInvoiceEntries[0]?.customerType === 'جملة'
-                                    ? 'wholesale'
-                                    : 'retail',
-                              });
-                            }}
-                            title={
-                              isStrictAdmin
-                                ? 'اضغط لتحويل البضاعة والفاتورة إلى زبون ومندوب آخر (خاص بالأدمن فقط)'
-                                : undefined
-                            }
-                            className={`font-black text-xs sm:text-base md:text-lg text-[#1f4e78] dark:text-blue-300 tracking-wide truncate ${
-                              isStrictAdmin
-                                ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg px-1.5 py-0.5 transition-colors'
-                                : ''
-                            }`}
-                          >
-                            {customerDisplayName}
-                          </h3>
-                        </div>
-
-                        {/* Left (Opposite): Call -> WhatsApp -> Add -> Print -> Delete */}
-                        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                          {/* 1. زر الاتصال */}
-                          {invoicePhone && (
-                            <a
-                              href={`tel:${invoicePhone}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg border-2 border-emerald-500 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 shadow-xs transition-all cursor-pointer shrink-0 active:scale-95"
-                              title={`اتصال بالزبون: ${invoicePhone}`}
-                              dir="ltr"
+                    <div
+                      className={`px-3 py-2 sm:px-3.5 sm:py-2 lg:py-1.5 border-b transition-colors ${
+                        isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+                        {/* Right Zone: Customer Name + Item Count / Filter State */}
+                        <div className="flex items-center justify-between lg:justify-start gap-2 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <h3
+                              onClick={() => {
+                                if (!isStrictAdmin) return;
+                                const allInvoiceEntries = fullGroupedInvoices[customerName] || entries;
+                                setTransferTargetDelegate('');
+                                setTransferCustomerSearch('');
+                                setTransferTargetRouteId('');
+                                setTransferShowAllRoutes(false);
+                                setIsTransferringCustomer(false);
+                                setCustomerTransferModal({
+                                  isOpen: true,
+                                  entryIds: allInvoiceEntries.map((e) => e.id),
+                                  entries: allInvoiceEntries,
+                                  currentCustomerName: allInvoiceEntries[0]?.customerName || customerDisplayName,
+                                  currentCustomerDisplayName: customerDisplayName,
+                                  currentCustomerCode: allInvoiceEntries[0]?.customerCode || '',
+                                  currentCustomerAddress: allInvoiceEntries[0]?.customerAddress || '',
+                                  currentDelegate: allInvoiceEntries[0]?.delegateName || 'غير محدد',
+                                  currentPriceMode:
+                                    allInvoiceEntries[0]?.priceMode === 'wholesale' ||
+                                    (allInvoiceEntries[0]?.priceMode as unknown as string) === 'جملة' ||
+                                    allInvoiceEntries[0]?.customerType === 'جملة'
+                                      ? 'wholesale'
+                                      : 'retail',
+                                });
+                              }}
+                              title={
+                                isStrictAdmin
+                                  ? 'اضغط لتحويل البضاعة والفاتورة إلى زبون ومندوب آخر (خاص بالأدمن فقط)'
+                                  : undefined
+                              }
+                              className={`font-black text-sm sm:text-base text-[#1f4e78] dark:text-blue-300 tracking-wide truncate ${
+                                isStrictAdmin
+                                  ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg px-1.5 py-0.5 -mr-1.5 transition-colors'
+                                  : ''
+                              }`}
                             >
-                              <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
-                            </a>
-                          )}
+                              {customerDisplayName}
+                            </h3>
 
-                          {/* 2. زر الواتساب */}
-                          <button
-                            type="button"
-                            disabled={isInvoiceProcessingWhatsApp}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleWhatsAppInvoice(customerName, entries, invoicePhone);
-                            }}
-                            className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1 active:scale-95 shrink-0 ${
-                              isInvoiceProcessingWhatsApp
-                                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                                : isDarkMode
-                                  ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
-                                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
-                            }`}
-                            title={isInvoiceProcessingWhatsApp ? 'جاري تجهيز الفاتورة...' : invoicePhone ? `مشاركة صورة الفاتورة إلى واتساب الزبون (${invoicePhone})` : 'مشاركة صورة الفاتورة عبر واتساب'}
-                          >
-                            {isInvoiceProcessingWhatsApp ? (
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                            {/* Inline item count / active filter on desktop */}
+                            <div className="hidden lg:flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">•</span>
+                              {isProductFilterActive ? (
+                                <span className="font-black text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-700 whitespace-nowrap">
+                                  مفلتر: {activeProductFilterLabel}
+                                </span>
+                              ) : (
+                                <span className="tabular-nums whitespace-nowrap">{entries.length} مواد</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Mobile/Tablet Action Buttons (shown on top-left when < lg) */}
+                          <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 shrink-0">
+                            {invoicePhone && (
+                              <a
+                                href={`tel:${invoicePhone}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg border-2 border-emerald-500 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 shadow-xs transition-all cursor-pointer shrink-0 active:scale-95"
+                                title={`اتصال بالزبون: ${invoicePhone}`}
+                                dir="ltr"
+                              >
+                                <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                              </a>
                             )}
-                            <span className="hidden md:inline">
-                              {isInvoiceProcessingWhatsApp ? 'جاري التجهيز...' : 'واتساب'}
-                            </span>
-                          </button>
-
-                          {/* 3. زر إضافة مواد */}
-                          {!isInvoiceSalesCompleted && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setPrefilledEntryData({
-                                  customerName: entries[0].customerName,
-                                  customerCode: entries[0].customerCode || '',
-                                  customerAddress: entries[0].customerAddress || '',
-                                  customerInvoiceType: entries[0].priceMode === 'wholesale' ? 'جملة' : 'مفرد',
-                                  lastInvoiceToday: { priceMode: entries[0].priceMode },
-                                  isEditing: true,
-                                });
-                                setShowQuickAdd(true);
-                                setActiveTab('products');
+                              disabled={isInvoiceProcessingWhatsApp}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleWhatsAppInvoice(customerName, entries, invoicePhone);
                               }}
                               className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1 active:scale-95 shrink-0 ${
-                                isDarkMode
-                                  ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
-                                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                                isInvoiceProcessingWhatsApp
+                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                  : isDarkMode
+                                    ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
+                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
                               }`}
-                              title="تعديل الفاتورة / إضافة مواد"
+                              title={isInvoiceProcessingWhatsApp ? 'جاري تجهيز الفاتورة...' : invoicePhone ? `مشاركة صورة الفاتورة إلى واتساب الزبون (${invoicePhone})` : 'مشاركة صورة الفاتورة عبر واتساب'}
                             >
-                              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                              <span className="hidden sm:inline">إضافة مواد</span>
+                              {isInvoiceProcessingWhatsApp ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                              <span className="hidden md:inline">
+                                {isInvoiceProcessingWhatsApp ? 'جاري التجهيز...' : 'واتساب'}
+                              </span>
                             </button>
-                          )}
-
-                          {/* 4. زر الطباعة */}
-                          <button
-                            type="button"
-                            onClick={() => handlePrintInvoice(customerName, entries)}
-                            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 shrink-0 ${
-                              isDarkMode
-                                ? 'bg-blue-900/40 text-blue-300 hover:bg-blue-800/60 border-blue-700'
-                                : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-300'
-                            }`}
-                            title="طباعة الفاتورة"
-                          >
-                            <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                          </button>
-
-                          {/* 5. زر حذف الفاتورة */}
-                          {!isInvoiceSalesCompleted && (
+                            {!isInvoiceSalesCompleted && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPrefilledEntryData({
+                                    customerName: entries[0].customerName,
+                                    customerCode: entries[0].customerCode || '',
+                                    customerAddress: entries[0].customerAddress || '',
+                                    customerInvoiceType: entries[0].priceMode === 'wholesale' ? 'جملة' : 'مفرد',
+                                    lastInvoiceToday: { priceMode: entries[0].priceMode },
+                                    isEditing: true,
+                                  });
+                                  setShowQuickAdd(true);
+                                  setActiveTab('products');
+                                }}
+                                className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg border text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1 active:scale-95 shrink-0 ${
+                                  isDarkMode
+                                    ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
+                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                                }`}
+                                title="تعديل الفاتورة / إضافة مواد"
+                              >
+                                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                <span className="hidden sm:inline">إضافة مواد</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => {
-                                const allEntriesToDelete = fullGroupedInvoices[customerName] || entries;
-                                setDeleteConfirmation({
-                                  isOpen: true,
-                                  title: 'حذف الفاتورة بالكامل',
-                                  message: 'هل تريد حذف هذه الفاتورة ؟',
-                                  subMessage: `سيتم حذف جميع إدخالات فاتورة الزبون (${customerName}) نهائياً (${allEntriesToDelete.length} سجل).`,
-                                  confirmButtonText: 'نعم، حذف الفاتورة',
-                                  onConfirm: () => {
-                                    allEntriesToDelete.forEach((e) => deleteSalesEntry(e.id, { suppressToast: true }));
-                                    addToast?.({
-                                      title: 'تم حذف الفاتورة بالكامل 🗑️⚠️',
-                                      message: `تم حذف فاتورة الزبون (${customerDisplayName}) بجميع أصنافها (${allEntriesToDelete.length} صنف)`,
-                                      type: 'info',
-                                      delegateName: allEntriesToDelete[0]?.delegateName || '',
-                                    });
-                                    setDeleteConfirmation(null);
-                                  },
-                                });
-                              }}
+                              onClick={() => handlePrintInvoice(customerName, entries)}
                               className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 shrink-0 ${
                                 isDarkMode
-                                  ? 'bg-red-900/40 text-red-300 hover:bg-red-800/60 border-red-700'
-                                  : 'bg-red-50 text-red-700 hover:bg-red-100 border-red-300'
+                                  ? 'bg-blue-900/40 text-blue-300 hover:bg-blue-800/60 border-blue-700'
+                                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-300'
                               }`}
-                              title="مسح / حذف الفاتورة بالكامل"
+                              title="طباعة الفاتورة"
                             >
-                              <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             </button>
-                          )}
+                            {!isInvoiceSalesCompleted && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const allEntriesToDelete = fullGroupedInvoices[customerName] || entries;
+                                  setDeleteConfirmation({
+                                    isOpen: true,
+                                    title: 'حذف الفاتورة بالكامل',
+                                    message: 'هل تريد حذف هذه الفاتورة ؟',
+                                    subMessage: `سيتم حذف جميع إدخالات فاتورة الزبون (${customerName}) نهائياً (${allEntriesToDelete.length} سجل).`,
+                                    confirmButtonText: 'نعم، حذف الفاتورة',
+                                    onConfirm: () => {
+                                      allEntriesToDelete.forEach((e) => deleteSalesEntry(e.id, { suppressToast: true }));
+                                      addToast?.({
+                                        title: 'تم حذف الفاتورة بالكامل 🗑️⚠️',
+                                        message: `تم حذف فاتورة الزبون (${customerDisplayName}) بجميع أصنافها (${allEntriesToDelete.length} صنف)`,
+                                        type: 'info',
+                                        delegateName: allEntriesToDelete[0]?.delegateName || '',
+                                      });
+                                      setDeleteConfirmation(null);
+                                    },
+                                  });
+                                }}
+                                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border transition-all cursor-pointer shadow-xs flex items-center justify-center active:scale-95 shrink-0 ${
+                                  isDarkMode
+                                    ? 'bg-red-900/40 text-red-300 hover:bg-red-800/60 border-red-700'
+                                    : 'bg-red-50 text-red-700 hover:bg-red-100 border-red-300'
+                                }`}
+                                title="مسح / حذف الفاتورة بالكامل"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Bottom Row (المبلغ اسفلهم): Total amount button and item count */}
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 w-full flex-wrap">
-                        <div
-                          className={`px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-black flex items-center gap-2 ${
-                            isDarkMode
-                              ? 'bg-amber-950/30 text-amber-300 border-amber-700/60'
-                              : 'bg-amber-50 text-amber-900 border-amber-200'
-                          }`}
-                        >
-                          <Receipt className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                          <span className="font-bold text-slate-700 dark:text-slate-300">المبلغ الكلي:</span>
-                          <span className="font-mono text-emerald-700 dark:text-emerald-400 font-black text-xs sm:text-sm md:text-base">
-                            {formatPriceValue(totalInvoiceAmount)} د.ع
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-auto">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                          {isProductFilterActive ? (
-                            <span className="font-black text-emerald-800 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-700">
-                              مفلتر: {selectedProductFilter}
+                        {/* Left Zone (Desktop: single clean row with Total Amount + Action Buttons; Mobile/Tablet: second row with Total + Item Count) */}
+                        <div className="flex items-center justify-between lg:justify-end gap-2 pt-1.5 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-700/60 shrink-0">
+                          <div
+                            className={`px-2.5 py-1 lg:py-0.5 rounded-lg border text-xs sm:text-sm lg:text-xs font-black flex items-center gap-1.5 whitespace-nowrap ${
+                              isDarkMode
+                                ? 'bg-amber-950/30 text-amber-300 border-amber-700/60'
+                                : 'bg-amber-50/90 text-amber-900 border-amber-200'
+                            }`}
+                          >
+                            <Receipt className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span className="font-bold text-slate-700 dark:text-slate-300">المبلغ الكلي:</span>
+                            <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-black text-xs sm:text-sm lg:text-xs">
+                              {formatPriceValue(totalInvoiceAmount)} د.ع
                             </span>
-                          ) : (
-                            <span>#{entries.length} مواد</span>
-                          )}
+                          </div>
+
+                          {/* Mobile/Tablet item count */}
+                          <div className="flex lg:hidden items-center gap-1.5 shrink-0 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                            {isProductFilterActive ? (
+                              <span className="font-black text-emerald-800 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/70 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-700">
+                                مفلتر: {activeProductFilterLabel}
+                              </span>
+                            ) : (
+                              <span className="tabular-nums">{entries.length} مواد</span>
+                            )}
+                          </div>
+
+                          {/* Desktop Action Buttons (inline after divider on lg+) */}
+                          <div className="hidden lg:flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-700 shrink-0">
+                            {invoicePhone && (
+                              <a
+                                href={`tel:${invoicePhone}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer shrink-0"
+                                title={`اتصال بالزبون: ${invoicePhone}`}
+                                dir="ltr"
+                              >
+                                <Phone className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isInvoiceProcessingWhatsApp}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleWhatsAppInvoice(customerName, entries, invoicePhone);
+                              }}
+                              className={`h-7 px-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
+                                isInvoiceProcessingWhatsApp
+                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                  : isDarkMode
+                                    ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
+                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                              }`}
+                              title={isInvoiceProcessingWhatsApp ? 'جاري تجهيز الفاتورة...' : invoicePhone ? `مشاركة صورة الفاتورة إلى واتساب الزبون (${invoicePhone})` : 'مشاركة صورة الفاتورة عبر واتساب'}
+                            >
+                              {isInvoiceProcessingWhatsApp ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              )}
+                              <span>{isInvoiceProcessingWhatsApp ? 'جاري التجهيز...' : 'واتساب'}</span>
+                            </button>
+
+                            {!isInvoiceSalesCompleted && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPrefilledEntryData({
+                                    customerName: entries[0].customerName,
+                                    customerCode: entries[0].customerCode || '',
+                                    customerAddress: entries[0].customerAddress || '',
+                                    customerInvoiceType: entries[0].priceMode === 'wholesale' ? 'جملة' : 'مفرد',
+                                    lastInvoiceToday: { priceMode: entries[0].priceMode },
+                                    isEditing: true,
+                                  });
+                                  setShowQuickAdd(true);
+                                  setActiveTab('products');
+                                }}
+                                className={`h-7 px-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
+                                  isDarkMode
+                                    ? 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/60 border-emerald-700'
+                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-300'
+                                }`}
+                                title="تعديل الفاتورة / إضافة مواد"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>إضافة مواد</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handlePrintInvoice(customerName, entries)}
+                              className={`w-7 h-7 rounded-lg border transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
+                                isDarkMode
+                                  ? 'bg-blue-900/40 text-blue-300 hover:bg-blue-800/60 border-blue-700'
+                                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-300'
+                              }`}
+                              title="طباعة الفاتورة"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+
+                            {!isInvoiceSalesCompleted && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const allEntriesToDelete = fullGroupedInvoices[customerName] || entries;
+                                  setDeleteConfirmation({
+                                    isOpen: true,
+                                    title: 'حذف الفاتورة بالكامل',
+                                    message: 'هل تريد حذف هذه الفاتورة ؟',
+                                    subMessage: `سيتم حذف جميع إدخالات فاتورة الزبون (${customerName}) نهائياً (${allEntriesToDelete.length} سجل).`,
+                                    confirmButtonText: 'نعم، حذف الفاتورة',
+                                    onConfirm: () => {
+                                      allEntriesToDelete.forEach((e) => deleteSalesEntry(e.id, { suppressToast: true }));
+                                      addToast?.({
+                                        title: 'تم حذف الفاتورة بالكامل 🗑️⚠️',
+                                        message: `تم حذف فاتورة الزبون (${customerDisplayName}) بجميع أصنافها (${allEntriesToDelete.length} صنف)`,
+                                        type: 'info',
+                                        delegateName: allEntriesToDelete[0]?.delegateName || '',
+                                      });
+                                      setDeleteConfirmation(null);
+                                    },
+                                  });
+                                }}
+                                className={`w-7 h-7 rounded-lg border transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
+                                  isDarkMode
+                                    ? 'bg-red-900/40 text-red-300 hover:bg-red-800/60 border-red-700'
+                                    : 'bg-red-50 text-red-700 hover:bg-red-100 border-red-300'
+                                }`}
+                                title="مسح / حذف الفاتورة بالكامل"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* Metadata Sub-Header Bar (Desktop: Excel-style 8 columns, Mobile: Compact 2x2 grid) */}
+                    {/* Metadata Sub-Header Bar (Desktop: balanced 4-column bar, Mobile: Compact 2x2 grid) */}
                     {/* Mobile Sub-Header (< sm) */}
                     <div className="sm:hidden border-b border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-1.5 text-[10px]">
                       <div className="grid grid-cols-2 gap-1 text-right">
@@ -2927,74 +3284,68 @@ export const EntryScreen: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Desktop Sub-Header Bar (sm and up) matching the attached image */}
-                    <div className="hidden sm:block overflow-x-auto border-b border-slate-300 dark:border-slate-700">
-                      <table className="w-full text-center border-collapse text-xs">
-                        <tbody>
-                          <tr className="divide-x divide-x-reverse divide-slate-300 dark:divide-slate-700">
-                            {/* كود الزبون */}
-                            <th className="py-1.5 px-2 bg-[#d9e1f2] dark:bg-slate-800 text-[#1f4e78] dark:text-blue-300 font-black whitespace-nowrap">
-                              كود الزبون:
-                            </th>
-                            <td className="py-1.5 px-2 font-mono font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                              {entries[0]?.customerCode || '---'}
-                            </td>
+                    {/* Desktop Sub-Header Bar (sm and up): Equal 4-column structured metadata strip */}
+                    <div className="hidden sm:grid grid-cols-4 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-700 border-b border-slate-300 dark:border-slate-700 text-xs">
+                      <div className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 lg:py-1 bg-slate-50/90 dark:bg-slate-800/60">
+                        <span className="font-black text-[#1f4e78] dark:text-blue-300 whitespace-nowrap">كود الزبون:</span>
+                        <span className="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          {entries[0]?.customerCode || '---'}
+                        </span>
+                      </div>
 
-                            {/* نوع الزبون */}
-                            <th className="py-1.5 px-2 bg-[#d9e1f2] dark:bg-slate-800 text-[#1f4e78] dark:text-blue-300 font-black whitespace-nowrap">
-                              نوع الزبون:
-                            </th>
-                            <td className="py-1.5 px-2 font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                              {entries[0]?.priceMode === 'wholesale' ? 'جملة' : 'مفرد'}
-                            </td>
+                      <div className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 lg:py-1 bg-slate-50/90 dark:bg-slate-800/60">
+                        <span className="font-black text-[#1f4e78] dark:text-blue-300 whitespace-nowrap">نوع الزبون:</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          {entries[0]?.priceMode === 'wholesale' ? 'جملة' : 'مفرد'}
+                        </span>
+                      </div>
 
-                            {/* وقت وتاريخ */}
-                            <th className="py-1.5 px-2 bg-[#d9e1f2] dark:bg-slate-800 text-[#1f4e78] dark:text-blue-300 font-black whitespace-nowrap">
-                              وقت وتاريخ:
-                            </th>
-                            <td className="py-1.5 px-2 font-mono font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 whitespace-nowrap" dir="ltr">
-                              {invoiceDateTimeStr}
-                            </td>
+                      <div className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 lg:py-1 bg-slate-50/90 dark:bg-slate-800/60">
+                        <span className="font-black text-[#1f4e78] dark:text-blue-300 whitespace-nowrap">وقت وتاريخ:</span>
+                        <span className="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap" dir="ltr">
+                          {invoiceDateTimeStr}
+                        </span>
+                      </div>
 
-                            {/* اسم المندوب */}
-                            <th className="py-1.5 px-2 bg-[#d9e1f2] dark:bg-slate-800 text-[#1f4e78] dark:text-blue-300 font-black whitespace-nowrap">
-                              اسم المندوب:
-                            </th>
-                            <td 
-                              className={`py-1.5 px-2 font-bold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 whitespace-nowrap ${
-                                currentUser?.isAdmin ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50' : ''
-                              }`}
-                              onClick={() => {
-                                if (currentUser?.isAdmin) {
-                                  const allInvoiceEntries = fullGroupedInvoices[customerName] || entries;
-                                  setTransferModal({
-                                    isOpen: true,
-                                    invoiceId: entries[0]?.invoiceId || '',
-                                    currentDelegate: entries[0]?.delegateName || 'غير محدد',
-                                    entryIds: allInvoiceEntries.map((e) => e.id),
-                                  });
-                                }
-                              }}
-                            >
-                              {entries[0]?.delegateName || 'غير محدد'}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
+                      <div
+                        className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 lg:py-1 bg-slate-50/90 dark:bg-slate-800/60 transition-colors ${
+                          currentUser?.isAdmin ? 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/50' : ''
+                        }`}
+                        title={currentUser?.isAdmin ? 'اضغط لتغيير المندوب لهذه الفاتورة' : undefined}
+                        onClick={() => {
+                          if (currentUser?.isAdmin) {
+                            const allInvoiceEntries = fullGroupedInvoices[customerName] || entries;
+                            setTransferModal({
+                              isOpen: true,
+                              invoiceId: entries[0]?.invoiceId || '',
+                              currentDelegate: entries[0]?.delegateName || 'غير محدد',
+                              entryIds: allInvoiceEntries.map((e) => e.id),
+                            });
+                          }
+                        }}
+                      >
+                        <span className="font-black text-[#1f4e78] dark:text-blue-300 whitespace-nowrap">اسم المندوب:</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap truncate">
+                          {entries[0]?.delegateName || 'غير محدد'}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Active Product Filter Info Banner inside the invoice card */}
                     {isProductFilterActive && (
-                      <div className="px-3 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
-                        <div className="flex items-center gap-1.5">
+                      <div className="px-3 py-1 bg-emerald-50/90 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <Package className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span>
-                            يتم عرض مادة: <strong className="font-black underline">{selectedProductFilter}</strong> فقط في هذه الفاتورة (تم إخفاء باقي المواد مؤقتاً)
+                          <span className="truncate">
+                            يتم عرض: <strong className="font-black underline">{activeProductFilterLabel}</strong> فقط في هذه الفاتورة (تم إخفاء باقي المواد مؤقتاً)
                           </span>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setSelectedProductFilter('الكل')}
+                          onClick={() => {
+                            setSelectedProductFilter('الكل');
+                            setProductSearchTerm('');
+                          }}
                           className="text-[10px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white underline cursor-pointer font-bold shrink-0 mr-2"
                         >
                           إلغاء التصفية وعرض جميع المواد
@@ -3007,14 +3358,14 @@ export const EntryScreen: React.FC = () => {
                       <table className="w-full text-center border-collapse text-[9.5px] sm:text-xs">
                         <thead>
                           <tr className="bg-[#1f4e78] text-white font-black">
-                            {/* عمود ت: يستبدل بالإجراءات (الحذف وتحتها القلم) */}
-                            <th className="py-1 sm:py-2 px-0.5 sm:px-1 text-center border border-slate-400/30 w-7 sm:w-9">
+                            {/* عمود ت: يستبدل بالإجراءات */}
+                            <th className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1 text-center border border-slate-400/30 w-7 sm:w-9 lg:w-14">
                               ت
                             </th>
-                            <th className="py-1 sm:py-2 px-1 sm:px-2.5 text-right border border-slate-400/30">اسم المنتج</th>
+                            <th className="py-1 sm:py-1.5 lg:py-1 px-1 sm:px-2.5 text-right border border-slate-400/30">اسم المنتج</th>
                             
                             {/* الصنف: يختفي في عرض الموبايل ويظهر في الشاشات الأكبر */}
-                            <th className="hidden sm:table-cell py-1.5 sm:py-2 px-1 sm:px-1.5 text-center border border-slate-400/30">الصنف</th>
+                            <th className="hidden sm:table-cell py-1.5 lg:py-1 px-1 sm:px-1.5 text-center border border-slate-400/30">الصنف</th>
                             
                             {/* الكمية في الموبايل: دمج الكمية كارتون (عدد القطع) */}
                             <th className="sm:hidden py-1 px-1 text-center border border-slate-400/30">
@@ -3025,43 +3376,43 @@ export const EntryScreen: React.FC = () => {
                             </th>
 
                             {/* الكمية (كارتون) للشاشات الأكبر */}
-                            <th className="hidden sm:table-cell py-1.5 sm:py-2 px-1 text-center border border-slate-400/30">
-                              <div className="flex flex-col items-center leading-tight">
+                            <th className="hidden sm:table-cell py-1.5 lg:py-1 px-1 text-center border border-slate-400/30 whitespace-nowrap">
+                              <div className="flex flex-col lg:flex-row items-center justify-center lg:gap-1 leading-tight">
                                 <span>الكمية</span>
-                                <span className="text-[9px] font-normal opacity-90">(كارتون)</span>
+                                <span className="text-[9px] lg:text-[10px] font-normal opacity-90">(كارتون)</span>
                               </div>
                             </th>
 
                             {/* الكمية (قطعة) للشاشات الأكبر */}
-                            <th className="hidden sm:table-cell py-1.5 sm:py-2 px-1 text-center border border-slate-400/30">
-                              <div className="flex flex-col items-center leading-tight">
+                            <th className="hidden sm:table-cell py-1.5 lg:py-1 px-1 text-center border border-slate-400/30 whitespace-nowrap">
+                              <div className="flex flex-col lg:flex-row items-center justify-center lg:gap-1 leading-tight">
                                 <span>الكمية</span>
-                                <span className="text-[9px] font-normal opacity-90">(قطعة)</span>
+                                <span className="text-[9px] lg:text-[10px] font-normal opacity-90">(قطعة)</span>
                               </div>
                             </th>
 
                             {/* الوزن الكلي */}
-                            <th className="py-1 sm:py-2 px-0.5 sm:px-1 text-center border border-slate-400/30">
-                              <div className="flex flex-col items-center leading-tight">
+                            <th className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1 text-center border border-slate-400/30 whitespace-nowrap">
+                              <div className="flex flex-col lg:flex-row items-center justify-center lg:gap-1 leading-tight">
                                 <span>الوزن</span>
-                                <span className="text-[8px] sm:text-[9px] font-normal opacity-90">(كجم)</span>
+                                <span className="text-[8px] sm:text-[9px] lg:text-[10px] font-normal opacity-90">(كجم)</span>
                               </div>
                             </th>
 
                             {/* سعر القطعة */}
-                            <th className="py-1 sm:py-2 px-0.5 sm:px-1 text-center border border-slate-400/30">
-                              <div className="flex flex-col items-center leading-tight">
+                            <th className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1 text-center border border-slate-400/30 whitespace-nowrap">
+                              <div className="flex flex-col lg:flex-row items-center justify-center lg:gap-1 leading-tight">
                                 <span className="sm:hidden">السعر</span>
                                 <span className="hidden sm:inline">سعر القطعة</span>
-                                <span className="text-[8px] sm:text-[9px] font-normal opacity-90">(د.ع)</span>
+                                <span className="text-[8px] sm:text-[9px] lg:text-[10px] font-normal opacity-90">(د.ع)</span>
                               </div>
                             </th>
 
                             {/* المبلغ */}
-                            <th className="py-1 sm:py-2 px-0.5 sm:px-1.5 text-center border border-slate-400/30">
-                              <div className="flex flex-col items-center leading-tight">
+                            <th className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1.5 text-center border border-slate-400/30 whitespace-nowrap">
+                              <div className="flex flex-col lg:flex-row items-center justify-center lg:gap-1 leading-tight">
                                 <span>المبلغ</span>
-                                <span className="text-[8px] sm:text-[9px] font-normal opacity-90">(د.ع)</span>
+                                <span className="text-[8px] sm:text-[9px] lg:text-[10px] font-normal opacity-90">(د.ع)</span>
                               </div>
                             </th>
                           </tr>
@@ -3202,15 +3553,15 @@ export const EntryScreen: React.FC = () => {
                                     : 'bg-slate-50/70 hover:bg-blue-50/40'
                                 }`}
                               >
-                                {/* عمود ت المستبدل بالإجراءات: الحذف وتحتها القلم في كل سطر لمنتج */}
-                                <td className="py-1 sm:py-1.5 px-0.5 sm:px-1 text-center border-l border-slate-200 dark:border-slate-800">
+                                {/* عمود ت المستبدل بالإجراءات: على اللابتوب يكونان بجانب بعض لتقليل ارتفاع الصف */}
+                                <td className="py-1 sm:py-1 lg:py-0.5 px-0.5 sm:px-1 text-center border-l border-slate-200 dark:border-slate-800">
                                   {showActionsColumn ? (
-                                    <div className="flex flex-col items-center justify-center gap-1 print:hidden">
+                                    <div className="flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-0.5 print:hidden">
                                       {/* زر القلم (تعديل) */}
                                       <button
                                         type="button"
                                         onClick={() => handleStartEdit(entry)}
-                                        className={`p-1 rounded-md transition-colors flex items-center justify-center cursor-pointer active:scale-90 ${
+                                        className={`p-1 lg:p-0.5 rounded-md transition-colors flex items-center justify-center cursor-pointer active:scale-90 ${
                                           isDarkMode
                                             ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-900/50'
                                             : 'text-amber-600 hover:text-amber-800 hover:bg-amber-100'
@@ -3220,7 +3571,7 @@ export const EntryScreen: React.FC = () => {
                                         <Pencil className="w-3.5 h-3.5" />
                                       </button>
 
-                                      {/* زر الحذف وتحتها */}
+                                      {/* زر الحذف */}
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -3257,7 +3608,7 @@ export const EntryScreen: React.FC = () => {
                                             },
                                           });
                                         }}
-                                        className={`p-1 rounded-md transition-colors flex items-center justify-center cursor-pointer active:scale-90 ${
+                                        className={`p-1 lg:p-0.5 rounded-md transition-colors flex items-center justify-center cursor-pointer active:scale-90 ${
                                           isDarkMode
                                             ? 'text-red-400 hover:text-red-300 hover:bg-red-900/50'
                                             : 'text-red-500 hover:text-red-700 hover:bg-red-50'
@@ -3273,16 +3624,16 @@ export const EntryScreen: React.FC = () => {
                                   <span className="hidden print:inline font-mono">{index + 1}</span>
                                 </td>
 
-                                {/* اسم المنتج (وتحته في الموبايل: كود المنتج (صنف المنتج)) */}
-                                <td className="py-1 sm:py-2 px-1 sm:px-2.5 text-right font-black text-slate-900 dark:text-white border-l border-slate-200 dark:border-slate-800">
-                                  <div className="flex flex-col text-right">
+                                {/* اسم المنتج (وتحته في الموبايل، وبجانبه في اللابتوب: كود المنتج) */}
+                                <td className="py-1 sm:py-1 lg:py-0.5 px-1 sm:px-2.5 text-right font-black text-slate-900 dark:text-white border-l border-slate-200 dark:border-slate-800">
+                                  <div className="flex flex-col lg:flex-row lg:items-center lg:gap-1.5 text-right">
                                     <div className="flex items-center gap-1 justify-start">
                                       {isGift ? (
                                         <span className="text-[8px] sm:text-[9px] font-black px-1 py-0.2 rounded bg-amber-500 text-white shadow-xs shrink-0">
                                           هدية 🎁
                                         </span>
                                       ) : null}
-                                      <span className="font-bold sm:font-black text-slate-900 dark:text-white text-[10px] sm:text-xs leading-tight line-clamp-2">
+                                      <span className="font-bold sm:font-black text-slate-900 dark:text-white text-[10px] sm:text-xs leading-tight line-clamp-2 lg:line-clamp-1">
                                         {entry.productName}
                                       </span>
                                     </div>
@@ -3301,7 +3652,7 @@ export const EntryScreen: React.FC = () => {
 
                                     {/* في عرض الشاشات الأكبر: كود المنتج */}
                                     {entry.customerCode && (
-                                      <span className="text-[9px] text-slate-400 font-mono hidden md:inline">
+                                      <span className="text-[9px] lg:text-[10px] text-slate-400 font-mono hidden md:inline shrink-0">
                                         ({getProductCode(entry.productName)})
                                       </span>
                                     )}
@@ -3309,7 +3660,7 @@ export const EntryScreen: React.FC = () => {
                                 </td>
 
                                 {/* الصنف: يختفي في الموبايل */}
-                                <td className="hidden sm:table-cell py-1.5 sm:py-2 px-1 sm:px-1.5 text-center text-slate-600 dark:text-slate-300 font-bold border-l border-slate-200 dark:border-slate-800 text-[10px] sm:text-xs">
+                                <td className="hidden sm:table-cell py-1 lg:py-0.5 px-1 sm:px-1.5 text-center text-slate-600 dark:text-slate-300 font-bold border-l border-slate-200 dark:border-slate-800 text-[10px] sm:text-xs">
                                   {entry.categoryName || '—'}
                                 </td>
 
@@ -3324,24 +3675,24 @@ export const EntryScreen: React.FC = () => {
                                 </td>
 
                                 {/* الكمية (كارتون) للشاشات الأكبر */}
-                                <td className="hidden sm:table-cell py-1.5 sm:py-2 px-1 text-center font-mono font-bold text-slate-800 dark:text-slate-200 border-l border-slate-200 dark:border-slate-800">
+                                <td className="hidden sm:table-cell py-1 lg:py-0.5 px-1 text-center font-mono font-bold text-slate-800 dark:text-slate-200 border-l border-slate-200 dark:border-slate-800">
                                   {itemCartons > 0 ? formatWithCommas(itemCartons) : 0}
                                 </td>
 
                                 {/* الكمية (قطعة) للشاشات الأكبر */}
-                                <td className="hidden sm:table-cell py-1.5 sm:py-2 px-1 text-center font-mono font-black text-slate-900 dark:text-white border-l border-slate-200 dark:border-slate-800">
+                                <td className="hidden sm:table-cell py-1 lg:py-0.5 px-1 text-center font-mono font-black text-slate-900 dark:text-white border-l border-slate-200 dark:border-slate-800">
                                   {formatWithCommas(entry.quantity)}
                                 </td>
 
                                 {/* الوزن الكلي (كجم) */}
-                                <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-bold sm:font-black text-emerald-700 dark:text-emerald-400 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
+                                <td className="py-1 lg:py-0.5 px-0.5 sm:px-1 text-center font-mono font-bold sm:font-black text-emerald-700 dark:text-emerald-400 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
                                   {formatWithCommas(parseFloat((entry.totalWeightKg || 0).toFixed(0)), true)}
                                 </td>
 
                                 {/* سعر القطعة (د.ع) */}
-                                <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-bold text-slate-700 dark:text-slate-300 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
+                                <td className="py-1 lg:py-0.5 px-0.5 sm:px-1 text-center font-mono font-bold text-slate-700 dark:text-slate-300 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
                                   {isGift ? '0' : (
-                                    <div className="flex flex-col items-center leading-tight">
+                                    <div className="flex flex-col lg:flex-row items-center justify-center lg:gap-1 leading-tight">
                                       <span>{formatPriceValue(unitPrice)}</span>
                                       {priceInfo.discountPercent > 0 && (
                                         <span className="text-[7.5px] sm:text-[8.5px] font-black text-emerald-700 dark:text-emerald-400">
@@ -3353,7 +3704,7 @@ export const EntryScreen: React.FC = () => {
                                 </td>
 
                                 {/* المبلغ (د.ع) */}
-                                <td className="py-1 sm:py-2 px-0.5 sm:px-1.5 text-center font-mono font-bold sm:font-black text-indigo-700 dark:text-indigo-400 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
+                                <td className="py-1 lg:py-0.5 px-0.5 sm:px-1.5 text-center font-mono font-bold sm:font-black text-indigo-700 dark:text-indigo-400 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap text-[9px] sm:text-xs">
                                   {isGift ? '0' : formatPriceValue(itemAmount)}
                                 </td>
                               </tr>
@@ -3368,7 +3719,7 @@ export const EntryScreen: React.FC = () => {
                             <td colSpan={2} className="sm:hidden py-1.5 px-1 text-right font-black border-l border-slate-300 dark:border-slate-700">
                               الإجمالي
                             </td>
-                            <td colSpan={3} className="hidden sm:table-cell py-2 px-1.5 text-right font-black border-l border-slate-300 dark:border-slate-700">
+                            <td colSpan={3} className="hidden sm:table-cell py-1.5 lg:py-1 px-1.5 text-right font-black border-l border-slate-300 dark:border-slate-700">
                               الإجمالي
                             </td>
 
@@ -3379,27 +3730,27 @@ export const EntryScreen: React.FC = () => {
                             </td>
 
                             {/* إجمالي الكمية (كارتون) للشاشات الأكبر */}
-                            <td className="hidden sm:table-cell py-2 px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700">
+                            <td className="hidden sm:table-cell py-1.5 lg:py-1 px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700">
                               {formatWithCommas(totalInvoiceCartons)}
                             </td>
 
                             {/* إجمالي الكمية (قطعة) للشاشات الأكبر */}
-                            <td className="hidden sm:table-cell py-2 px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700">
+                            <td className="hidden sm:table-cell py-1.5 lg:py-1 px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700">
                               {formatWithCommas(totalInvoicePieces)}
                             </td>
 
                             {/* إجمالي الوزن الكلي */}
-                            <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
+                            <td className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
                               {formatWithCommas(parseFloat(totalInvoiceWeight.toFixed(0)), true)} <span className="hidden sm:inline">كجم</span>
                             </td>
 
                             {/* سعر القطعة */}
-                            <td className="py-1 sm:py-2 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
+                            <td className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1 text-center font-mono font-black border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
                               —
                             </td>
 
                             {/* إجمالي المبلغ */}
-                            <td className="py-1 sm:py-2 px-0.5 sm:px-1.5 text-center font-mono font-black text-rose-700 dark:text-rose-300 border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
+                            <td className="py-1 sm:py-1.5 lg:py-1 px-0.5 sm:px-1.5 text-center font-mono font-black text-rose-700 dark:text-rose-300 border-l border-slate-300 dark:border-slate-700 text-[9px] sm:text-xs">
                               {formatPriceValue(totalInvoiceAmount)} <span className="hidden sm:inline">د.ع</span>
                             </td>
                           </tr>

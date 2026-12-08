@@ -107,6 +107,19 @@
       },
       "required": ["id", "delegateName", "shopsCount", "monthlyReturnedWeightKg"]
     },
+    "monthly_delegate_shop_return": {
+      "title": "Monthly Delegate Shop Return",
+      "description": "Monthly return weight breakdown per customer shop assigned to a delegate",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "delegateName": { "type": "string" },
+        "shopName": { "type": "string" },
+        "returnedWeightKg": { "type": "number" },
+        "monthString": { "type": "string" }
+      },
+      "required": ["id", "delegateName", "shopName", "returnedWeightKg"]
+    },
     "inventory_notification": {
       "title": "Inventory Notification & Log",
       "description": "Log of inventory uploads and newly restocked / arrived products",
@@ -403,6 +416,68 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "productCode", "minQuantity", "maxQuantity", "discountPercent", "customerType"]
+    },
+    "delegate_penalty": {
+      "title": "Delegate Penalty",
+      "description": "Admin-managed penalties/fines for delegates with day, time, amount, and reason; delegates view only their own records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "delegateName": { "type": "string" },
+        "delegateCode": { "type": "string" },
+        "penaltyDate": { "type": "string" },
+        "penaltyDay": { "type": "string" },
+        "penaltyTime": { "type": "string" },
+        "amount": { "type": "number" },
+        "negativePoints": { "type": "number" },
+        "reason": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "delegateName", "penaltyDate", "penaltyDay", "penaltyTime", "amount", "reason", "createdBy", "createdAt"]
+    },
+    "delegate_evaluation_point": {
+      "title": "Delegate Evaluation Point",
+      "description": "Manual good or bad commitment/performance points assigned by Admin to a delegate",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "delegateName": { "type": "string" },
+        "delegateCode": { "type": "string" },
+        "pointType": { "type": "string", "enum": ["good", "bad"] },
+        "points": { "type": "number" },
+        "reason": { "type": "string" },
+        "dateString": { "type": "string" },
+        "monthString": { "type": "string" },
+        "yearString": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "delegateName", "pointType", "points", "reason", "dateString", "createdBy", "createdAt"]
+    },
+    "evaluation_alert_log": {
+      "title": "Evaluation Alert & Recognition Log",
+      "description": "Published top performer recognitions and worst/bad-points improvement warnings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "alertCategory": { "type": "string", "enum": ["best_recognition", "worst_warning", "bad_points_5_alert"] },
+        "periodType": { "type": "string", "enum": ["daily", "weekly", "monthly", "yearly"] },
+        "periodKey": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "delegateName": { "type": "string" },
+        "delegateCode": { "type": "string" },
+        "evaluationScore": { "type": "number" },
+        "netBadPoints": { "type": "number" },
+        "goodPoints": { "type": "number" },
+        "message": { "type": "string" },
+        "badPointReasons": { "type": "array" },
+        "sentBy": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "alertCategory", "periodType", "periodKey", "delegateName", "message", "sentBy", "createdAt"]
     }
   },
   "firestore": {
@@ -473,6 +548,14 @@
     "/monthly_delegate_returns/{returnId}": {
       "schema": "monthly_delegate_return",
       "description": "Monthly delegate returns records",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/monthly_delegate_shop_returns/{shopReturnId}": {
+      "schema": "monthly_delegate_shop_return",
+      "description": "Per-shop returned weight records linked to delegates",
       "allow": {
         "read": "true",
         "write": "true"
@@ -585,6 +668,30 @@
     "/discount_promotions/{promoId}": {
       "schema": "discount_promotion",
       "description": "Admin-managed percentage discount offers for retail and wholesale invoices",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/delegate_penalties/{penaltyId}": {
+      "schema": "delegate_penalty",
+      "description": "Penalties assigned by Admin to delegates with date/day, time, amount, and reason",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/delegate_evaluation_points/{pointId}": {
+      "schema": "delegate_evaluation_point",
+      "description": "Manual good/bad commitment and reward points managed by Admin",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/evaluation_alerts_log/{logId}": {
+      "schema": "evaluation_alert_log",
+      "description": "Published best delegate recognitions and warning alerts log",
       "allow": {
         "read": "true",
         "write": "true"

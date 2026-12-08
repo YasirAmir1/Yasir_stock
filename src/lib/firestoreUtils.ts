@@ -50,6 +50,22 @@ export const isQuotaExceededError = (err: any): boolean => {
   );
 };
 
+export const isOfflineOrNetworkError = (err: any): boolean => {
+  if (!err) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const code = String(err?.code || '').toLowerCase();
+  const message = String(err?.message || err || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'aborted' ||
+    message.includes('the client is offline') ||
+    message.includes('client is offline') ||
+    message.includes('failed to get document because the client is offline') ||
+    message.includes('network-request-failed') ||
+    message.includes('failed to fetch')
+  );
+};
+
 export const logFirestoreErrorGracefully = (err: any, context = 'Firestore') => {
   if (!err) return;
   if (isQuotaExceededError(err)) {
@@ -59,6 +75,13 @@ export const logFirestoreErrorGracefully = (err: any, context = 'Firestore') => 
     if (now - lastWarn > 300000) {
       sessionStorage.setItem('fs_quota_warn_time', String(now));
       console.warn(`[Firestore Quota] Limit reached in ${context}. Operating smoothly on local cache.`);
+    }
+  } else if (isOfflineOrNetworkError(err)) {
+    const now = Date.now();
+    const lastOfflineWarn = Number(sessionStorage.getItem('fs_offline_warn_time') || '0');
+    if (now - lastOfflineWarn > 300000) {
+      sessionStorage.setItem('fs_offline_warn_time', String(now));
+      console.warn(`[Firestore Offline] Client is offline in ${context}. Operating smoothly on local cache.`);
     }
   } else {
     console.error(`[Firestore Error] in ${context}:`, err);

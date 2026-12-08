@@ -36,12 +36,12 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   exportName?: string,
   retries = 5
 ): React.LazyExoticComponent<T> {
-  const delays = [500, 1000, 1500, 2500, 3500];
+  const delays = [400, 800, 1200, 2000, 3000];
   return lazy(() =>
     new Promise<{ default: T }>((resolve, reject) => {
       const attempt = (remaining: number, attemptIdx: number) => {
         const loader =
-          attemptIdx > 0 && import.meta.env.DEV && devModulePath
+          attemptIdx >= 2 && import.meta.env.DEV && devModulePath
             ? () =>
                 import(/* @vite-ignore */ `${devModulePath}?retry=${Date.now()}-${attemptIdx}`).then(
                   (m: Record<string, any>) => ({
@@ -54,27 +54,31 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
           .then(resolve)
           .catch(async (error) => {
             if (remaining > 0) {
-              const waitMs = delays[Math.min(attemptIdx, delays.length - 1)] || 1500;
+              const waitMs = delays[Math.min(attemptIdx, delays.length - 1)] || 1200;
               await new Promise((r) => setTimeout(r, waitMs));
-              try {
-                await fetch('/api/health', { cache: 'no-store' });
-              } catch {
-                // Server may still be waking up; continue retry attempt
+              for (let h = 0; h < 2; h++) {
+                try {
+                  const res = await fetch('/api/health', { cache: 'no-store' });
+                  if (res.ok) break;
+                } catch {
+                  await new Promise((r) => setTimeout(r, 400));
+                }
               }
               attempt(remaining - 1, attemptIdx + 1);
             } else {
-              console.error('[Module Loader] Dynamic import failed after retries:', error);
-              // Try an automatic reload once if chunk became stale
+              // Try an automatic reload once if chunk or Vite dep graph became stale
               try {
                 const reloadKey = 'chunk_reload_lock';
                 const lastReload = sessionStorage.getItem(reloadKey);
                 const now = Date.now();
                 if (!lastReload || now - parseInt(lastReload, 10) > 12000) {
                   sessionStorage.setItem(reloadKey, String(now));
+                  console.warn('[Module Loader] Stale module detected; reloading page automatically:', error);
                   window.location.reload();
                   return;
                 }
               } catch {}
+              console.error('[Module Loader] Dynamic import failed after retries:', error);
               reject(error);
             }
           });
@@ -96,6 +100,7 @@ const ReturnsScreen = lazyWithRetry(() => import('./components/ReturnsScreen').t
 const QCScreen = lazyWithRetry(() => import('./components/QCScreen').then(m => ({ default: m.QCScreen })), '/src/components/QCScreen.tsx', 'QCScreen');
 const ItemTrackingScreen = lazyWithRetry(() => import('./components/ItemTrackingScreen').then(m => ({ default: m.ItemTrackingScreen })), '/src/components/ItemTrackingScreen.tsx', 'ItemTrackingScreen');
 const ForecastScreen = lazyWithRetry(() => import('./components/ForecastScreen').then(m => ({ default: m.ForecastScreen })), '/src/components/ForecastScreen.tsx', 'ForecastScreen');
+const PenaltiesScreen = lazyWithRetry(() => import('./components/PenaltiesScreen').then(m => ({ default: m.PenaltiesScreen })), '/src/components/PenaltiesScreen.tsx', 'PenaltiesScreen');
 
 // Code-split heavy on-demand modals and widgets
 const DelegatePanelModal = lazyWithRetry(() => import('./components/DelegatePanelModal').then(m => ({ default: m.default || m.DelegatePanelModal })), '/src/components/DelegatePanelModal.tsx', 'DelegatePanelModal');
@@ -126,6 +131,7 @@ import {
   AlertTriangle,
   Database,
   TrendingUp,
+  Award,
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
@@ -213,11 +219,11 @@ const MainAppContent: React.FC = () => {
     if (isSauceUser && activeTab !== 'products' && activeTab !== 'item_tracking') {
       setActiveTab('item_tracking');
     } else if (!currentUser?.isAdmin && (activeTab === 'old_invoices' || activeTab === 'admin' || activeTab === 'forecast')) {
-      setActiveTab('report_11');
+      setActiveTab(!isDataEntryUser ? 'penalties' : 'report_11');
     } else if (!isStrictAdmin && (activeTab === 'admin' || activeTab === 'forecast')) {
-      setActiveTab('entry');
+      setActiveTab(!isDataEntryUser ? 'penalties' : 'report_11');
     }
-  }, [isSauceUser, currentUser?.isAdmin, isStrictAdmin, activeTab, setActiveTab]);
+  }, [isSauceUser, currentUser?.isAdmin, isStrictAdmin, isDataEntryUser, activeTab, setActiveTab]);
 
   const handleTabChange = (tab: string) => {
     if (!currentUser?.isAdmin && (tab === 'old_invoices' || tab === 'admin' || tab === 'forecast')) {
@@ -235,11 +241,12 @@ const MainAppContent: React.FC = () => {
     entry: { label: 'الفواتير', icon: FileText },
     routes: { label: 'المسارات', icon: MapPin },
     report_11: { label: 'التقارير', icon: FileSpreadsheet },
-    additional_target: { label: 'الاضافي', icon: Target },
-    item_tracking: { label: 'الأصناف', icon: Layers },
+    penalties: { label: 'التقييم', icon: Award },
     products: { label: 'المنتجات', icon: Package },
     returns: { label: 'المرتجعات', icon: RotateCcw },
     forecast: { label: 'فوركاست', icon: TrendingUp },
+    additional_target: { label: 'الاضافي', icon: Target },
+    item_tracking: { label: 'الصلصات', icon: Layers },
     old_invoices: { label: 'الارشفة', icon: History },
     qc: { label: 'QC', icon: AlertTriangle },
     admin: { label: 'الإدارة', icon: Shield },
@@ -432,7 +439,7 @@ const MainAppContent: React.FC = () => {
                 if (isAdmin) {
                   setActiveTab('admin');
                 } else {
-                  setActiveTab('entry');
+                  setActiveTab('penalties');
                 }
               }}
             />
@@ -842,32 +849,16 @@ const MainAppContent: React.FC = () => {
             </button>
           )}
 
+          {/* EVALUATION & PENALTIES TAB (التقييم) - ADJACENT TO REPORTS */}
           {!isSauceUser && (
             <button
-              onClick={() => handleTabChange('additional_target')}
-              onMouseEnter={() => prefetchModule(() => import('./components/AdditionalTargetScreen'))}
-              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[75px] ${
-                activeTab === 'additional_target'
-                  ? isDarkMode
-                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
-                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
-                  : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
-              }`}
-            >
-              <Target className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'additional_target' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
-              <span>الاضافي</span>
-            </button>
-          )}
-
-          {/* ITEM TRACKING TAB (الأصناف) - ADMIN, DATA ENTRY & MOHAMMEDSAUCE */}
-          {isAllowedItemTracking && (
-            <button
-              onClick={() => handleTabChange('item_tracking')}
-              onMouseEnter={() => prefetchModule(() => import('./components/ItemTrackingScreen'))}
+              onClick={() => {
+                setShowQuickAdd(false);
+                handleTabChange('penalties');
+              }}
+              onMouseEnter={() => prefetchModule(() => import('./components/PenaltiesScreen'))}
               className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[65px] ${
-                activeTab === 'item_tracking'
+                activeTab === 'penalties'
                   ? isDarkMode
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
@@ -876,8 +867,8 @@ const MainAppContent: React.FC = () => {
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
-              <Layers className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'item_tracking' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
-              <span>الأصناف</span>
+              <Award className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'penalties' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
+              <span>التقييم</span>
             </button>
           )}
 
@@ -945,6 +936,46 @@ const MainAppContent: React.FC = () => {
             >
               <TrendingUp className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'forecast' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
               <span>فوركاست</span>
+            </button>
+          )}
+
+          {/* SAUCES / ADDITIONAL TARGET TAB (الصلصات) - AFTER FORECAST */}
+          {!isSauceUser && (
+            <button
+              onClick={() => handleTabChange('additional_target')}
+              onMouseEnter={() => prefetchModule(() => import('./components/AdditionalTargetScreen'))}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[75px] ${
+                activeTab === 'additional_target'
+                  ? isDarkMode
+                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
+                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
+                  : isDarkMode
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
+              }`}
+            >
+              <Target className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'additional_target' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
+              <span>الاضافي</span>
+            </button>
+          )}
+
+          {/* ITEM TRACKING TAB (الصلصات) - AFTER FORECAST */}
+          {isAllowedItemTracking && (
+            <button
+              onClick={() => handleTabChange('item_tracking')}
+              onMouseEnter={() => prefetchModule(() => import('./components/ItemTrackingScreen'))}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[65px] ${
+                activeTab === 'item_tracking'
+                  ? isDarkMode
+                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
+                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
+                  : isDarkMode
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
+              }`}
+            >
+              <Layers className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'item_tracking' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
+              <span>الصلصات</span>
             </button>
           )}
 
@@ -1115,6 +1146,7 @@ const MainAppContent: React.FC = () => {
                 {activeTab === 'additional_target' && !isSauceUser && <AdditionalTargetScreen />}
                 {activeTab === 'products' && <ProductsScreen />}
                 {activeTab === 'returns' && <ReturnsScreen />}
+                {activeTab === 'penalties' && <PenaltiesScreen />}
                 {activeTab === 'forecast' && isStrictAdmin && <ForecastScreen />}
                 {activeTab === 'old_invoices' && currentUser?.isAdmin && <OldInvoicesScreen />}
                 {activeTab === 'qc' && <QCScreen />}

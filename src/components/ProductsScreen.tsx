@@ -11,6 +11,7 @@ import { safeSetItem } from '../utils/safeStorage';
 import { GiftsManagementTable } from './GiftsManagementTable';
 import { StoreNotificationsModal } from './StoreNotificationsModal';
 import { AdminProductDemandPanel } from './AdminProductDemandPanel';
+import { playSuccessChimeSound } from '../utils/audioUtils';
 import {
   getProductDiscountTiers,
   findMatchingDiscountPromotion,
@@ -1851,6 +1852,8 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       } else {
         setUserMessage(`تم حفظ ${itemsToSave.length} منتجات للزبون ${trimmedCustomerName} وتم إرسالها لصفحة الإدخالات.`);
       }
+
+      playSuccessChimeSound();
 
       setSelectedQuantities({});
       setSelectedProductSnapshots({});
@@ -3864,6 +3867,11 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
                           })() : (
                             <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm sm:text-base mt-0.5">
                               {Number((priceMode === 'retail' ? (prod.retailPrice || 0) : (prod.wholesalePrice || 0)) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
+                            </span>
+                          )}
+                          {priceMode === 'retail' && (
+                            <span className="text-[6.5px] font-extrabold text-slate-400 dark:text-slate-500 leading-none" style={{ fontSize: '6.5px' }}>
+                              جملة: {(Number(prod.wholesalePrice || 0) * (Number(prod.cartonQuantity) || 1)).toLocaleString('en-US', {maximumFractionDigits: 2})}
                             </span>
                           )}
                         </div>
