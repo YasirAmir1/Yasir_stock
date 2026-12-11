@@ -13,12 +13,13 @@ export const PWAInstallButton: React.FC = () => {
     return (
       <button
         onClick={install}
-        className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 transition"
+        className="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-blue-600 px-2 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
         </svg>
-        تثبيت التطبيق
+        <span className="hidden sm:inline">تثبيت التطبيق</span>
+        <span className="sm:hidden">تثبيت</span>
       </button>
     );
   }
@@ -28,9 +29,9 @@ export const PWAInstallButton: React.FC = () => {
       <>
         <button
           onClick={() => setShowIOSGuide(true)}
-          className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
+          className="flex items-center gap-1 rounded-lg border border-gray-300 px-2 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-xs font-bold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          تثبيت على iOS
+          تثبيت
         </button>
 
         {showIOSGuide && (

@@ -461,55 +461,158 @@ const MainAppContent: React.FC = () => {
       )}
 
       {/* Top Header Bar & Navigation Tabs - Pinned / Sticky on Laptop view */}
-      <header className="sticky top-0 z-50 w-full box-sizing-border-box max-w-[100vw] overflow-x-hidden shadow-md">
+      <header className="sticky top-0 z-50 w-full box-sizing-border-box max-w-[100vw] overflow-x-clip shadow-sm sm:shadow-md">
         <div
           className={`backdrop-blur-md transition-all duration-300 border-b ${
             isDarkMode
-              ? 'bg-[#020617]/95 border-emerald-500/30 text-white'
-              : 'bg-white/95 border-emerald-600/20 text-slate-900'
+              ? 'bg-[#020617]/95 border-emerald-500/25 text-white'
+              : 'bg-white/95 border-emerald-600/15 text-slate-900'
           }`}
         >
-          <div className="header-container max-w-5xl mx-auto px-2 sm:px-5 py-1.5 sm:py-3 flex items-center justify-between gap-1.5 sm:gap-2.5 flex-wrap rounded-2xl">
-            {/* Top row for Mobile (Logo + Delegate Name with Connection & Weather) & Logo for Desktop */}
-            <div className="flex items-center justify-between w-full sm:w-auto shrink-0 gap-1.5">
-              {/* Brand Logo & App Title */}
-              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="header-container max-w-5xl mx-auto px-2 sm:px-5 py-1 sm:py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2.5">
+            {/* Tier 1: Brand + Active Tab + Mobile Compact Profile Card */}
+            <div className="flex items-center justify-between w-full sm:w-auto shrink-0 gap-1 min-w-0">
+              {/* Brand Logo, Title & Active Page Indicator */}
+              <div className="flex items-center gap-1 sm:gap-2.5 min-w-0">
                 <AppLogo size="sm" isPulsing={isLoading || isDataRefreshing} />
-                <div className="flex flex-col">
+                <div className="flex flex-col min-w-0">
                   <h1
-                    className={`font-black text-xs sm:text-lg tracking-tight leading-none ${
+                    className={`font-black text-[11.5px] sm:text-lg tracking-tight leading-none whitespace-nowrap ${
                       isDarkMode ? 'text-white' : 'text-slate-900'
                     }`}
                   >
                     Tikrit Sales
                   </h1>
                   <span
-                    className={`text-[8px] sm:text-xs font-bold mt-0.5 ${
+                    className={`text-[7.5px] sm:text-[11px] font-bold leading-none mt-0.5 whitespace-nowrap ${
                       isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
                     }`}
                   >
                     Build by: Eng.Yasir
                   </span>
                 </div>
-                {/* Active Page Name Shading Badge in Header */}
-                <div 
-                  className={`flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xl border-2 text-[9px] sm:text-xs font-black shadow-xs transition-all ${
-                    isDarkMode 
-                      ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300' 
-                      : 'bg-emerald-50 border-emerald-700 text-emerald-900'
+
+                {/* Active Page Indicator */}
+                <div
+                  className={`flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md sm:rounded-xl border text-[9px] sm:text-xs font-black transition-all min-w-0 max-w-[88px] sm:max-w-none shrink ${
+                    isDarkMode
+                      ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
+                      : 'bg-emerald-50/90 border-emerald-200 text-emerald-800'
                   }`}
                   title={`الصفحة الحالية: ${currentTabInfo.label}`}
                 >
-                  <currentTabInfo.icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span className="whitespace-nowrap">{currentTabInfo.label}</span>
+                  <currentTabInfo.icon className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="truncate">{currentTabInfo.label}</span>
                 </div>
               </div>
-              
-              {/* Mobile Delegate User Info Group */}
-              <div className="sm:hidden flex items-center gap-1 shrink-0">
-                {/* User Info Card (Mobile Only) */}
+
+              {/* Mobile Delegate User Info Chip */}
+              {(() => {
+                const matchedDelegateAcc = delegateAccounts?.find(
+                  (a) =>
+                    a.username?.toLowerCase() === currentUser?.username?.toLowerCase() ||
+                    a.delegateName === currentUser?.name
+                );
+                const mobileDelegateCode =
+                  matchedDelegateAcc?.delegateCode || currentUser?.delegateCode || '';
+                const mobileTargetTs =
+                  matchedDelegateAcc?.targetSetTimestamp || currentUser?.targetSetTimestamp;
+                const canOpenTooltip = Boolean(!currentUser?.isAdmin && !isSauceUser && mobileDelegateCode);
+
+                return (
+                  <div className="sm:hidden relative shrink-0">
+                    <div
+                      onClick={(e) => {
+                        if (canOpenTooltip) {
+                          e.stopPropagation();
+                          setShowTooltip(!showTooltip);
+                        }
+                      }}
+                      className={`px-1.5 py-0.5 rounded-lg border flex flex-col justify-center transition-colors ${
+                        canOpenTooltip ? 'cursor-pointer active:scale-[0.98]' : ''
+                      } ${
+                        currentUser?.isAdmin ? 'items-center text-center' : 'items-end text-right'
+                      } ${
+                        isDarkMode
+                          ? 'bg-slate-800/80 border-slate-700/90 text-slate-100'
+                          : 'bg-slate-50/95 border-slate-200/90 text-slate-900'
+                      }`}
+                    >
+                      <span className="font-black text-[9.5px] leading-tight truncate max-w-[96px]">
+                        {currentUser?.name || 'مستخدم'}
+                      </span>
+
+                      {isSauceUser ? (
+                        <span className="text-[7.5px] font-black text-amber-500 leading-none">
+                          حساب مشاهدة
+                        </span>
+                      ) : !currentUser?.isAdmin ? (
+                        <div className="flex items-center gap-1 mt-[1px]">
+                          <span
+                            className={`text-[8px] font-mono font-bold tabular-nums leading-none ${
+                              isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                            }`}
+                            dir="ltr"
+                          >
+                            {mobileDelegateCode || 'لا يوجد كود'}
+                          </span>
+                          {mobileDelegateCode && (
+                            <span className="w-3 h-3 inline-flex items-center justify-center rounded-full bg-emerald-600 text-white text-[6.5px] font-black leading-none shrink-0 tabular-nums">
+                              {mobileDelegateCode.slice(-2)}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {showTooltip && canOpenTooltip && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-full left-0 mt-1 z-50 w-44 p-2.5 rounded-xl shadow-xl border text-right text-xs bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                      >
+                        <p className="font-black text-slate-900 dark:text-white mb-1">
+                          {currentUser?.delegateName || currentUser?.name}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          آخر تحديث:{' '}
+                          {mobileTargetTs ? (
+                            <span dir="ltr">{formatEnglishDate(mobileTargetTs, 'غير متوفر')}</span>
+                          ) : (
+                            'غير متوفر'
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowTooltip(false);
+                          }}
+                          className="mt-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-[10px] text-rose-600 dark:text-rose-400 font-bold w-full text-center cursor-pointer"
+                        >
+                          إغلاق
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Tier 2 (Mobile Action Dock) / Right Zone (Desktop Toolbar) */}
+            <div
+              className={`w-full sm:w-auto flex items-center justify-between sm:justify-end gap-0.5 sm:gap-2 px-1 py-0.5 sm:p-0 rounded-lg sm:rounded-none border sm:border-0 overflow-x-auto no-scrollbar transition-colors ${
+                isDarkMode
+                  ? 'bg-slate-900/90 border-slate-800 sm:bg-transparent'
+                  : 'bg-slate-50/90 border-slate-200/80 sm:bg-transparent'
+              }`}
+            >
+              {/* Primary Tools Group (Right on Mobile RTL) */}
+              <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+                <PWAInstallButton />
+
+                {/* User Info Card (Desktop Only) */}
                 <div
-                  className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-xl border flex ${
+                  className={`hidden sm:flex px-3 py-1.5 rounded-xl border ${
                     currentUser?.isAdmin ? 'items-center justify-center text-center' : 'flex-col text-right'
                   } ${
                     isDarkMode
@@ -518,58 +621,8 @@ const MainAppContent: React.FC = () => {
                   }`}
                 >
                   <div className={`flex flex-col ${currentUser?.isAdmin ? 'items-center justify-center text-center' : 'text-right'}`}>
-                      <span className="font-extrabold text-[10px] sm:text-[11px] leading-tight">
-                          {currentUser?.name || 'مستخدم'}
-                      </span>
-                      {isSauceUser ? (
-                        <span className="text-[8px] font-black text-amber-500">
-                          حساب مشاهدة
-                        </span>
-                      ) : !currentUser?.isAdmin && (
-                        <span className={`text-[8px] font-black ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                            {delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode || 'لا يوجد كود'}
-                        </span>
-                      )}
-                  </div>
-                  {!currentUser?.isAdmin && !isSauceUser && (delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode) && (
-                      <div className="relative">
-                          <button 
-                              onClick={(e) => { e.stopPropagation(); setShowTooltip(!showTooltip); }}
-                              className="w-3.5 h-3.5 flex items-center justify-center rounded-full bg-emerald-600 text-white text-[7.5px] font-black shrink-0 cursor-pointer hover:bg-emerald-700 transition-colors"
-                          >
-                              {(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode || '').slice(-2)}
-                          </button>
-                          {showTooltip && (
-                              <div className="absolute top-7 left-0 z-50 w-44 p-2.5 rounded-xl shadow-xl border text-right text-xs bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-                                  <p className="font-black text-slate-900 dark:text-white mb-1">{currentUser?.delegateName || currentUser?.name}</p>
-                                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                      آخر تحديث: {(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.targetSetTimestamp || currentUser?.targetSetTimestamp) ? <span dir="ltr">{formatEnglishDate(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.targetSetTimestamp || currentUser?.targetSetTimestamp, 'غير متوفر')}</span> : 'غير متوفر'}
-                                  </p>
-                                  <button onClick={() => setShowTooltip(false)} className="mt-2 text-[9px] text-red-500 font-bold w-full text-center">إغلاق</button>
-                              </div>
-                          )}
-                      </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Buttons Group & Desktop User Profile Info */}
-            <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-2 shrink-0 w-full sm:w-auto overflow-x-auto no-scrollbar py-0.5">
-              <PWAInstallButton />
-              {/* User Info Card (Desktop Only) */}
-              <div
-                className={`hidden sm:flex px-3 py-1.5 rounded-xl border ${
-                  currentUser?.isAdmin ? 'items-center justify-center text-center' : 'flex-col text-right'
-                } ${
-                  isDarkMode
-                    ? 'bg-slate-800/80 border-slate-700 text-slate-200'
-                    : 'bg-emerald-50/80 border-emerald-200 text-slate-900'
-                }`}
-              >
-                <div className={`flex flex-col ${currentUser?.isAdmin ? 'items-center justify-center text-center' : 'text-right'}`}>
                     <span className="font-extrabold text-xs sm:text-sm leading-tight">
-                        {currentUser?.name || 'مستخدم'}
+                      {currentUser?.name || 'مستخدم'}
                     </span>
                     {isSauceUser ? (
                       <span className="text-[9px] font-black text-amber-500">
@@ -577,194 +630,221 @@ const MainAppContent: React.FC = () => {
                       </span>
                     ) : !currentUser?.isAdmin && (
                       <span className={`text-[9px] font-black ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                          {delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode || 'لا يوجد كود'}
+                        {delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode || 'لا يوجد كود'}
                       </span>
                     )}
-                </div>
-                {!currentUser?.isAdmin && !isSauceUser && (delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode) && (
-                    <div className="relative">
-                        <button 
-                            onClick={(e) => { e.stopPropagation(); setShowTooltip(!showTooltip); }}
-                            className="w-5 h-5 flex items-center justify-center rounded-full bg-emerald-600 text-white text-[9px] font-black shrink-0 cursor-pointer hover:bg-emerald-700 transition-colors"
-                        >
-                            {(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode || '').slice(-2)}
-                        </button>
-                        {showTooltip && (
-                            <div className="absolute top-7 right-0 z-50 w-48 p-3 rounded-xl shadow-xl border text-right text-xs bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-                                <p className="font-black text-slate-900 dark:text-white mb-1">{currentUser?.delegateName || currentUser?.name}</p>
-                                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                                    آخر تحديث: {(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.targetSetTimestamp || currentUser?.targetSetTimestamp) ? <span dir="ltr">{formatEnglishDate(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.targetSetTimestamp || currentUser?.targetSetTimestamp, 'غير متوفر')}</span> : 'غير متوفر'}
-                                </p>
-                                <button onClick={() => setShowTooltip(false)} className="mt-2 text-[9px] text-red-500 font-bold w-full text-center">إغلاق</button>
-                            </div>
-                        )}
-                    </div>
-                )}
-              </div>
-
-              {/* Notification Button (Available for Admin, Data Entry, and Delegates - Hidden for mohammedsauce) */}
-              {!isSauceUser && (
-                <button
-                  type="button"
-                  onClick={() => setShowDelegateModal(true)}
-                  onMouseEnter={() => prefetchModule(() => import('./components/DelegatePanelModal'))}
-                  className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
-                    isDarkMode
-                      ? 'bg-slate-800 text-blue-300 hover:bg-slate-700 border-slate-700'
-                      : 'bg-blue-100 text-blue-950 hover:bg-blue-200 border-blue-300'
-                  }`}
-                  title="لوحة الإشعارات والتنبيهات"
-                >
-                  <div className="relative flex items-center justify-center">
-                    <Bell className={`w-4 h-4 sm:w-5 sm:h-5 text-blue-600 dark:text-blue-400 shrink-0 ${unreadCount > 0 ? 'animate-pulse' : ''}`} />
-                    <UnreadBadge
-                      delegateName={currentUser.name}
-                      delegateCode={currentUser.delegateCode}
-                      username={currentUser.username}
-                      isAdmin={currentUser.isAdmin}
-                      role={currentUser.role}
-                      onCountChange={setUnreadCount}
-                    />
                   </div>
-                </button>
-              )}
-
-              {/* Calculator Button */}
-              <button
-                type="button"
-                onClick={() => setShowCalculatorModal(true)}
-                className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-slate-800 text-emerald-300 hover:bg-slate-700 border-slate-700'
-                    : 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200 border-emerald-300'
-                }`}
-                title="فتح الحاسبة السريعة"
-              >
-                <Calculator className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              </button>
-
-              {/* Refresh Data Button with Linear Sync Progress Indicator */}
-              <button
-                type="button"
-                onClick={() => {
-                  refreshAllData();
-                }}
-                disabled={isDataRefreshing}
-                className={`relative overflow-hidden p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
-                  isDataRefreshing ? 'opacity-90' : ''
-                } ${
-                  isDarkMode
-                    ? 'bg-slate-800 text-indigo-300 hover:bg-slate-700 border-slate-700'
-                    : 'bg-indigo-100 text-indigo-950 hover:bg-indigo-200 border-indigo-300'
-                }`}
-                title={
-                  pendingSyncCount > 0 || syncProgress.isSyncing
-                    ? `جاري المزامنة - المتبقي ${syncProgress.remainingPercentage}% (${syncProgress.remaining} معلق)`
-                    : `تحديث فوري للبيانات - آخر تحديث: ${formatEnglishTime(new Date(), false)}`
-                }
-              >
-                <div className="relative flex items-center justify-center">
-                  <RefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0 ${isNetworkDelayed || isDataRefreshing || syncProgress.isSyncing ? 'animate-spin' : 'hover:rotate-180 transition-transform duration-500'}`} />
+                  {!currentUser?.isAdmin && !isSauceUser && (delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode) && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setShowTooltip(!showTooltip); }}
+                        className="w-5 h-5 flex items-center justify-center rounded-full bg-emerald-600 text-white text-[9px] font-black shrink-0 cursor-pointer hover:bg-emerald-700 transition-colors"
+                      >
+                        {(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.delegateCode || currentUser?.delegateCode || '').slice(-2)}
+                      </button>
+                      {showTooltip && (
+                        <div className="absolute top-7 right-0 z-50 w-48 p-3 rounded-xl shadow-xl border text-right text-xs bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                          <p className="font-black text-slate-900 dark:text-white mb-1">{currentUser?.delegateName || currentUser?.name}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            آخر تحديث: {(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.targetSetTimestamp || currentUser?.targetSetTimestamp) ? <span dir="ltr">{formatEnglishDate(delegateAccounts?.find(a => a.username?.toLowerCase() === currentUser?.username?.toLowerCase() || a.delegateName === currentUser?.name)?.targetSetTimestamp || currentUser?.targetSetTimestamp, 'غير متوفر')}</span> : 'غير متوفر'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setShowTooltip(false); }}
+                            className="mt-2 text-[9px] text-red-500 font-bold w-full text-center cursor-pointer"
+                          >
+                            إغلاق
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {(pendingSyncCount > 0 || syncProgress.isSyncing) && (
-                  <span
-                    className={`absolute bottom-0 left-0 right-0 h-1 ${
-                      isDarkMode ? 'bg-slate-700' : 'bg-indigo-200'
+
+                {/* Notification Button (Available for Admin, Data Entry, and Delegates - Hidden for mohammedsauce) */}
+                {!isSauceUser && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDelegateModal(true)}
+                    onMouseEnter={() => prefetchModule(() => import('./components/DelegatePanelModal'))}
+                    className={`w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-slate-800 text-blue-300 hover:bg-slate-700 border-slate-700'
+                        : 'bg-white sm:bg-blue-100 text-blue-600 sm:text-blue-950 hover:bg-blue-50 sm:hover:bg-blue-200 border-blue-200/80 sm:border-blue-300'
                     }`}
+                    title="لوحة الإشعارات والتنبيهات"
                   >
-                    <span
-                      className="block h-full bg-emerald-500 transition-all duration-300 ease-out"
-                      style={{
-                        width: `${
-                          syncProgress.isSyncing
-                            ? Math.max(8, syncProgress.remainingPercentage)
-                            : 100
-                        }%`,
-                      }}
-                    />
-                  </span>
+                    <div className="relative flex items-center justify-center">
+                      <Bell className={`w-3.5 h-3.5 sm:w-5 sm:h-5 text-blue-600 dark:text-blue-400 shrink-0 ${unreadCount > 0 ? 'animate-pulse' : ''}`} />
+                      <UnreadBadge
+                        delegateName={currentUser.name}
+                        delegateCode={currentUser.delegateCode}
+                        username={currentUser.username}
+                        isAdmin={currentUser.isAdmin}
+                        role={currentUser.role}
+                        onCountChange={setUnreadCount}
+                      />
+                    </div>
+                  </button>
                 )}
-              </button>
 
-              {/* Date Display */}
-              <div className={`px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-xl border font-black text-[8px] sm:text-xs flex flex-col items-center justify-center gap-0.5 shadow-sm min-w-[48px] sm:min-w-[76px] shrink-0 ${
-                isDarkMode
-                  ? 'bg-slate-800 text-emerald-300 border-slate-700'
-                  : 'bg-emerald-50 text-emerald-950 border-emerald-200'
-              }`}>
-                <span className="text-[7.5px] sm:text-[11px] leading-tight font-extrabold">{getFormattedWeekday()}</span>
-                <span className="text-[7.5px] sm:text-[11px] leading-tight font-extrabold" style={{ direction: 'ltr' }}>{new Date().toLocaleDateString('en-GB')}</span>
-              </div>
-
-              {/* Supabase Backend & Storage Manager Button */}
-              {isStrictAdmin && (
+                {/* Calculator Button */}
                 <button
                   type="button"
-                  onClick={() => setShowSupabaseModal(true)}
-                  className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                  onClick={() => setShowCalculatorModal(true)}
+                  className={`w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
                     isDarkMode
                       ? 'bg-slate-800 text-emerald-300 hover:bg-slate-700 border-slate-700'
-                      : 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200 border-emerald-300'
+                      : 'bg-white sm:bg-emerald-100 text-emerald-600 sm:text-emerald-950 hover:bg-emerald-50 sm:hover:bg-emerald-200 border-emerald-200/80 sm:border-emerald-300'
                   }`}
-                  title="إدارة وتكامل Supabase Backend & Storage"
+                  title="فتح الحاسبة السريعة"
                 >
-                  <Database className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <Calculator className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 </button>
-              )}
 
-              {/* Admin Button (Placed between Calculator and Theme Toggle - Hidden for Rafat, Data Entry, and mohammedsauce) */}
-              {(currentUser.isAdmin || currentUser.name === 'الأدمن') &&
-                currentUser.username?.toLowerCase() !== 'rafatdata' &&
-                currentUser.role !== 'dataEntry' &&
-                !isSauceUser && (
+                {/* Refresh Data Button with Linear Sync Progress Indicator */}
                 <button
                   type="button"
-                  onClick={() => setActiveTab('admin')}
-                  onMouseEnter={() => prefetchModule(() => import('./components/AdminScreen'))}
-                  className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
-                    activeTab === 'admin'
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md scale-105'
-                      : isDarkMode
-                      ? 'bg-slate-800 text-amber-300 hover:bg-slate-700 border-slate-700'
-                      : 'bg-amber-100 text-amber-950 hover:bg-amber-200 border-amber-300'
+                  onClick={() => {
+                    refreshAllData();
+                  }}
+                  disabled={isDataRefreshing}
+                  className={`relative overflow-hidden w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                    isDataRefreshing ? 'opacity-90' : ''
+                  } ${
+                    isDarkMode
+                      ? 'bg-slate-800 text-indigo-300 hover:bg-slate-700 border-slate-700'
+                      : 'bg-white sm:bg-indigo-100 text-indigo-600 sm:text-indigo-950 hover:bg-indigo-50 sm:hover:bg-indigo-200 border-indigo-200/80 sm:border-indigo-300'
                   }`}
-                  title="صفحة الادمن"
+                  title={
+                    pendingSyncCount > 0 || syncProgress.isSyncing
+                      ? `جاري المزامنة - المتبقي ${syncProgress.remainingPercentage}% (${syncProgress.remaining} معلق)`
+                      : `تحديث فوري للبيانات - آخر تحديث: ${formatEnglishTime(new Date(), false)}`
+                  }
                 >
-                  <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 shrink-0" />
+                  <div className="relative flex items-center justify-center">
+                    <RefreshCw className={`w-3.5 h-3.5 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0 ${isNetworkDelayed || isDataRefreshing || syncProgress.isSyncing ? 'animate-spin' : 'hover:rotate-180 transition-transform duration-500'}`} />
+                  </div>
+                  {(pendingSyncCount > 0 || syncProgress.isSyncing) && (
+                    <span
+                      className={`absolute bottom-0 left-0 right-0 h-1 ${
+                        isDarkMode ? 'bg-slate-700' : 'bg-indigo-200'
+                      }`}
+                    >
+                      <span
+                        className="block h-full bg-emerald-500 transition-all duration-300 ease-out"
+                        style={{
+                          width: `${
+                            syncProgress.isSyncing
+                              ? Math.max(8, syncProgress.remainingPercentage)
+                              : 100
+                          }%`,
+                        }}
+                      />
+                    </span>
+                  )}
                 </button>
-              )}
+              </div>
 
-              {/* Theme Toggle Button */}
-              <button
-                type="button"
-                onClick={toggleDarkMode}
-                className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+              {/* Center: Date Display (Compact single-line on Mobile, Stacked on Desktop) */}
+              <div
+                className={`h-7 sm:h-auto px-1.5 sm:px-2.5 py-0 sm:py-1.5 rounded-md sm:rounded-xl border font-black flex flex-row sm:flex-col items-center justify-center gap-0.5 sm:gap-0.5 shadow-2xs sm:shadow-sm sm:min-w-[78px] shrink-0 ${
                   isDarkMode
-                    ? 'bg-slate-800 text-amber-300 hover:bg-slate-700 border-slate-700'
-                    : 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200 border-emerald-300'
+                    ? 'bg-slate-950/90 text-emerald-300 border-slate-700'
+                    : 'bg-white text-slate-800 border-slate-200/90 sm:bg-emerald-50 sm:text-emerald-950 sm:border-emerald-200'
                 }`}
-                title={isDarkMode ? 'التحويل للوضع الفاتح' : 'التحويل للوضع المظلم'}
               >
-                {isDarkMode ? (
-                  <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 fill-amber-400/20 shrink-0" />
-                ) : (
-                  <Moon className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-800 fill-emerald-800/20 shrink-0" />
+                <span className="text-[8.5px] sm:text-[11px] leading-none font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                  {getFormattedWeekday()}
+                </span>
+                <span className="sm:hidden text-[8.5px] text-slate-300 dark:text-slate-600 leading-none" aria-hidden="true">·</span>
+                <span
+                  className="sm:hidden text-[8.5px] leading-none font-mono font-extrabold tabular-nums whitespace-nowrap"
+                  style={{ direction: 'ltr' }}
+                >
+                  {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                </span>
+                <span
+                  className="hidden sm:inline text-[11px] leading-none font-mono font-extrabold tabular-nums whitespace-nowrap"
+                  style={{ direction: 'ltr' }}
+                >
+                  {new Date().toLocaleDateString('en-GB')}
+                </span>
+              </div>
+
+              {/* System Controls Group (Left on Mobile RTL) */}
+              <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+                {/* Supabase Backend & Storage Manager Button */}
+                {isStrictAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSupabaseModal(true)}
+                    className={`w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-slate-800 text-emerald-300 hover:bg-slate-700 border-slate-700'
+                        : 'bg-white sm:bg-emerald-100 text-emerald-600 sm:text-emerald-950 hover:bg-emerald-50 sm:hover:bg-emerald-200 border-emerald-200/80 sm:border-emerald-300'
+                    }`}
+                    title="إدارة وتكامل Supabase Backend & Storage"
+                  >
+                    <Database className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  </button>
                 )}
-              </button>
 
-              {/* Logout Button */}
-              <button
-                type="button"
-                onClick={() => setShowLogoutModal(true)}
-                className={`p-2 sm:p-2.5 rounded-xl border font-black flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0 cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-red-950/80 text-red-300 hover:bg-red-900 border-red-800/80'
-                    : 'bg-red-600 text-white hover:bg-red-700 border-red-600'
-                }`}
-                title="تسجيل الخروج والعودة لشاشة الدخول"
-              >
-                <LogOut className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-              </button>
+                {/* Admin Button */}
+                {(currentUser.isAdmin || currentUser.name === 'الأدمن') &&
+                  currentUser.username?.toLowerCase() !== 'rafatdata' &&
+                  currentUser.role !== 'dataEntry' &&
+                  !isSauceUser && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('admin')}
+                    onMouseEnter={() => prefetchModule(() => import('./components/AdminScreen'))}
+                    className={`w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                      activeTab === 'admin'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md scale-105'
+                        : isDarkMode
+                        ? 'bg-slate-800 text-amber-300 hover:bg-slate-700 border-slate-700'
+                        : 'bg-white sm:bg-amber-100 text-amber-600 sm:text-amber-950 hover:bg-amber-50 sm:hover:bg-amber-200 border-amber-200/80 sm:border-amber-300'
+                    }`}
+                    title="صفحة الادمن"
+                  >
+                    <Shield className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-amber-500 shrink-0" />
+                  </button>
+                )}
+
+                {/* Theme Toggle Button */}
+                <button
+                  type="button"
+                  onClick={toggleDarkMode}
+                  className={`w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-slate-800 text-amber-300 hover:bg-slate-700 border-slate-700'
+                      : 'bg-white sm:bg-emerald-100 text-emerald-700 sm:text-emerald-950 hover:bg-slate-100 sm:hover:bg-emerald-200 border-slate-200/90 sm:border-emerald-300'
+                  }`}
+                  title={isDarkMode ? 'التحويل للوضع الفاتح' : 'التحويل للوضع المظلم'}
+                >
+                  {isDarkMode ? (
+                    <Sun className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-amber-400 fill-amber-400/20 shrink-0" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-emerald-700 sm:text-emerald-800 fill-emerald-800/15 shrink-0" />
+                  )}
+                </button>
+
+                {/* Logout Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowLogoutModal(true)}
+                  className={`w-7 h-7 sm:w-auto sm:h-auto sm:p-2.5 rounded-md sm:rounded-xl border font-black flex items-center justify-center transition-all shadow-2xs sm:shadow-sm active:scale-95 shrink-0 cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-rose-950/70 text-rose-300 hover:bg-rose-900 border-rose-800/80'
+                      : 'bg-rose-50 sm:bg-red-600 text-rose-600 sm:text-white hover:bg-rose-100 sm:hover:bg-red-700 border-rose-200/90 sm:border-red-600'
+                  }`}
+                  title="تسجيل الخروج والعودة لشاشة الدخول"
+                >
+                  <LogOut className="w-3.5 h-3.5 sm:w-5 sm:h-5 shrink-0" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

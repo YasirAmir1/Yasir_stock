@@ -9,7 +9,7 @@ interface AppLogoProps {
 
 export const AppLogo: React.FC<AppLogoProps> = ({ className = '', size = 'md', isPulsing = false }) => {
   const sizeMap = {
-    sm: 'h-10 sm:h-12 w-auto',
+    sm: 'h-7 sm:h-11 w-auto',
     md: 'h-16 sm:h-20 w-auto',
     lg: 'h-32 sm:h-40 w-auto',
     xl: 'h-48 sm:h-56 w-auto',

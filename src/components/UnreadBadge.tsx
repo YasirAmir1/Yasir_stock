@@ -141,7 +141,7 @@ export const UnreadBadge: React.FC<{
   if (unreadCount === 0) return null;
 
   return (
-    <div className="absolute -top-1 -right-1 sm:-top-1.5 sm:-right-1.5 bg-red-500 text-white text-[7px] sm:text-[9px] font-black w-3 h-3 sm:w-4 sm:h-4 flex items-center justify-center rounded-full shadow-sm animate-pulse pointer-events-none">
+    <div className="absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[8.5px] sm:text-[9px] font-black min-w-[15px] h-[15px] sm:min-w-[17px] sm:h-[17px] px-0.5 flex items-center justify-center rounded-full shadow-xs ring-2 ring-white dark:ring-slate-900 tabular-nums pointer-events-none">
       {unreadCount > 9 ? '9+' : unreadCount}
     </div>
   );

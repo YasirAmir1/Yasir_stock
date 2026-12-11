@@ -106,265 +106,322 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <div 
-      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto dir-rtl"
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-[95vw] sm:max-w-sm max-h-[92dvh] my-auto flex flex-col rounded-2xl sm:rounded-3xl border shadow-2xl p-3.5 sm:p-5 space-y-3 overflow-y-auto ${
+        className={`w-full max-w-[92vw] sm:max-w-[345px] max-h-[92dvh] my-auto flex flex-col rounded-3xl border shadow-2xl overflow-hidden transition-colors ${
           isDarkMode
-            ? 'bg-slate-900 border-slate-700 text-white'
-            : 'bg-white border-slate-200 text-slate-900'
+            ? 'bg-slate-900 border-slate-700/90 text-white'
+            : 'bg-slate-50 border-slate-200/90 text-slate-900'
         }`}
-        onClick={e => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header - Sticky on scroll */}
-        <div className="sticky top-0 z-20 bg-white dark:bg-slate-900 pb-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              <CalcIcon className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-white">الحاسبة السريعة</h3>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-            title="إغلاق"
-          >
-            <X className="w-5 h-5 sm:w-6 sm:h-6" />
-          </button>
-        </div>
-
-        {/* Display Screen */}
+        {/* Header */}
         <div
-          className={`p-3 sm:p-4 rounded-2xl border flex flex-col items-end justify-center min-h-[70px] font-mono transition-colors shadow-inner shrink-0 ${
+          className={`px-4 py-3 border-b flex items-center justify-between shrink-0 ${
             isDarkMode
-              ? 'bg-slate-950 border-slate-800 text-emerald-400'
-              : 'bg-slate-900 border-slate-800 text-emerald-400'
+              ? 'bg-slate-900 border-slate-800'
+              : 'bg-white border-slate-200/80'
           }`}
         >
-          <div className="text-[11px] sm:text-xs text-slate-400 h-4 sm:h-5 overflow-hidden text-ellipsis whitespace-nowrap">
-            {expression}
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
+              <CalcIcon className="w-4 h-4" />
+            </div>
+            <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-white tracking-tight">
+              الحاسبة السريعة
+            </h3>
           </div>
-          <div className="text-xl sm:text-2xl font-black tracking-wider break-all text-left dir-ltr w-full">
-            {display}
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+              isDarkMode
+                ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
+            }`}
+            title="إغلاق"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Quick Actions Bar */}
-        <div className="flex items-center justify-between text-xs font-bold gap-1.5 shrink-0 flex-wrap">
-          <button
-            onClick={handleCopy}
-            className="px-3 py-1.5 sm:py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center gap-1 transition-colors font-black text-[11px] sm:text-xs cursor-pointer"
+        {/* Body */}
+        <div className="p-3.5 sm:p-4 space-y-3 overflow-y-auto">
+          {/* Display Screen */}
+          <div
+            className={`px-4 py-3 rounded-2xl border flex flex-col justify-between min-h-[78px] font-mono shadow-inner shrink-0 ${
+              isDarkMode
+                ? 'bg-slate-950 border-slate-800'
+                : 'bg-slate-900 border-slate-800'
+            }`}
           >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'تم النسخ!' : 'نسخ الناتج'}</span>
-          </button>
-
-          <div className="flex gap-1.5">
-            <button
-              onClick={handleDelete}
-              className="px-2.5 py-1.5 sm:py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-600 dark:text-red-400 flex items-center gap-1 transition-colors font-black text-[11px] sm:text-xs cursor-pointer"
-              title="مسح رمز"
+            <div
+              dir="ltr"
+              className="text-xs text-slate-400 h-4 overflow-hidden text-ellipsis whitespace-nowrap text-left w-full tabular-nums"
             >
-              <Delete className="w-3.5 h-3.5" />
+              {expression || '\u00A0'}
+            </div>
+            <div
+              dir="ltr"
+              className={`text-2xl sm:text-3xl font-black tracking-tight break-all text-left w-full tabular-nums transition-colors ${
+                isCalculated ? 'text-emerald-400' : 'text-white'
+              }`}
+            >
+              {display}
+            </div>
+          </div>
+
+          {/* Quick Actions Bar - Unified 3-column symmetric row */}
+          <div className="grid grid-cols-3 gap-1.5 text-[11px] sm:text-xs font-black shrink-0">
+            <button
+              type="button"
+              onClick={handleCopy}
+              className={`py-2 px-2 rounded-xl border flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                copied
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                  : isDarkMode
+                  ? 'bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-300 border-emerald-800/70'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+              }`}
+            >
+              {copied ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+              <span className="truncate">{copied ? 'تم النسخ' : 'نسخ الناتج'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDelete}
+              className={`py-2 px-2 rounded-xl border flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700'
+                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs'
+              }`}
+              title="مسح آخر رقم"
+            >
+              <Delete className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>تراجع</span>
             </button>
+
             <button
+              type="button"
               onClick={handleClear}
-              className="px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1 transition-colors font-black text-[11px] sm:text-xs cursor-pointer"
-              title="تصفير"
+              className={`py-2 px-2 rounded-xl border flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 text-rose-300 border-slate-700'
+                  : 'bg-white hover:bg-rose-50 text-rose-600 border-slate-200 shadow-2xs'
+              }`}
+              title="تصفير الحاسبة"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>تصفير C</span>
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              <span>تصفير</span>
             </button>
           </div>
-        </div>
 
-        {/* Keypad Grid */}
-        <div className="grid grid-cols-4 gap-1.5 sm:gap-2 text-base sm:text-lg font-black dir-ltr shrink-0">
-          <button
-            onClick={handleClear}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-rose-600/30 hover:bg-rose-600/40 text-rose-300 border-rose-500/40'
-                : 'bg-rose-100 hover:bg-rose-200 text-rose-700 border-rose-300'
-            }`}
-          >
-            C
-          </button>
-          <button
-            onClick={() => handleOp('÷')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all text-lg sm:text-xl font-black ${
-              isDarkMode
-                ? 'bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 border-purple-400/40'
-                : 'bg-purple-100 hover:bg-purple-200 text-purple-800 border-purple-300'
-            }`}
-            title="قسمة"
-          >
-            ÷
-          </button>
-          <button
-            onClick={() => handleOp('×')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all text-lg sm:text-xl font-black ${
-              isDarkMode
-                ? 'bg-cyan-600/30 hover:bg-cyan-600/40 text-cyan-200 border-cyan-400/40'
-                : 'bg-cyan-100 hover:bg-cyan-200 text-cyan-800 border-cyan-300'
-            }`}
-            title="ضرب"
-          >
-            ×
-          </button>
-          <button
-            onClick={() => handleOp('-')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all text-lg sm:text-xl font-black ${
-              isDarkMode
-                ? 'bg-amber-600/30 hover:bg-amber-600/40 text-amber-200 border-amber-400/40'
-                : 'bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300'
-            }`}
-            title="طرح"
-          >
-            -
-          </button>
+          {/* Keypad Grid (Exact fixed number positions preserved) */}
+          <div dir="rtl" className="grid grid-cols-4 gap-2 text-lg sm:text-xl font-black font-mono tabular-nums shrink-0">
+            {/* Top Operators Row: C, ÷, ×, - */}
+            <button
+              type="button"
+              onClick={handleClear}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border-rose-800/70'
+                  : 'bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200/90 shadow-2xs'
+              }`}
+              title="تصفير الكل"
+            >
+              C
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOp('÷')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all text-xl font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800/95 hover:bg-slate-700 text-emerald-400 border-emerald-500/25'
+                  : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-700 border-emerald-200/90 shadow-2xs'
+              }`}
+              title="قسمة"
+            >
+              ÷
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOp('×')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all text-xl font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800/95 hover:bg-slate-700 text-emerald-400 border-emerald-500/25'
+                  : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-700 border-emerald-200/90 shadow-2xs'
+              }`}
+              title="ضرب"
+            >
+              ×
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOp('-')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all text-xl font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800/95 hover:bg-slate-700 text-emerald-400 border-emerald-500/25'
+                  : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-700 border-emerald-200/90 shadow-2xs'
+              }`}
+              title="طرح"
+            >
+              -
+            </button>
 
-          {/* Row 1 */}
-          <button
-            onClick={() => handleNum('9')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            9
-          </button>
-          <button
-            onClick={() => handleNum('8')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            8
-          </button>
-          <button
-            onClick={() => handleNum('7')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            7
-          </button>
-          <button
-            onClick={() => handleOp('+')}
-            className={`row-span-2 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all text-lg sm:text-xl flex items-center justify-center font-black ${
-              isDarkMode
-                ? 'bg-blue-600/30 hover:bg-blue-600/40 text-blue-200 border-blue-400/40'
-                : 'bg-blue-100 hover:bg-blue-200 text-blue-800 border-blue-300 shadow-xs'
-            }`}
-            title="جمع"
-          >
-            +
-          </button>
+            {/* Row 1: 9, 8, 7, + */}
+            <button
+              type="button"
+              onClick={() => handleNum('9')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              9
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNum('8')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              8
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNum('7')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              7
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOp('+')}
+              className={`row-span-2 rounded-2xl border active:scale-95 transition-all text-xl flex items-center justify-center font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800/95 hover:bg-slate-700 text-emerald-400 border-emerald-500/25'
+                  : 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-700 border-emerald-200/90 shadow-2xs'
+              }`}
+              title="جمع"
+            >
+              +
+            </button>
 
-          {/* Row 2 */}
-          <button
-            onClick={() => handleNum('6')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            6
-          </button>
-          <button
-            onClick={() => handleNum('5')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            5
-          </button>
-          <button
-            onClick={() => handleNum('4')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            4
-          </button>
+            {/* Row 2: 6, 5, 4 */}
+            <button
+              type="button"
+              onClick={() => handleNum('6')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              6
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNum('5')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              5
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNum('4')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              4
+            </button>
 
-          {/* Row 3 */}
-          <button
-            onClick={() => handleNum('3')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            3
-          </button>
-          <button
-            onClick={() => handleNum('2')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            2
-          </button>
-          <button
-            onClick={() => handleNum('1')}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            1
-          </button>
-          <button
-            onClick={handleCalculate}
-            className={`row-span-2 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all text-xl sm:text-2xl flex items-center justify-center font-black ${
-              isDarkMode
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-900/40'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-md'
-            }`}
-          >
-            =
-          </button>
+            {/* Row 3: 3, 2, 1, = */}
+            <button
+              type="button"
+              onClick={() => handleNum('3')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              3
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNum('2')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              2
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNum('1')}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              1
+            </button>
+            <button
+              type="button"
+              onClick={handleCalculate}
+              className="row-span-2 rounded-2xl border bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white border-emerald-700 shadow-md shadow-emerald-600/20 transition-all text-2xl flex items-center justify-center font-black cursor-pointer"
+              title="النتيجة"
+            >
+              =
+            </button>
 
-          {/* Row 4 */}
-          <button
-            onClick={() => handleNum('0')}
-            className={`col-span-2 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            0
-          </button>
-          <button
-            onClick={handleDot}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border active:scale-95 transition-all font-black ${
-              isDarkMode
-                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900 shadow-xs'
-            }`}
-          >
-            .
-          </button>
+            {/* Row 4: 0 (2 cols), . */}
+            <button
+              type="button"
+              onClick={() => handleNum('0')}
+              className={`col-span-2 h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              0
+            </button>
+            <button
+              type="button"
+              onClick={handleDot}
+              className={`h-12 sm:h-13 rounded-2xl border active:scale-95 transition-all font-black cursor-pointer ${
+                isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700/80 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 border-slate-200/90 text-slate-900 shadow-xs'
+              }`}
+            >
+              .
+            </button>
+          </div>
         </div>
       </div>
     </div>

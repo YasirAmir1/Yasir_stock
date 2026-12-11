@@ -3280,189 +3280,234 @@ export const Report11Screen: React.FC = () => {
 
   return (
     <PullToRefresh onRefresh={async () => { await refreshAllData(); await new Promise(r => setTimeout(r, 500)); }}>
-      <div className="w-full min-w-0 overflow-x-clip max-w-7xl mx-auto px-2 sm:px-4 py-4 space-y-5 animate-in fade-in duration-200">
+      <div className="w-full min-w-0 overflow-x-clip max-w-7xl mx-auto px-2 sm:px-4 py-1.5 sm:py-2.5 space-y-2 animate-in fade-in duration-200">
       
       {/* Daily Sales Completion Bar & Priority Table (Moved from ReportsScreen) */}
       <DailySalesCompletionBar focusedDelegateName={isSpecificDelegateView ? activeDelegate : null} />
 
       {/* 🚀 New Delegate Selector Bar (Moved to Top) */}
       {isAdmin && (
-        <div className={`p-4 rounded-2xl border shadow-lg space-y-3 ${
-          isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-        }`}>
-          <div className="flex items-center gap-2 mb-1">
-            <Users className="w-5 h-5 text-emerald-500" />
-            <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
-              اختيار المندوب / عرض التقرير
-            </h3>
+        <div
+          className={`p-2 sm:p-2.5 rounded-2xl border shadow-xs space-y-1.5 transition-colors ${
+            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+          }`}
+        >
+          {/* Card Header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="w-5 h-5 rounded-md bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Users className="w-3 h-3" />
+              </div>
+              <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-slate-100 truncate">
+                اختيار المندوب / عرض التقرير
+              </h3>
+            </div>
+            <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-[130px] sm:max-w-none shrink-0">
+              {viewMode === 'all'
+                ? 'جدول الجميع'
+                : activeDelegate === '__SUPERVISOR__'
+                ? 'إجمالي المشرف'
+                : activeDelegate}
+            </span>
           </div>
-          <div className="flex flex-wrap gap-2 overflow-x-auto pb-1 scrollbar-hide">
 
+          {/* Tier 1: Global Report Modes (Symmetric 2-Column Row) */}
+          <div className="grid grid-cols-2 gap-1.5">
             <button
+              type="button"
               onClick={() => {
                 setActiveDelegate('__SUPERVISOR__');
                 setViewMode('single');
               }}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap shadow-sm cursor-pointer ${
+              className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
                 activeDelegate === '__SUPERVISOR__' && viewMode === 'single'
-                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
                   : isDarkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                  ? 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:bg-slate-800'
+                  : 'bg-slate-50 border-slate-200/90 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              مشرف (إجمالي المندوبين)
+              <ShieldCheck className="w-3 h-3 shrink-0" />
+              <span className="truncate">مشرف (إجمالي المندوبين)</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 setViewMode('all');
                 setActiveDelegate('الكل');
               }}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap shadow-sm cursor-pointer ${
+              className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
                 viewMode === 'all'
-                  ? 'bg-amber-600 border-amber-500 text-white'
+                  ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
                   : isDarkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                  ? 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:bg-slate-800'
+                  : 'bg-slate-50 border-slate-200/90 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              عرض جدول جميع المندوبين
+              <TableIcon className="w-3 h-3 shrink-0" />
+              <span className="truncate">عرض جدول جميع المندوبين</span>
             </button>
-            {delegateNamesList.map(name => (
-              <button
-                key={name}
-                onClick={() => {
-                  setActiveDelegate(name);
-                  setViewMode('single');
-                }}
-                className={`px-4 py-2 rounded-xl text-xs font-black transition-all border whitespace-nowrap shadow-sm cursor-pointer ${
-                  activeDelegate === name && viewMode === 'single'
-                    ? 'bg-emerald-600 border-emerald-500 text-white'
-                    : isDarkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {name}
-              </button>
-            ))}
+          </div>
+
+          {/* Tier 2: Individual Delegates Uniform Grid (3 cols mobile = 2 compact rows, 6 cols desktop = 1 row) */}
+          <div className="grid grid-cols-3 lg:grid-cols-6 gap-1 sm:gap-1.5">
+            {delegateNamesList.map(name => {
+              const isSelected = activeDelegate === name && viewMode === 'single';
+              return (
+                <button
+                  type="button"
+                  key={name}
+                  onClick={() => {
+                    setActiveDelegate(name);
+                    setViewMode('single');
+                  }}
+                  className={`min-h-[28px] sm:min-h-[32px] px-1.5 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
+                    isSelected
+                      ? 'bg-emerald-600 border-emerald-600 text-white font-black shadow-xs'
+                      : isDarkMode
+                      ? 'bg-slate-800/60 border-slate-700/80 text-slate-300 font-bold hover:bg-slate-800 hover:border-slate-600'
+                      : 'bg-white border-slate-200/90 text-slate-700 font-bold hover:bg-slate-50 hover:border-slate-300'
+                  }`}
+                >
+                  {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                  <span className="truncate">{name}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
       {(isAdmin && !isDataEntry && !isRafatJamal) && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3">
           
           {/* Card 1: Working Days & Remaining Days Config */}
-          <div className={`lg:col-span-6 p-4 rounded-2xl border shadow-md space-y-3 ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+          <div className={`lg:col-span-6 p-2.5 sm:p-3 rounded-2xl border shadow-xs space-y-2 transition-colors ${
+            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
           }`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-emerald-500" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className="w-5 h-5 rounded-md bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Clock className="w-3 h-3" />
+                </div>
+                <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-slate-100 truncate">
                   إعدادات أيام العمل للشهر
                 </h3>
               </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">
+              <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap shrink-0">
                 (يتحكم بها الأدمن فقط)
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1">
-                  أيام العمل الكلية
-                </label>
-                <div className="relative">
+            <div className="grid grid-cols-2 gap-2">
+              <label
+                className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors cursor-text ${
+                  isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700 focus-within:border-emerald-500'
+                    : 'bg-slate-50 border-slate-200/90 focus-within:border-emerald-600'
+                }`}
+              >
+                <span className="text-[10.5px] sm:text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  أيام العمل
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
                   <input
                     type="number"
                     min="1"
                     max="31"
                     value={inputWorkingDays}
                     onChange={(e) => setInputWorkingDays(Number(e.target.value))}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-black border text-center transition-all ${
+                    className={`w-9 py-0.5 rounded-md text-xs font-mono tabular-nums font-black text-center border focus:outline-none ${
                       isDarkMode
-                        ? 'bg-slate-800 border-slate-700 text-white focus:border-emerald-500'
-                        : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-emerald-600'
+                        ? 'bg-slate-900 border-slate-700 text-white'
+                        : 'bg-white border-slate-200 text-slate-900'
                     }`}
                   />
-                  <span className="absolute left-2.5 top-2 text-[10px] text-slate-400 font-bold">يوم</span>
+                  <span className="text-[10px] text-slate-400 font-bold">يوم</span>
                 </div>
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1">
-                  الأيام المتبقية
-                </label>
-                <div className="relative">
+              <label
+                className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors cursor-text ${
+                  isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700 focus-within:border-emerald-500'
+                    : 'bg-slate-50 border-slate-200/90 focus-within:border-emerald-600'
+                }`}
+              >
+                <span className="text-[10.5px] sm:text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  المتبقية
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
                   <input
                     type="number"
                     min="1"
                     max="31"
                     value={inputRemainingDays}
                     onChange={(e) => setInputRemainingDays(Number(e.target.value))}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-black border text-center transition-all ${
+                    className={`w-9 py-0.5 rounded-md text-xs font-mono tabular-nums font-black text-center border focus:outline-none ${
                       isDarkMode
-                        ? 'bg-slate-800 border-slate-700 text-white focus:border-emerald-500'
-                        : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-emerald-600'
+                        ? 'bg-slate-900 border-slate-700 text-white'
+                        : 'bg-white border-slate-200 text-slate-900'
                     }`}
                   />
-                  <span className="absolute left-2.5 top-2 text-[10px] text-slate-400 font-bold">يوم</span>
+                  <span className="text-[10px] text-slate-400 font-bold">يوم</span>
                 </div>
-              </div>
+              </label>
             </div>
 
-            <div className="flex items-center justify-between pt-1 gap-2">
+            <div className="flex items-center justify-between gap-2">
               <button
                 onClick={() => setInputRemainingDays(calculateRemainingWorkingDaysInMonth())}
                 type="button"
-                className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3 h-3 shrink-0" />
                 <span>حساب تلقائي للأيام المتبقية</span>
               </button>
 
               <button
                 onClick={handleSaveConfig}
                 disabled={isSavingConfig}
-                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-black shadow-xs flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               >
-                <Save className="w-3.5 h-3.5" />
+                <Save className="w-3 h-3 shrink-0" />
                 <span>{isSavingConfig ? 'جاري الحفظ...' : 'تثبيت الأيام'}</span>
               </button>
             </div>
           </div>
 
           {/* Card 2: Excel Import & Template Download */}
-          <div className={`lg:col-span-6 p-4 rounded-2xl border shadow-md space-y-3 ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+          <div className={`lg:col-span-6 p-2.5 sm:p-3 rounded-2xl border shadow-xs space-y-2 transition-colors ${
+            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
           }`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Upload className="w-5 h-5 text-teal-500" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className="w-5 h-5 rounded-md bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                  <Upload className="w-3 h-3" />
+                </div>
+                <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-slate-100 truncate">
                   تحميل أهداف ومبيعات الشهر من الإكسل
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={handleDownloadTemplate}
-                className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-[10.5px] sm:text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Download className="w-3 h-3" />
+                <Download className="w-3 h-3 shrink-0" />
                 <span>تنزيل النموذج الفارغ</span>
               </button>
             </div>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              ارفع ملف الإكسل لتحديث (الهدف الشهري) و(المبيعات الشهرية) لكل مندوب ولكل صنف من الـ 15 صنفاً دفعة واحدة.
+            <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              تحديث الهدف والمبيعات الشهرية لجميع المناديب والـ 15 صنفاً من ملف إكسل واحد.
             </p>
 
-            <div className="flex items-center gap-2 pt-1">
-              <label className="flex-1 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all">
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>{isUploading ? 'جاري قراءة ورفع الملف...' : 'اختر ملف إكسل لتحميل الأهداف والمبيعات'}</span>
+            <div className="flex items-center gap-2">
+              <label className="flex-1 px-3 py-1.5 min-h-[34px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-black shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{isUploading ? 'جاري قراءة ورفع الملف...' : 'اختر ملف إكسل لتحميل الأهداف والمبيعات'}</span>
                 <input
                   type="file"
                   accept=".xlsx, .xls, .csv"
@@ -3471,22 +3516,10 @@ export const Report11Screen: React.FC = () => {
                   className="hidden"
                 />
               </label>
-              {/*
-              <button
-                type="button"
-                onClick={handleClearAllCategoryTargets}
-                disabled={isUploading}
-                title="مسح وتفريغ كافة مبيعات وأهداف الإكسل"
-                className="px-3 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-black shadow-md flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-50"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>تصفير المبيعات الأسبوعية/الشهرية</span>
-              </button>
-              */}
             </div>
 
             {uploadFeedback && (
-              <div className={`p-2.5 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
+              <div className={`p-2 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
                 uploadFeedback.type === 'success'
                   ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
                   : 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-700'

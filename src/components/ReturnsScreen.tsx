@@ -2523,12 +2523,12 @@ export const ReturnsScreen: React.FC = () => {
             </div>
 
             {isAdminOrDataEntry && (
-              <div className="flex items-center gap-2 flex-wrap report-actions-col w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap report-actions-col w-full sm:w-auto">
                 {shopReturnDelegates.length > 0 && (
                   <select
                     value={selectedShopDelegateFilter}
                     onChange={(e) => setSelectedShopDelegateFilter(e.target.value)}
-                    className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold outline-none cursor-pointer ${
+                    className={`flex-1 sm:flex-none min-w-0 max-w-full px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-bold outline-none cursor-pointer ${
                       isDarkMode
                         ? 'bg-slate-800 border-slate-700 text-slate-100'
                         : 'bg-slate-50 border-slate-200 text-slate-800'
@@ -2546,7 +2546,7 @@ export const ReturnsScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddShopModal(true)}
-                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
                     isDarkMode
                       ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                       : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
@@ -2569,27 +2569,33 @@ export const ReturnsScreen: React.FC = () => {
                 }`}
               >
                 <tr>
-                  <th className="py-2 px-1.5 sm:px-3 w-8 sm:w-10 text-center">#</th>
-                  <th className="py-2 px-2 sm:px-3 text-center">كود المحل</th>
-                  <th className="py-2 px-2 sm:px-3">اسم المحل</th>
-                  {isAdminOrDataEntry && <th className="py-2 px-2 sm:px-3">اسم المندوب</th>}
-                  <th className="py-2 px-2 sm:px-3 text-center font-black">
+                  <th className="py-1.5 sm:py-2 px-1 sm:px-3 w-6 sm:w-10 text-center">#</th>
+                  <th className="hidden sm:table-cell py-2 px-3 text-center">كود المحل</th>
+                  <th className="py-1.5 sm:py-2 px-1.5 sm:px-3">
+                    <span className="sm:hidden">المحل / الكود</span>
+                    <span className="hidden sm:inline">اسم المحل</span>
+                  </th>
+                  {isAdminOrDataEntry && (
+                    <th className="hidden sm:table-cell py-2 px-3">اسم المندوب</th>
+                  )}
+                  <th className="py-1.5 sm:py-2 px-1 sm:px-3 w-[74px] sm:w-auto text-center font-black whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => setShopWeightSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-                      className="inline-flex items-center justify-center gap-1 cursor-pointer hover:text-purple-600 dark:hover:text-purple-400 transition-colors"
+                      className="inline-flex items-center justify-center gap-0.5 sm:gap-1 cursor-pointer hover:text-purple-600 dark:hover:text-purple-400 transition-colors"
                       title={shopWeightSortOrder === 'desc' ? 'مرتب من الأعلى وزن إلى الأقل وزن (اضغط لعكس الترتيب)' : 'مرتب من الأقل وزن إلى الأعلى وزن (اضغط للترتيب من الأعلى)'}
                     >
-                      <span>وزن الراجع (كغم)</span>
+                      <span className="sm:hidden">الوزن (كغم)</span>
+                      <span className="hidden sm:inline">وزن الراجع (كغم)</span>
                       {shopWeightSortOrder === 'desc' ? (
-                        <ArrowDown className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                        <ArrowDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
                       ) : (
-                        <ArrowUp className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                        <ArrowUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
                       )}
                     </button>
                   </th>
                   {isAdmin && !isRafatJamal && (
-                    <th className="py-2 px-1.5 sm:px-2 w-10 text-center report-actions-col">حذف</th>
+                    <th className="py-1.5 sm:py-2 px-1 sm:px-2 w-8 sm:w-10 text-center report-actions-col">حذف</th>
                   )}
                 </tr>
               </thead>
@@ -2631,32 +2637,52 @@ export const ReturnsScreen: React.FC = () => {
                           : 'bg-slate-50/70 hover:bg-slate-100/70'
                       }`}
                     >
-                      <td className="py-1.5 px-1.5 sm:px-3 text-center font-mono text-slate-400 text-[10px] sm:text-[11px]">
+                      <td className="py-1.5 px-1 sm:px-3 text-center font-mono text-slate-400 text-[10px] sm:text-[11px]">
                         {idx + 1}
                       </td>
-                      <td className="py-1.5 px-2 sm:px-3 text-center font-mono font-bold text-slate-600 dark:text-slate-300 text-[11px] sm:text-xs">
+                      <td className="hidden sm:table-cell py-1.5 px-3 text-center font-mono font-bold text-slate-600 dark:text-slate-300 text-xs">
                         {shopRow.customerCode ? shopRow.customerCode : '—'}
                       </td>
-                      <td className="py-1.5 px-2 sm:px-3 font-black text-slate-900 dark:text-white text-xs sm:text-sm">
-                        <div className="flex items-center gap-1.5">
-                          <Store className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-                          <span>{shopRow.shopName}</span>
+                      <td className="py-1.5 px-1.5 sm:px-3 font-black text-slate-900 dark:text-white text-[11px] sm:text-sm min-w-0">
+                        <div className="flex items-start sm:items-center gap-1 sm:gap-1.5">
+                          <Store className="hidden sm:inline w-3.5 h-3.5 text-purple-500 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="leading-snug break-words">{shopRow.shopName}</div>
+                            {/* Compact Mobile Sub-line: Shop Code + Delegate Name */}
+                            {(shopRow.customerCode || (isAdminOrDataEntry && shopRow.delegateName)) && (
+                              <div className="sm:hidden flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] font-bold text-slate-500 dark:text-slate-400">
+                                {shopRow.customerCode && (
+                                  <span className="font-mono text-slate-600 dark:text-slate-300" dir="ltr">
+                                    {shopRow.customerCode}
+                                  </span>
+                                )}
+                                {shopRow.customerCode && isAdminOrDataEntry && shopRow.delegateName && (
+                                  <span aria-hidden="true">·</span>
+                                )}
+                                {isAdminOrDataEntry && shopRow.delegateName && (
+                                  <span className="text-blue-600 dark:text-blue-400 truncate max-w-[130px]">
+                                    {shopRow.delegateName}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
                       {isAdminOrDataEntry && (
-                        <td className="py-1.5 px-2 sm:px-3 font-bold text-slate-700 dark:text-slate-300 text-xs sm:text-sm">
+                        <td className="hidden sm:table-cell py-1.5 px-3 font-bold text-slate-700 dark:text-slate-300 text-sm">
                           <div className="flex items-center gap-1.5">
                             <User className="w-3 h-3 text-blue-500 shrink-0" />
                             <span>{shopRow.delegateName}</span>
                           </div>
                         </td>
                       )}
-                      <td className="py-1.5 px-2 sm:px-3 text-center font-mono font-black text-purple-700 dark:text-purple-400 text-xs sm:text-sm">
+                      <td className="py-1.5 px-1 sm:px-3 text-center font-mono font-black text-purple-700 dark:text-purple-400 text-[11px] sm:text-sm whitespace-nowrap tabular-nums">
                         {formatWeight(shopRow.returnedWeightKg)}{' '}
-                        <span className="text-[10px] text-slate-400 font-sans">كغم</span>
+                        <span className="text-[9px] sm:text-[10px] text-slate-400 font-sans">كغم</span>
                       </td>
                       {isAdmin && !isRafatJamal && (
-                        <td className="py-1.5 px-1.5 sm:px-2 text-center report-actions-col">
+                        <td className="py-1.5 px-1 sm:px-2 text-center report-actions-col">
                           <button
                             type="button"
                             onClick={() => handleDeleteShopReturn(shopRow)}
@@ -2680,13 +2706,15 @@ export const ReturnsScreen: React.FC = () => {
                   }`}
                 >
                   <tr>
-                    <td
-                      colSpan={isAdminOrDataEntry ? 4 : 3}
-                      className="py-2 px-3 text-right"
-                    >
+                    <td className="py-2 px-1 sm:px-3" />
+                    <td className="hidden sm:table-cell py-2 px-3" />
+                    <td className="py-2 px-1.5 sm:px-3 text-right text-[10.5px] sm:text-xs">
                       إجمالي المحلات ({formatWithCommas(totalShopReturnsCount)} محل):
                     </td>
-                    <td className="py-2 px-3 text-center font-mono text-purple-700 dark:text-purple-300 text-xs sm:text-base">
+                    {isAdminOrDataEntry && (
+                      <td className="hidden sm:table-cell py-2 px-3" />
+                    )}
+                    <td className="py-2 px-1 sm:px-3 text-center font-mono text-purple-700 dark:text-purple-300 text-[11px] sm:text-base whitespace-nowrap tabular-nums">
                       {formatWeight(totalShopReturnsWeightKg)} كغم
                     </td>
                     {isAdmin && !isRafatJamal && <td className="report-actions-col" />}
