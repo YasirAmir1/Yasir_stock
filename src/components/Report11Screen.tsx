@@ -4074,16 +4074,16 @@ export const Report11Screen: React.FC = () => {
                   <th className="py-1.5 sm:py-2 px-1 sm:px-2">المندوب</th>
                   <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">الفواتير</th>
                   <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
-                    <span className="sm:hidden block">الوزن</span>
+                    <span className="sm:hidden block leading-tight">وزن المبيعات اليوم</span>
                     <span className="sm:hidden block text-[8px] font-bold opacity-75">(كغم)</span>
-                    <span className="hidden sm:inline">الوزن (كغم)</span>
+                    <span className="hidden sm:inline">وزن المبيعات اليوم (كغم)</span>
                   </th>
+                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">النسبة</th>
                   <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
                     <span className="sm:hidden block">الهدف</span>
                     <span className="sm:hidden block text-[8px] font-bold opacity-75">(كغم)</span>
                     <span className="hidden sm:inline">الهدف (كغم)</span>
                   </th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">النسبة</th>
                   <th className="py-1.5 sm:py-2 px-1 sm:px-2">الحالة</th>
                 </tr>
               </thead>
@@ -4134,13 +4134,13 @@ export const Report11Screen: React.FC = () => {
                       <td className="py-1.5 px-0.5 sm:px-2 font-bold tabular-nums whitespace-nowrap">
                         {formatWithCommas(Math.round(item.dailySalesWeight), true)}
                       </td>
-                      <td className="py-1.5 px-0.5 sm:px-2 font-bold tabular-nums whitespace-nowrap">
-                        {formatWithCommas(Math.round(item.dailyTarget), true)}
-                      </td>
                       <td className="py-1.5 px-0.5 sm:px-2 whitespace-nowrap">
                         <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1.5 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[9px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
                           {renderPercentBadge(item.pct)}
                         </span>
+                      </td>
+                      <td className="py-1.5 px-0.5 sm:px-2 font-bold tabular-nums whitespace-nowrap">
+                        {formatWithCommas(Math.round(item.dailyTarget), true)}
                       </td>
                       <td className="py-1.5 px-1 sm:px-2 leading-tight sm:whitespace-nowrap">
                         {item.isAchieved ? (
@@ -4178,13 +4178,13 @@ export const Report11Screen: React.FC = () => {
                   <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {formatWithCommas(Math.round(branchDelegateDailyTotals.dailySalesWeight), true)}
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
-                    {formatWithCommas(Math.round(branchDelegateDailyTotals.dailyTarget), true)}
-                  </td>
                   <td className="py-2 px-0.5 sm:px-2 whitespace-nowrap">
                     <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1.5 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[9px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
                       {renderPercentBadge(branchDelegateDailyTotals.pct)}
                     </span>
+                  </td>
+                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                    {formatWithCommas(Math.round(branchDelegateDailyTotals.dailyTarget), true)}
                   </td>
                   <td className="py-2 px-1 sm:px-2">
                     {branchDelegateDailyTotals.isAchieved ? (
