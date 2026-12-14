@@ -117,7 +117,7 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
       }
       if (!q) return true;
       const hay = normalizeStr(
-        `${d.productName} ${d.productCode} ${d.shopName} ${d.customerAddress} ${d.delegateName}`
+        `${d.productName} ${d.productCode} ${d.shopName} ${d.customerCode || ''} ${d.customerAddress} ${d.delegateName}`
       );
       return hay.includes(q);
     });
@@ -170,12 +170,13 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
             : 'تحديث طلب البروتين ⏳';
 
         const piecesNote = rec.pieceCount && rec.pieceCount > 0 ? ` • عدد القطع: ${rec.pieceCount}` : '';
+        const customerLabel = rec.customerCode ? `${rec.shopName} - كود ${rec.customerCode}` : rec.shopName;
         const notifText =
           nextStatus === 'approved'
-            ? `تمت الموافقة على طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) لمحل (${rec.shopName}) بواسطة (${reviewerName}).`
+            ? `تمت الموافقة على طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).`
             : nextStatus === 'compensated'
-            ? `تم تحديد حالة طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) لمحل (${rec.shopName}) كـ «تم تعويض» بواسطة (${reviewerName}).`
-            : `تم رفض طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) لمحل (${rec.shopName}) بواسطة (${reviewerName}).${
+            ? `تم تحديد حالة طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) كـ «تم تعويض» بواسطة (${reviewerName}).`
+            : `تم رفض طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).${
                 trimmedReason ? `\nالسبب: ${trimmedReason}` : ''
               }`;
 
@@ -185,6 +186,7 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
             notificationType: 'protein_product_status',
             requestId: rec.id,
             customerName: rec.shopName,
+            customerCode: rec.customerCode || '',
             productName: rec.productName,
             delegateName: rec.delegateName || '',
             delegateCode: rec.delegateCode || '',
@@ -395,12 +397,26 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                     </div>
                   )}
 
-                  {/* Shop & Address */}
+                  {/* Customer / Shop & Code & Address */}
                   <div className="text-[11px] font-bold text-slate-800 dark:text-slate-100 space-y-0.5">
-                    <p className="flex items-center gap-1">
-                      <Store className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                      <span>المحل: {rec.shopName}</span>
-                    </p>
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <p className="flex items-center gap-1 min-w-0">
+                        <Store className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                        <span className="truncate">الزبون: {rec.shopName}</span>
+                      </p>
+                      {rec.customerCode && (
+                        <span
+                          dir="ltr"
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${
+                            isDarkMode
+                              ? 'bg-slate-900/80 border-slate-600 text-teal-300'
+                              : 'bg-teal-50 border-teal-200 text-teal-900'
+                          }`}
+                        >
+                          كود: {rec.customerCode}
+                        </span>
+                      )}
+                    </div>
                     <p className="flex items-center gap-1 text-slate-700 dark:text-slate-200">
                       <MapPin className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                       <span>العنوان: {rec.customerAddress}</span>
@@ -433,7 +449,9 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                             setPreviewImage({
                               src: imgSrc,
                               title: `صورة #${imgIdx + 1} (${PHOTO_SLOT_BADGES[imgIdx] || 'المنتج'}) — ${rec.productName}`,
-                              subtitle: `المحل: ${rec.shopName} • المندوب: ${rec.delegateName}${
+                              subtitle: `الزبون: ${rec.shopName}${
+                                rec.customerCode ? ` (${rec.customerCode})` : ''
+                              } • المندوب: ${rec.delegateName}${
                                 rec.pieceCount ? ` • عدد القطع: ${rec.pieceCount} قطعة` : ''
                               }`,
                             })

@@ -8193,7 +8193,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         onSuccess={(rec) => {
           addToast?.({
             title: 'تم إرسال طلب المنتج بنجاح ✅',
-            message: `تم إرسال طلب (${rec.productName}) لمحل (${rec.shopName}).`,
+            message: `تم إرسال طلب (${rec.productName}) للزبون (${rec.shopName}${rec.customerCode ? ` - كود ${rec.customerCode}` : ''}).`,
             type: 'success',
             delegateName: rec.delegateName,
           });

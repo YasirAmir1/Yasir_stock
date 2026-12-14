@@ -238,13 +238,33 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
     sourceRoutes.forEach((r) => {
       const cleanShop = (r.customerName || '').trim();
       if (!cleanShop) return;
-      const key = normalizeStr(cleanShop);
-      if (!shopMap.has(key)) {
-        shopMap.set(key, {
+      const cleanAddress = (r.customerAddress || '').trim();
+      const cleanCode = String(r.customerCode || '').trim();
+      const baseKey = normalizeStr(cleanShop);
+      const existing = shopMap.get(baseKey);
+      if (!existing) {
+        shopMap.set(baseKey, {
           shopName: cleanShop,
-          address: (r.customerAddress || '').trim(),
-          customerCode: String(r.customerCode || '').trim(),
+          address: cleanAddress,
+          customerCode: cleanCode,
         });
+      } else {
+        if (!existing.customerCode && cleanCode) {
+          existing.customerCode = cleanCode;
+        }
+        if (!existing.address && cleanAddress) {
+          existing.address = cleanAddress;
+        }
+        if (cleanCode && existing.customerCode && normalizeStr(cleanCode) !== normalizeStr(existing.customerCode)) {
+          const variantKey = `${baseKey}__${normalizeStr(cleanCode)}`;
+          if (!shopMap.has(variantKey)) {
+            shopMap.set(variantKey, {
+              shopName: cleanShop,
+              address: cleanAddress,
+              customerCode: cleanCode,
+            });
+          }
+        }
       }
     });
 
@@ -259,6 +279,7 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
   const [showProductDropdown, setShowProductDropdown] = useState(false);
 
   const [shopNameInput, setShopNameInput] = useState('');
+  const [customerCodeInput, setCustomerCodeInput] = useState('');
   const [customerAddressInput, setCustomerAddressInput] = useState('');
   const [showShopDropdown, setShowShopDropdown] = useState(false);
 
@@ -305,6 +326,16 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
       setProductCodeInput(catalogCode);
     }
   }, [isOpen, productNameInput, productCodeInput, findProductCodeFromCatalog]);
+
+  // Auto-sync customer code & address from delegate routes whenever customer name matches
+  useEffect(() => {
+    if (!isOpen || !shopNameInput.trim() || customerCodeInput.trim()) return;
+    const shopNorm = normalizeStr(shopNameInput);
+    const exactShop = delegateOwnShops.find((s) => normalizeStr(s.shopName) === shopNorm);
+    if (exactShop?.customerCode) {
+      setCustomerCodeInput(exactShop.customerCode);
+    }
+  }, [isOpen, shopNameInput, customerCodeInput, delegateOwnShops]);
 
   const filteredProductOptions = useMemo(() => {
     const q = normalizeStr(productNameInput);
@@ -366,12 +397,16 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
     const valNorm = normalizeStr(val);
     const exact = delegateOwnShops.find((r) => normalizeStr(r.shopName) === valNorm);
     if (exact) {
-      setCustomerAddressInput(exact.address);
+      setCustomerCodeInput(exact.customerCode || '');
+      setCustomerAddressInput(exact.address || '');
+    } else {
+      setCustomerCodeInput('');
     }
   };
 
   const handlePickShopOption = (shop: { shopName: string; address: string; customerCode: string }) => {
     setShopNameInput(shop.shopName);
+    setCustomerCodeInput(shop.customerCode || '');
     setCustomerAddressInput(shop.address || '');
     setShowShopDropdown(false);
     setFormError(null);
@@ -417,6 +452,7 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
     setProductCodeInput('');
     setPieceCountInput('');
     setShopNameInput('');
+    setCustomerCodeInput('');
     setCustomerAddressInput('');
     setImages(['', '', '', '']);
     setFormError(null);
@@ -461,12 +497,18 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
     try {
       const now = new Date();
       const id = `prot_${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`;
+      const matchedShop = delegateOwnShops.find(
+        (s) => normalizeStr(s.shopName) === normalizeStr(shopNameInput.trim())
+      );
+      const finalCustomerCode = customerCodeInput.trim() || matchedShop?.customerCode || '';
+
       const record: ProteinProductRequest = {
         id,
         productName: productNameInput.trim(),
         productCode: finalCode,
         pieceCount: Math.round(parsedPieceCount),
         shopName: shopNameInput.trim(),
+        customerCode: finalCustomerCode,
         customerAddress: customerAddressInput.trim(),
         images: validImages,
         delegateName: currentDelegateName || 'مندوب',
@@ -699,14 +741,14 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
             </div>
           </div>
 
-          {/* 4 & 5. Shop Name (Strict Delegate Routes Only) + Customer Address */}
-          <div className="grid grid-cols-2 gap-2">
-            {/* Shop Name */}
-            <div className="space-y-1 relative" ref={shopDropdownRef}>
+          {/* 4, 5 & 6. Customer/Shop Name (Strict Delegate Routes) + Customer Code + Customer Address */}
+          <div className="grid grid-cols-12 gap-2 items-start">
+            {/* Customer / Shop Name */}
+            <div className="col-span-7 sm:col-span-5 space-y-1 relative" ref={shopDropdownRef}>
               <label className="text-[11px] font-black flex items-center justify-between gap-1 text-slate-800 dark:text-slate-100">
                 <span className="flex items-center gap-1 truncate">
                   <Store className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
-                  <span className="truncate">اسم المحل *</span>
+                  <span className="truncate">اسم الزبون *</span>
                 </span>
                 <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-300 shrink-0">
                   {delegateOwnShops.length}
@@ -719,7 +761,7 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
                   value={shopNameInput}
                   onFocus={() => setShowShopDropdown(true)}
                   onChange={(e) => handleShopInputChange(e.target.value)}
-                  placeholder="من مساراتك..."
+                  placeholder="اختر الزبون من مساراتك..."
                   className={`w-full pl-7 pr-2.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-teal-500 ${
                     isDarkMode
                       ? 'bg-slate-800 border-slate-600 text-white placeholder-slate-400'
@@ -738,7 +780,7 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
 
               {showShopDropdown && (
                 <div
-                  className={`absolute z-30 left-0 right-0 mt-1 max-h-44 overflow-y-auto rounded-xl border shadow-xl divide-y ${
+                  className={`absolute z-30 right-0 min-w-[240px] sm:min-w-0 sm:left-0 mt-1 max-h-44 overflow-y-auto rounded-xl border shadow-xl divide-y ${
                     isDarkMode
                       ? 'bg-slate-800 border-slate-600 divide-slate-700/80'
                       : 'bg-white border-slate-200 divide-slate-100'
@@ -746,7 +788,7 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
                 >
                   {filteredShopOptions.length === 0 ? (
                     <div className="px-3 py-2.5 text-[11px] font-bold text-slate-500 dark:text-slate-300 text-center">
-                      لا توجد محلات مطابقة ضمن مساراتك
+                      لا يوجد زبائن مطابقون ضمن مساراتك
                     </div>
                   ) : (
                     filteredShopOptions.map((shop) => {
@@ -769,7 +811,7 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate">{shop.shopName}</span>
                             {shop.customerCode && (
-                              <span className="font-mono text-[9.5px] text-slate-500 dark:text-slate-300 shrink-0">
+                              <span className="font-mono text-[9.5px] text-teal-600 dark:text-teal-300 shrink-0">
                                 {shop.customerCode}
                               </span>
                             )}
@@ -787,8 +829,28 @@ export const ProteinProductRequestModal: React.FC<ProteinProductRequestModalProp
               )}
             </div>
 
+            {/* Adjacent Customer Code (Fetched from Delegate Routes after selecting Customer Name) */}
+            <div className="col-span-5 sm:col-span-3 space-y-1">
+              <label className="text-[11px] font-black flex items-center gap-1 text-slate-800 dark:text-slate-100">
+                <Barcode className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span className="truncate">كود الزبون</span>
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={customerCodeInput}
+                onChange={(e) => setCustomerCodeInput(e.target.value)}
+                placeholder="من المسارات..."
+                className={`w-full px-2 py-1.5 sm:py-2 rounded-xl border text-xs font-mono font-bold text-center outline-none focus:ring-2 focus:ring-teal-500 ${
+                  isDarkMode
+                    ? 'bg-slate-800 border-slate-600 text-teal-300 placeholder-slate-400'
+                    : 'bg-teal-50/70 border-teal-300 text-teal-900 placeholder-slate-400'
+                }`}
+              />
+            </div>
+
             {/* Customer Address */}
-            <div className="space-y-1">
+            <div className="col-span-12 sm:col-span-4 space-y-1">
               <label className="text-[11px] font-black flex items-center gap-1 text-slate-800 dark:text-slate-100">
                 <MapPin className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
                 <span>عنوان الزبون *</span>

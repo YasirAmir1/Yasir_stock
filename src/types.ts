@@ -677,6 +677,7 @@ export interface ProteinProductRequest {
   productCode: string;
   pieceCount?: number;
   shopName: string;
+  customerCode?: string;
   customerAddress: string;
   images: string[];
   delegateName: string;
