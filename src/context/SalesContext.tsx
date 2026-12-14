@@ -2453,11 +2453,18 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {}
 
       const logId = `inv_log_${uploadTimestamp}`;
+      const isDataEntryUploader = Boolean(
+        currentUser?.role === 'dataEntry' ||
+        currentUser?.username?.toLowerCase() === 'rafatdata' ||
+        currentUser?.name === 'رأفت جمال'
+      );
       const newInventoryLog: InventoryLogRecord = {
         id: logId,
         timestamp: uploadTimestamp,
         dateFormatted,
-        uploaderName: (currentUser?.isAdmin ? (selectedDelegate && selectedDelegate !== 'الكل' ? `${selectedDelegate} (جرد بالقطع)` : 'الأدمن (جرد بالقطع)') : currentUser?.name) || 'مسؤول المخزن',
+        uploaderName: isDataEntryUploader
+          ? `${currentUser?.name || 'مدخل البيانات'} (جرد بالقطع)`
+          : (currentUser?.isAdmin ? (selectedDelegate && selectedDelegate !== 'الكل' ? `${selectedDelegate} (جرد بالقطع)` : 'الأدمن (جرد بالقطع)') : currentUser?.name) || 'مسؤول المخزن',
         totalProductsCount: updatedProductsToSave.length,
         restockedCount: cleanedRestockedList.length,
         restockedProducts: cleanedRestockedList,

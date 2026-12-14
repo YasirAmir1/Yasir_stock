@@ -1494,7 +1494,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
 
               <div
                 className={`flex-1 min-w-0 pt-1.5 border-t sm:border-t-0 sm:pt-0 sm:border-r sm:pr-3.5 flex items-center justify-between gap-2 ${
-                  isDarkMode ? 'border-slate-800' : 'border-slate-100'
+                  isDarkMode ? 'border-slate-700/80' : 'border-slate-100'
                 }`}
               >
                 {/* Target Closing Time */}
@@ -1502,16 +1502,16 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   <div
                     className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                       isPastTargetTime
-                        ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
                         : secondsRemaining < 1800
-                        ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
-                        : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                        : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-none whitespace-nowrap">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300 leading-none whitespace-nowrap">
                       توقيت الإغلاق
                     </div>
                     <div className="flex items-center gap-1 mt-0.5">
@@ -1530,10 +1530,10 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   <span
                     className={`text-[10px] sm:text-[11px] font-black whitespace-nowrap ${
                       isPastTargetTime
-                        ? 'text-amber-600 dark:text-amber-400'
+                        ? 'text-amber-600 dark:text-amber-300'
                         : secondsRemaining < 1800
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-rose-600 dark:text-rose-300'
+                        : 'text-emerald-600 dark:text-emerald-300'
                     }`}
                   >
                     {isPastTargetTime ? 'انتهى' : 'المتبقي'}
@@ -1543,14 +1543,14 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                     className={`flex items-center gap-1 px-2 py-1 rounded-lg border font-mono tabular-nums ${
                       isPastTargetTime
                         ? isDarkMode
-                          ? 'bg-amber-950/30 border-amber-500/30 text-amber-300'
+                          ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
                           : 'bg-amber-50/80 border-amber-200 text-amber-900'
                         : secondsRemaining < 1800
                         ? isDarkMode
-                          ? 'bg-rose-950/30 border-rose-500/40 text-rose-300'
+                          ? 'bg-rose-950/40 border-rose-500/50 text-rose-200'
                           : 'bg-rose-50 border-rose-200 text-rose-900'
                         : isDarkMode
-                        ? 'bg-slate-800/80 border-slate-700 text-emerald-300'
+                        ? 'bg-slate-800 border-slate-600 text-emerald-200'
                         : 'bg-slate-50 border-slate-200 text-slate-900'
                     }`}
                     dir="ltr"
@@ -1562,13 +1562,13 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                     ].map((seg, idx) => (
                       <React.Fragment key={seg.unit}>
                         {idx > 0 && (
-                          <span className="font-mono font-black text-[11px] opacity-40 -mt-2">:</span>
+                          <span className="font-mono font-black text-[11px] opacity-55 -mt-2">:</span>
                         )}
                         <div className="flex flex-col items-center min-w-[24px] sm:min-w-[28px]">
                           <span className="text-xs font-black leading-none tracking-tight">
                             {seg.val}
                           </span>
-                          <span className="font-sans text-[8px] font-bold text-slate-400 dark:text-slate-500 mt-0.5 leading-none">
+                          <span className="font-sans text-[8px] font-bold text-slate-500 dark:text-slate-300 mt-0.5 leading-none">
                             {seg.unit}
                           </span>
                         </div>
@@ -1596,13 +1596,13 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-1.5 leading-none whitespace-nowrap">
-                      <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-300">
                         اكتمل:
                       </span>
                       <span className="font-mono tabular-nums font-black text-xs sm:text-sm text-slate-900 dark:text-white">
                         {completedCount}
                       </span>
-                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-300">
                         من {totalDelegatesCount}
                       </span>
                     </div>
@@ -1628,22 +1628,22 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                 {/* Zone 2: Closing Time */}
                 <div
                   className={`flex items-center gap-1.5 min-w-0 pr-2.5 border-r md:flex-1 md:pr-3.5 ${
-                    isDarkMode ? 'border-slate-800' : 'border-slate-100'
+                    isDarkMode ? 'border-slate-700/80' : 'border-slate-100'
                   }`}
                 >
                   <div
                     className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                       isPastTargetTime
-                        ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
                         : secondsRemaining < 1800
-                        ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
-                        : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                        : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-none whitespace-nowrap">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300 leading-none whitespace-nowrap">
                       توقيت الإغلاق
                     </div>
                     <div className="flex items-center gap-1 mt-0.5">
@@ -1660,7 +1660,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                             setNewTimeInput(targetAutoLockTime);
                             setShowEditTimeModal(true);
                           }}
-                          className="p-0.5 rounded text-amber-600 dark:text-amber-400 hover:bg-amber-500/15 transition-colors cursor-pointer shrink-0"
+                          className="p-0.5 rounded text-amber-600 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer shrink-0"
                           title="تعديل وقت الإغلاق التلقائي"
                         >
                           <Pencil className="w-3 h-3" />
@@ -1674,16 +1674,16 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
               {/* Zone 3: Countdown Strip */}
               <div
                 className={`flex items-center justify-between gap-2 pt-1.5 border-t md:border-t-0 md:pt-0 md:border-r md:pr-3.5 shrink-0 ${
-                  isDarkMode ? 'border-slate-800' : 'border-slate-100'
+                  isDarkMode ? 'border-slate-700/80' : 'border-slate-100'
                 }`}
               >
                 <span
                   className={`text-[11px] font-black whitespace-nowrap ${
                     isPastTargetTime
-                      ? 'text-amber-600 dark:text-amber-400'
+                      ? 'text-amber-600 dark:text-amber-300'
                       : secondsRemaining < 1800
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
+                      ? 'text-rose-600 dark:text-rose-300'
+                      : 'text-emerald-600 dark:text-emerald-300'
                   }`}
                 >
                   {isPastTargetTime ? 'انتهى وقت الإغلاق' : 'الوقت المتبقي'}
@@ -1693,14 +1693,14 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg border font-mono tabular-nums ${
                     isPastTargetTime
                       ? isDarkMode
-                        ? 'bg-amber-950/30 border-amber-500/30 text-amber-300'
+                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
                         : 'bg-amber-50/80 border-amber-200 text-amber-900'
                       : secondsRemaining < 1800
                       ? isDarkMode
-                        ? 'bg-rose-950/30 border-rose-500/40 text-rose-300'
+                        ? 'bg-rose-950/40 border-rose-500/50 text-rose-200'
                         : 'bg-rose-50 border-rose-200 text-rose-900'
                       : isDarkMode
-                      ? 'bg-slate-800/80 border-slate-700 text-emerald-300'
+                      ? 'bg-slate-800 border-slate-600 text-emerald-200'
                       : 'bg-slate-50 border-slate-200 text-slate-900'
                   }`}
                   dir="ltr"
@@ -1712,13 +1712,13 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   ].map((seg, idx) => (
                     <React.Fragment key={seg.unit}>
                       {idx > 0 && (
-                        <span className="font-mono font-black text-[11px] opacity-40 -mt-2">:</span>
+                        <span className="font-mono font-black text-[11px] opacity-55 -mt-2">:</span>
                       )}
                       <div className="flex flex-col items-center min-w-[24px] sm:min-w-[28px]">
                         <span className="text-xs font-black leading-none tracking-tight">
                           {seg.val}
                         </span>
-                        <span className="font-sans text-[8px] font-bold text-slate-400 dark:text-slate-500 mt-0.5 leading-none">
+                        <span className="font-sans text-[8px] font-bold text-slate-500 dark:text-slate-300 mt-0.5 leading-none">
                           {seg.unit}
                         </span>
                       </div>
@@ -1819,37 +1819,37 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
 
                   {/* Middle Row: 3 Core Metrics */}
                   <div className="grid grid-cols-3 gap-1.5 text-center">
-                    <div className="p-1.5 rounded-lg bg-slate-900/90 border border-slate-700/70">
-                      <div className="text-[9px] font-bold text-slate-400">الفواتير</div>
+                    <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-600/80">
+                      <div className="text-[9px] font-bold text-slate-300">الفواتير</div>
                       <div className="text-xs font-black font-mono tabular-nums text-white mt-0.5">
                         {formatWithCommas(row.invoiceCount)}
                       </div>
                     </div>
-                    <div className="p-1.5 rounded-lg bg-slate-900/90 border border-slate-700/70">
-                      <div className="text-[9px] font-bold text-slate-400">المبيعات (كجم)</div>
+                    <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-600/80">
+                      <div className="text-[9px] font-bold text-slate-300">المبيعات (كجم)</div>
                       <div className="text-xs font-black font-mono tabular-nums text-emerald-300 mt-0.5">
                         {formatWithCommas(parseFloat(row.totalWeight.toFixed(0)), true)}
                       </div>
                     </div>
-                    <div className="p-1.5 rounded-lg bg-slate-900/90 border border-slate-700/70">
-                      <div className="text-[9px] font-bold text-slate-400">الهدف (كجم)</div>
-                      <div className="text-xs font-black font-mono tabular-nums text-slate-200 mt-0.5">
+                    <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-600/80">
+                      <div className="text-[9px] font-bold text-slate-300">الهدف (كجم)</div>
+                      <div className="text-xs font-black font-mono tabular-nums text-slate-100 mt-0.5">
                         {formatWithCommas(Math.round(row.targetWeight), true)}
                       </div>
                     </div>
                   </div>
 
                   {/* Bottom Row: Percentage & Total Cash */}
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-700/60 text-[11px] tabular-nums">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-700/80 text-[11px] tabular-nums">
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-400 font-bold">التحقيق:</span>
-                      <span className={`font-black font-mono ${row.pct < 100 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                      <span className="text-slate-300 font-bold">التحقيق:</span>
+                      <span className={`font-black font-mono ${row.pct < 100 ? 'text-rose-300' : 'text-emerald-300'}`}>
                         {row.pct.toFixed(0)}%
                       </span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-400 font-bold">المبلغ:</span>
-                      <span className="font-black font-mono text-indigo-300">
+                      <span className="text-slate-300 font-bold">المبلغ:</span>
+                      <span className="font-black font-mono text-indigo-200">
                         {formatWithCommas(row.totalAmount, true)}
                       </span>
                     </div>

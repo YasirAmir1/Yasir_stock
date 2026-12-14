@@ -2107,7 +2107,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
               </button>
               <input id="excel-upload" type="file" className="hidden" accept=".csv, .xlsx, .xls" onChange={handleFileUpload} />
 
-              {isAdmin && !isRafat && (
+              {(isAdmin || isRafat) && !isSauceUser && (
                 <>
                   <button
                     onClick={() => document.getElementById('excel-pieces-upload')?.click()}

@@ -1093,16 +1093,23 @@ export const Report11Screen: React.FC = () => {
   }, [delegatesList]);
 
   // Active delegate selection:
-  // Standard default for admin is supervisor view (__SUPERVISOR__).
+  // Standard default for strict admin is supervisor view (__SUPERVISOR__).
   const defaultDelegate = useMemo(() => {
     if (!isAdmin) {
       return currentUser?.name || 'مندوب';
     }
-    return '__SUPERVISOR__';
-  }, [isAdmin, currentUser]);
+    return isStrictAdmin ? '__SUPERVISOR__' : 'الكل';
+  }, [isAdmin, isStrictAdmin, currentUser]);
 
   const [activeDelegate, setActiveDelegate] = useState<string>(defaultDelegate);
   const [viewMode, setViewMode] = useState<'single' | 'all'>('all');
+
+  useEffect(() => {
+    if (isAdmin && !isStrictAdmin && activeDelegate === '__SUPERVISOR__') {
+      setActiveDelegate('الكل');
+      setViewMode('all');
+    }
+  }, [isAdmin, isStrictAdmin, activeDelegate]);
 
   const isSpecificDelegateView = Boolean(
     isAdmin &&
@@ -3257,13 +3264,13 @@ export const Report11Screen: React.FC = () => {
         ? 'bg-emerald-950/90 text-emerald-300 border-emerald-600/80 shadow-xs ring-1 ring-emerald-500/40'
         : 'bg-emerald-100 text-emerald-800 border-emerald-400 shadow-xs ring-1 ring-emerald-400/40';
       icon = <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />;
-    } else {
+      } else {
       // Regular / neutral between 75% and 120%
       colorClass = isDarkMode
-        ? 'bg-slate-800/90 text-slate-300 border-slate-700'
+        ? 'bg-slate-800 text-slate-100 border-slate-600'
         : 'bg-slate-100 text-slate-700 border-slate-200';
       if (pct >= 100) {
-        icon = <Check className="w-3 h-3 text-emerald-500 shrink-0" />;
+        icon = <Check className="w-3 h-3 text-emerald-400 shrink-0" />;
       }
     }
 
@@ -3289,47 +3296,49 @@ export const Report11Screen: React.FC = () => {
       {isAdmin && (
         <div
           className={`p-2 sm:p-2.5 rounded-2xl border shadow-xs space-y-1.5 transition-colors ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+            isDarkMode ? 'bg-slate-900 border-slate-700/80' : 'bg-white border-slate-200/90'
           }`}
         >
           {/* Card Header */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <div className="w-5 h-5 rounded-md bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <Users className="w-3 h-3" />
               </div>
               <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-slate-100 truncate">
                 اختيار المندوب / عرض التقرير
               </h3>
             </div>
-            <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-[130px] sm:max-w-none shrink-0">
+            <span className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 truncate max-w-[130px] sm:max-w-none shrink-0">
               {viewMode === 'all'
                 ? 'جدول الجميع'
-                : activeDelegate === '__SUPERVISOR__'
+                : isStrictAdmin && activeDelegate === '__SUPERVISOR__'
                 ? 'إجمالي المشرف'
                 : activeDelegate}
             </span>
           </div>
 
-          {/* Tier 1: Global Report Modes (Symmetric 2-Column Row) */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDelegate('__SUPERVISOR__');
-                setViewMode('single');
-              }}
-              className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
-                activeDelegate === '__SUPERVISOR__' && viewMode === 'single'
-                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                  : isDarkMode
-                  ? 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:bg-slate-800'
-                  : 'bg-slate-50 border-slate-200/90 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <ShieldCheck className="w-3 h-3 shrink-0" />
-              <span className="truncate">مشرف (إجمالي المندوبين)</span>
-            </button>
+          {/* Tier 1: Global Report Modes */}
+          <div className={`grid gap-1.5 ${isStrictAdmin ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {isStrictAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveDelegate('__SUPERVISOR__');
+                  setViewMode('single');
+                }}
+                className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
+                  activeDelegate === '__SUPERVISOR__' && viewMode === 'single'
+                    ? 'bg-indigo-600 border-indigo-500 text-white shadow-xs'
+                    : isDarkMode
+                    ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-slate-400'
+                    : 'bg-slate-50 border-slate-200/90 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3 shrink-0" />
+                <span className="truncate">مشرف (إجمالي المندوبين)</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -3339,9 +3348,9 @@ export const Report11Screen: React.FC = () => {
               }}
               className={`min-h-[30px] sm:min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
                 viewMode === 'all'
-                  ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+                  ? 'bg-amber-600 border-amber-500 text-white shadow-xs'
                   : isDarkMode
-                  ? 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:bg-slate-800'
+                  ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-slate-400'
                   : 'bg-slate-50 border-slate-200/90 text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -3364,9 +3373,9 @@ export const Report11Screen: React.FC = () => {
                   }}
                   className={`min-h-[28px] sm:min-h-[32px] px-1.5 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs transition-all border flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] ${
                     isSelected
-                      ? 'bg-emerald-600 border-emerald-600 text-white font-black shadow-xs'
+                      ? 'bg-emerald-600 border-emerald-500 text-white font-black shadow-xs'
                       : isDarkMode
-                      ? 'bg-slate-800/60 border-slate-700/80 text-slate-300 font-bold hover:bg-slate-800 hover:border-slate-600'
+                      ? 'bg-slate-800 border-slate-600 text-slate-100 font-bold hover:bg-slate-700 hover:border-slate-400'
                       : 'bg-white border-slate-200/90 text-slate-700 font-bold hover:bg-slate-50 hover:border-slate-300'
                   }`}
                 >
@@ -3384,18 +3393,18 @@ export const Report11Screen: React.FC = () => {
           
           {/* Card 1: Working Days & Remaining Days Config */}
           <div className={`lg:col-span-6 p-2.5 sm:p-3 rounded-2xl border shadow-xs space-y-2 transition-colors ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+            isDarkMode ? 'bg-slate-900 border-slate-700/80' : 'bg-white border-slate-200/90'
           }`}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <div className="w-5 h-5 rounded-md bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <Clock className="w-3 h-3" />
                 </div>
                 <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-slate-100 truncate">
                   إعدادات أيام العمل للشهر
                 </h3>
               </div>
-              <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap shrink-0">
+              <span className="text-[10.5px] text-slate-500 dark:text-slate-300 font-bold whitespace-nowrap shrink-0">
                 (يتحكم بها الأدمن فقط)
               </span>
             </div>
@@ -3404,11 +3413,11 @@ export const Report11Screen: React.FC = () => {
               <label
                 className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors cursor-text ${
                   isDarkMode
-                    ? 'bg-slate-800/80 border-slate-700 focus-within:border-emerald-500'
+                    ? 'bg-slate-800 border-slate-600 focus-within:border-emerald-400'
                     : 'bg-slate-50 border-slate-200/90 focus-within:border-emerald-600'
                 }`}
               >
-                <span className="text-[10.5px] sm:text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                <span className="text-[10.5px] sm:text-[11px] font-black text-slate-600 dark:text-slate-200 whitespace-nowrap">
                   أيام العمل
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
@@ -3420,22 +3429,22 @@ export const Report11Screen: React.FC = () => {
                     onChange={(e) => setInputWorkingDays(Number(e.target.value))}
                     className={`w-9 py-0.5 rounded-md text-xs font-mono tabular-nums font-black text-center border focus:outline-none ${
                       isDarkMode
-                        ? 'bg-slate-900 border-slate-700 text-white'
+                        ? 'bg-slate-900 border-slate-500 text-white'
                         : 'bg-white border-slate-200 text-slate-900'
                     }`}
                   />
-                  <span className="text-[10px] text-slate-400 font-bold">يوم</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-300 font-bold">يوم</span>
                 </div>
               </label>
 
               <label
                 className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors cursor-text ${
                   isDarkMode
-                    ? 'bg-slate-800/80 border-slate-700 focus-within:border-emerald-500'
+                    ? 'bg-slate-800 border-slate-600 focus-within:border-emerald-400'
                     : 'bg-slate-50 border-slate-200/90 focus-within:border-emerald-600'
                 }`}
               >
-                <span className="text-[10.5px] sm:text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                <span className="text-[10.5px] sm:text-[11px] font-black text-slate-600 dark:text-slate-200 whitespace-nowrap">
                   المتبقية
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
@@ -3447,11 +3456,11 @@ export const Report11Screen: React.FC = () => {
                     onChange={(e) => setInputRemainingDays(Number(e.target.value))}
                     className={`w-9 py-0.5 rounded-md text-xs font-mono tabular-nums font-black text-center border focus:outline-none ${
                       isDarkMode
-                        ? 'bg-slate-900 border-slate-700 text-white'
+                        ? 'bg-slate-900 border-slate-500 text-white'
                         : 'bg-white border-slate-200 text-slate-900'
                     }`}
                   />
-                  <span className="text-[10px] text-slate-400 font-bold">يوم</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-300 font-bold">يوم</span>
                 </div>
               </label>
             </div>
@@ -3460,7 +3469,7 @@ export const Report11Screen: React.FC = () => {
               <button
                 onClick={() => setInputRemainingDays(calculateRemainingWorkingDaysInMonth())}
                 type="button"
-                className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="text-[11px] font-bold text-teal-600 dark:text-teal-300 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-3 h-3 shrink-0" />
                 <span>حساب تلقائي للأيام المتبقية</span>
@@ -3479,11 +3488,11 @@ export const Report11Screen: React.FC = () => {
 
           {/* Card 2: Excel Import & Template Download */}
           <div className={`lg:col-span-6 p-2.5 sm:p-3 rounded-2xl border shadow-xs space-y-2 transition-colors ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
+            isDarkMode ? 'bg-slate-900 border-slate-700/80' : 'bg-white border-slate-200/90'
           }`}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <div className="w-5 h-5 rounded-md bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                <div className="w-5 h-5 rounded-md bg-teal-500/20 text-teal-600 dark:text-teal-300 flex items-center justify-center shrink-0">
                   <Upload className="w-3 h-3" />
                 </div>
                 <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-slate-100 truncate">
@@ -3493,14 +3502,14 @@ export const Report11Screen: React.FC = () => {
               <button
                 type="button"
                 onClick={handleDownloadTemplate}
-                className="text-[10.5px] sm:text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                className="text-[10.5px] sm:text-[11px] font-black text-emerald-600 dark:text-emerald-300 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3 h-3 shrink-0" />
                 <span>تنزيل النموذج الفارغ</span>
               </button>
             </div>
 
-            <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-300 truncate">
               تحديث الهدف والمبيعات الشهرية لجميع المناديب والـ 15 صنفاً من ملف إكسل واحد.
             </p>
 
@@ -3521,8 +3530,8 @@ export const Report11Screen: React.FC = () => {
             {uploadFeedback && (
               <div className={`p-2 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in ${
                 uploadFeedback.type === 'success'
-                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
-                  : 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-700'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'
+                  : 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-700'
               }`}>
                 {uploadFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
                 <span>{uploadFeedback.message}</span>
@@ -3536,20 +3545,20 @@ export const Report11Screen: React.FC = () => {
       <div
         className={`space-y-2 sm:space-y-2.5 p-2 sm:p-3.5 rounded-2xl border shadow-sm w-full min-w-0 transition-colors ${
           isDarkMode
-            ? 'bg-slate-900 border-slate-800 text-slate-100'
+            ? 'bg-slate-900 border-slate-700/80 text-slate-100'
             : 'bg-white border-slate-200/90 text-slate-900'
         }`}
       >
         {/* Header Row + View Tabs */}
         <div
           className={`flex flex-col gap-1.5 sm:gap-2 pb-2 border-b ${
-            isDarkMode ? 'border-slate-800' : 'border-slate-100'
+            isDarkMode ? 'border-slate-700/80' : 'border-slate-100'
           }`}
         >
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-1.5 sm:gap-2">
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -3560,10 +3569,10 @@ export const Report11Screen: React.FC = () => {
                       ? 'تقرير مبيعات اليوم الشامل'
                       : 'تقرير مبيعاتك اليومي'}
                   </h3>
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap overflow-hidden">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-300 whitespace-nowrap overflow-hidden">
                     {(!isAdmin && currentUser?.name) || isSpecificDelegateView ? (
                       <>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold truncate max-w-[140px] sm:max-w-none">
+                        <span className="text-emerald-600 dark:text-emerald-300 font-bold truncate max-w-[140px] sm:max-w-none">
                           {isSpecificDelegateView ? activeDelegate : currentUser?.name}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -3584,7 +3593,7 @@ export const Report11Screen: React.FC = () => {
                 onClick={() => setIsComprehensiveCollapsed(prev => !prev)}
                 className={`lg:hidden px-2.5 py-1 rounded-lg border text-[10.5px] font-black flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                   isDarkMode
-                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
                     : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                 }`}
                 title={isComprehensiveCollapsed ? 'عرض جداول التفاصيل' : 'إخفاء جداول التفاصيل'}
@@ -3603,7 +3612,7 @@ export const Report11Screen: React.FC = () => {
               <div
                 className={`flex items-center gap-1 p-0.5 rounded-xl border w-full sm:w-fit ${
                   isDarkMode
-                    ? 'bg-slate-950/80 border-slate-800'
+                    ? 'bg-slate-950 border-slate-700'
                     : 'bg-slate-100/90 border-slate-200/80'
                 }`}
               >
@@ -3615,7 +3624,7 @@ export const Report11Screen: React.FC = () => {
                     id: 'three_tables' as const,
                     label: 'الجداول الثلاثة',
                     activeClass: isDarkMode
-                      ? 'bg-slate-800 text-white shadow-xs'
+                      ? 'bg-slate-700 text-white shadow-xs'
                       : 'bg-white text-slate-900 shadow-xs',
                   },
                 ].map(tab => {
@@ -3631,7 +3640,7 @@ export const Report11Screen: React.FC = () => {
                       className={`flex-1 sm:flex-initial px-2 sm:px-3 py-1 rounded-lg text-[10.5px] sm:text-xs font-black whitespace-nowrap transition-all cursor-pointer text-center ${
                         isActive
                           ? tab.activeClass
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          : 'text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white dark:hover:bg-slate-800/80'
                       }`}
                     >
                       {tab.label}
@@ -3646,7 +3655,7 @@ export const Report11Screen: React.FC = () => {
                 onClick={() => setIsComprehensiveCollapsed(prev => !prev)}
                 className={`hidden lg:flex px-3 py-1.5 rounded-xl border text-xs font-black items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                   isDarkMode
-                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
                     : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                 }`}
                 title={isComprehensiveCollapsed ? 'عرض جداول التفاصيل' : 'إخفاء جداول التفاصيل'}
@@ -3668,21 +3677,21 @@ export const Report11Screen: React.FC = () => {
           <div
             className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border flex flex-col justify-between gap-1 text-right ${
               isDarkMode
-                ? 'bg-slate-800/50 border-slate-700/70'
+                ? 'bg-slate-800/90 border-slate-600/80'
                 : 'bg-slate-50/70 border-slate-200/80'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-200 truncate">
                 {isAdmin && !isSpecificDelegateView ? 'إجمالي الفواتير' : 'فواتير اليوم'}
               </span>
-              <Receipt className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <Receipt className="w-3.5 h-3.5 text-slate-400 dark:text-slate-300 shrink-0" />
             </div>
             <div className="text-base sm:text-lg font-black font-mono tabular-nums text-slate-900 dark:text-white leading-tight">
               {comprehensiveSummaryMetrics.count}
-              <span className="font-sans text-[10px] font-bold text-slate-400 mr-1">فاتورة</span>
+              <span className="font-sans text-[10px] font-bold text-slate-500 dark:text-slate-300 mr-1">فاتورة</span>
             </div>
-            <div className="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums leading-tight truncate">
+            <div className="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums leading-tight truncate">
               مفرد {comprehensiveSummaryMetrics.retailCount} · جملة {comprehensiveSummaryMetrics.wholesaleCount}
             </div>
           </div>
@@ -3691,21 +3700,21 @@ export const Report11Screen: React.FC = () => {
           <div
             className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border flex flex-col justify-between gap-1 text-right ${
               isDarkMode
-                ? 'bg-slate-800/50 border-slate-700/70'
+                ? 'bg-slate-800/90 border-slate-600/80'
                 : 'bg-slate-50/70 border-slate-200/80'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-200 truncate">
                 {isAdmin && !isSpecificDelegateView ? 'إجمالي الوزن لليوم' : isSpecificDelegateView ? 'وزن مبيعات المندوب' : 'وزن مبيعاتك'}
               </span>
-              <Scale className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <Scale className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
             </div>
-            <div className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
+            <div className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-600 dark:text-amber-300 leading-tight">
               {formatWithCommas(Math.round(comprehensiveSummaryMetrics.weight), true)}
-              <span className="font-sans text-[10px] font-bold text-slate-400 mr-1">كغم</span>
+              <span className="font-sans text-[10px] font-bold text-slate-500 dark:text-slate-300 mr-1">كغم</span>
             </div>
-            <div className="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums leading-tight truncate">
+            <div className="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums leading-tight truncate">
               مفرد {formatWithCommas(Math.round(comprehensiveSummaryMetrics.retailWeight))} · جملة {formatWithCommas(Math.round(comprehensiveSummaryMetrics.wholesaleWeight))}
             </div>
           </div>
@@ -3714,21 +3723,21 @@ export const Report11Screen: React.FC = () => {
           <div
             className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border flex flex-col justify-between gap-1 text-right ${
               isDarkMode
-                ? 'bg-slate-800/50 border-slate-700/70'
+                ? 'bg-slate-800/90 border-slate-600/80'
                 : 'bg-slate-50/70 border-slate-200/80'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-200 truncate">
                 {isAdmin && !isSpecificDelegateView ? 'إجمالي المبيعات نقدياً' : isSpecificDelegateView ? 'مبيعات المندوب نقدياً' : 'مبيعاتك نقدياً'}
               </span>
-              <Coins className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <Coins className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
             </div>
-            <div className="text-sm sm:text-lg font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400 leading-tight truncate">
+            <div className="text-sm sm:text-lg font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-300 leading-tight truncate">
               {formatWithCommas(comprehensiveSummaryMetrics.amount, true)}
-              <span className="font-sans text-[10px] font-bold text-slate-400 mr-1">د.ع</span>
+              <span className="font-sans text-[10px] font-bold text-slate-500 dark:text-slate-300 mr-1">د.ع</span>
             </div>
-            <div className="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 leading-tight truncate">
+            <div className="text-[9.5px] sm:text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 leading-tight truncate">
               حسب أسعار المنتجات
             </div>
           </div>
@@ -3737,19 +3746,19 @@ export const Report11Screen: React.FC = () => {
           <div
             className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border flex flex-col justify-between gap-1 text-right ${
               isDarkMode
-                ? 'bg-slate-800/50 border-slate-700/70'
+                ? 'bg-slate-800/90 border-slate-600/80'
                 : 'bg-slate-50/70 border-slate-200/80'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-200 truncate">
                 {isAdmin && !isSpecificDelegateView ? 'الهدف اليومي للفرع' : isSpecificDelegateView ? 'الهدف اليومي للمندوب' : 'هدفك اليومي'}
               </span>
-              <Target className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <Target className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-300 shrink-0" />
             </div>
-            <div className="text-base sm:text-lg font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400 leading-tight">
+            <div className="text-base sm:text-lg font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-300 leading-tight">
               {formatWithCommas(Math.round(comprehensiveSummaryMetrics.dailyTarget), true)}
-              <span className="font-sans text-[10px] font-bold text-slate-400 mr-1">كغم</span>
+              <span className="font-sans text-[10px] font-bold text-slate-500 dark:text-slate-300 mr-1">كغم</span>
             </div>
             <div className="space-y-0.5">
               <div className="flex items-center justify-between text-[9.5px] sm:text-[10.5px] font-bold tabular-nums leading-tight">
@@ -4272,13 +4281,14 @@ export const Report11Screen: React.FC = () => {
                       setEditValue(String(currentVal || ''));
                     }}
                     isRafatJamal={isRafatJamal}
+                    isStrictAdmin={isStrictAdmin}
                     headerTitle={`جدول المندوب: ${del}`}
                   />
                 </div>
               );
             })}
 
-            {!isRafatJamal && (
+            {isStrictAdmin && (
               <div className="pt-4 border-t-2 border-indigo-500/30">
                 <DelegateTableView
                   table={supervisorTableData}
@@ -4289,6 +4299,7 @@ export const Report11Screen: React.FC = () => {
                   onStartEdit={() => {}}
                   defaultLayoutMode="table"
                   isRafatJamal={isRafatJamal}
+                  isStrictAdmin={isStrictAdmin}
                   headerTitle="جدول تاركت المشرف (إجمالي مبيعات وتاركت المندوبين)"
                   headerSubtitle="إجمالي الفرع بالكامل"
                 />
@@ -4396,6 +4407,7 @@ export const Report11Screen: React.FC = () => {
               }}
               supervisorTable={isSpecificDelegateView ? undefined : supervisorTableData}
               isRafatJamal={isRafatJamal}
+              isStrictAdmin={isStrictAdmin}
             />
           </div>
         )}
@@ -6009,6 +6021,7 @@ interface DelegateTableViewProps {
     };
   };
   isRafatJamal?: boolean;
+  isStrictAdmin?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
 }
@@ -6023,6 +6036,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
   defaultLayoutMode,
   supervisorTable,
   isRafatJamal,
+  isStrictAdmin,
   headerTitle,
   headerSubtitle
 }) => {
@@ -6963,8 +6977,8 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
           </table>
         </div>
 
-        {/* Supervisor Table: Aggregates daily & monthly sales and targets across all delegates (Admin Only) */}
-        {isAdmin && !isRafatJamal && supervisorTable && !table.isSupervisor && (
+        {/* Supervisor Table: Aggregates daily & monthly sales and targets across all delegates (Strict Admin Only) */}
+        {isStrictAdmin && supervisorTable && !table.isSupervisor && (
           <div className="pt-4 sm:pt-6 border-t-2 border-dashed border-indigo-400/50 space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2 px-1">
               <div className="flex items-center gap-2 sm:gap-2.5">

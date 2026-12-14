@@ -880,7 +880,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -901,7 +901,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -920,7 +920,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -943,7 +943,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -987,7 +987,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -1010,7 +1010,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -1030,7 +1030,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -1050,7 +1050,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -1070,7 +1070,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -1093,7 +1093,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
                     : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >
@@ -1116,7 +1116,7 @@ const MainAppContent: React.FC = () => {
                     ? 'border-amber-400 text-amber-300 bg-amber-950/80 shadow-sm scale-105'
                     : 'border-amber-600 text-amber-950 bg-amber-100 shadow-sm scale-105'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 font-bold'
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
               }`}
             >

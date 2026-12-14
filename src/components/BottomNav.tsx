@@ -55,7 +55,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const fitTabsWithoutScroll = tabs.length <= 8;
 
   return (
-    <div className={`fixed bottom-0 left-0 right-0 z-50 sm:hidden border-t shadow-lg ${isDarkMode ? 'bg-[#020617] border-slate-800' : 'bg-white border-slate-200'}`}>
+    <div className={`fixed bottom-0 left-0 right-0 z-50 sm:hidden border-t shadow-lg ${isDarkMode ? 'bg-[#020617] border-slate-700/90' : 'bg-white border-slate-200'}`}>
       <div
         className={`flex items-center justify-between gap-0.5 px-1 py-1.5 pb-2 ${
           fitTabsWithoutScroll ? 'overflow-x-hidden' : 'overflow-x-auto no-scrollbar'
@@ -77,10 +77,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               } ${
                 isActive
                   ? isDarkMode
-                    ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300 shadow-md'
+                    ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200 shadow-md'
                     : 'bg-emerald-50 border-emerald-700 text-emerald-900 shadow-md'
                   : isDarkMode
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                  ? 'border-slate-800/70 bg-slate-900/50 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
               }`}
               title={tab.label}

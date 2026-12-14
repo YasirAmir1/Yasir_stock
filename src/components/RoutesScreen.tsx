@@ -4,15 +4,17 @@ import { db } from '../lib/firebase';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, cleanFirestoreData } from '../lib/firestoreUtils';
 import { collection, query, where, updateDoc, doc, writeBatch, getDocs, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { safeOnSnapshot } from '../lib/firestoreUtils';
-import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot } from '../types';
+import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest } from '../types';
 import { parseArabicDigits } from '../utils/numberUtils';
-import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store } from 'lucide-react';
+import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
 import { SaladinFleetMap } from './SaladinFleetMap';
 import { EndOfDayRouteReport } from './EndOfDayRouteReport';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
 import { NewCustomerDefinitionsSection } from './NewCustomerDefinitionsSection';
+import { ProteinProductRequestModal } from './ProteinProductRequestModal';
+import { ProteinProductRequestsSection } from './ProteinProductRequestsSection';
 import { CustomerVisitModal } from './CustomerVisitModal';
 import { UnsuccessfulVisitModal } from './UnsuccessfulVisitModal';
 import { UnsuccessfulVisitsSection } from './UnsuccessfulVisitsSection';
@@ -235,6 +237,10 @@ export const RoutesScreen: React.FC = () => {
   const [showNewCustomerDefModal, setShowNewCustomerDefModal] = useState<boolean>(false);
   const [newCustomerDefinitions, setNewCustomerDefinitions] = useState<NewCustomerDefinition[]>([]);
 
+  // Protein & New Product Requests (منتجات البروتين) modal & submissions state
+  const [showProteinRequestModal, setShowProteinRequestModal] = useState<boolean>(false);
+  const [proteinProductRequests, setProteinProductRequests] = useState<ProteinProductRequest[]>([]);
+
   // Unsuccessful Visits (زيارات غير ناجحة) state & modals
   const [unsuccessfulVisits, setUnsuccessfulVisits] = useState<UnsuccessfulVisit[]>([]);
   const [customerVisitModalRoute, setCustomerVisitModalRoute] = useState<RouteItem | null>(null);
@@ -331,6 +337,26 @@ export const RoutesScreen: React.FC = () => {
       'RoutesScreen-new-customer-defs'
     );
     return () => unsubNewDefs();
+  }, []);
+
+  useEffect(() => {
+    const unsubProteinReqs = safeOnSnapshot(
+      collection(db, 'protein_product_requests'),
+      (snap: any) => {
+        const loaded: ProteinProductRequest[] = [];
+        snap.forEach((d: any) => {
+          const data = d.data();
+          if (data) loaded.push({ ...data, id: d.id } as ProteinProductRequest);
+        });
+        loaded.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setProteinProductRequests(loaded);
+      },
+      (err: any) => {
+        logFirestoreErrorGracefully(err, 'protein_product_requests in RoutesScreen');
+      },
+      'RoutesScreen-protein-product-requests'
+    );
+    return () => unsubProteinReqs();
   }, []);
 
   // Firestore real-time listener for unsuccessful visits
@@ -4279,7 +4305,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         customerCode: rec.customerCode || '',
         customerName: rec.customerName || '',
         customerAddress: rec.customerAddress || '',
-        customerType: rec.customerType || 'مفرد',
+        customerType: rec.customerType === 'جملة' ? 'جملة' : 'مفرد',
         delegateName: rec.delegateName || '',
         path: rec.path || '',
       };
@@ -4856,10 +4882,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             <button
               type="button"
               onClick={() => setShowFleetMap((v) => !v)}
-              className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
                 showFleetMap
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
-                  : 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700'
+                  : 'bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
               title={currentUser?.isAdmin ? "خريطة مسارات المندوبين لمحافظة صلاح الدين" : "خريطة مسار ومحلات محافظة صلاح الدين"}
             >
@@ -4890,6 +4916,17 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           >
             <Store className="w-3.5 h-3.5 shrink-0" />
             <span>تعريف جديد</span>
+          </button>
+
+          {/* Protein & New Products Request (منتجات البروتين) Button */}
+          <button
+            type="button"
+            onClick={() => setShowProteinRequestModal(true)}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            title="إرسال طلب منتجات البروتين أو منتج جديد"
+          >
+            <PackagePlus className="w-3.5 h-3.5 shrink-0" />
+            <span>منتجات البروتين</span>
           </button>
         </div>
       </div>
@@ -5171,9 +5208,9 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         const remainingToday = filteredRoutes.filter(r => !getCustomerSalesSummary(r)?.visitedToday).length;
 
         return (
-            <div className={`grid grid-cols-3 gap-2 sm:gap-4 p-3 sm:p-4 rounded-xl border shadow-sm ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className={`grid grid-cols-3 gap-2 sm:gap-4 p-3 sm:p-4 rounded-xl border shadow-sm ${isDarkMode ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}>
                 <div className="text-center">
-                    <div className="text-[10px] font-bold text-slate-500 mb-1">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300 mb-1">
                       {routeDayInfo.isPast6PM && !currentUser?.isAdmin && !isDataEntry ? `زبائن مسار ${currentDay}` : 'زبائن اليوم'}
                     </div>
                     <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white">{scheduledToday}</div>
@@ -5270,7 +5307,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
         {/* Customer Type Filter Options (نوع الزبون) */}
         <div className="space-y-1">
-          <div className="text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <div className="text-[11px] font-black text-slate-600 dark:text-slate-200 flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>نوع الزبون:</span>
           </div>
@@ -5281,15 +5318,15 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               onClick={() => setRouteFilterType('')}
               className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 !routeFilterType
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 border border-emerald-500'
                   : isDarkMode
-                  ? 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                  ? 'bg-slate-900 text-slate-100 hover:bg-slate-700 border border-slate-600'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
               }`}
             >
               <span>الكل</span>
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-                !routeFilterType ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                !routeFilterType ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100'
               }`}>
                 {customerTypeCounts.all}
               </span>
@@ -5301,15 +5338,15 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               onClick={() => setRouteFilterType('مفرد')}
               className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 routeFilterType === 'مفرد'
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 border border-emerald-500'
                   : isDarkMode
-                  ? 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                  ? 'bg-slate-900 text-slate-100 hover:bg-slate-700 border border-slate-600'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
               }`}
             >
               <span>مفرد</span>
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-                routeFilterType === 'مفرد' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                routeFilterType === 'مفرد' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100'
               }`}>
                 {customerTypeCounts.mifrad}
               </span>
@@ -5321,15 +5358,15 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               onClick={() => setRouteFilterType('جملة')}
               className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 routeFilterType === 'جملة'
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 border border-emerald-500'
                   : isDarkMode
-                  ? 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                  ? 'bg-slate-900 text-slate-100 hover:bg-slate-700 border border-slate-600'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
               }`}
             >
               <span>جملة</span>
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-                routeFilterType === 'جملة' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                routeFilterType === 'جملة' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100'
               }`}>
                 {customerTypeCounts.jumla}
               </span>
@@ -5339,8 +5376,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
         {/* Days Option Pills (الأيام) for Admin/DataEntry */}
         {(currentUser?.isAdmin || isDataEntry) && (
-          <div className="space-y-1 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
-            <div className="text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <div className="space-y-1 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/80">
+            <div className="text-[11px] font-black text-slate-600 dark:text-slate-200 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
               <span>اليوم / المسار:</span>
             </div>
@@ -5356,9 +5393,9 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                     onClick={() => setRouteFilterDay(day)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                       isSelected
-                        ? 'bg-teal-600 text-white font-black shadow-md shadow-teal-600/20'
+                        ? 'bg-teal-600 text-white font-black shadow-md shadow-teal-600/20 border border-teal-500'
                         : isDarkMode
-                        ? 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                        ? 'bg-slate-900 text-slate-100 hover:bg-slate-700 border border-slate-600'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
                     }`}
                   >
@@ -8127,6 +8164,36 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           addToast?.({
             title: 'تم إرسال تعريف المحل الجديد ✅',
             message: `تم إرسال بيانات (${rec.shopSignName}) بنجاح إلى الأدمن.`,
+            type: 'success',
+            delegateName: rec.delegateName,
+          });
+        }}
+      />
+
+      {/* Protein & New Products Section at End of Routes Page */}
+      <ProteinProductRequestsSection
+        requests={proteinProductRequests}
+        isAdminViewer={Boolean((currentUser?.isAdmin || isDataEntry) && currentUser?.role !== 'delegate')}
+        isStrictAdmin={isStrictAdmin}
+        currentDelegateName={currentUser?.name || currentUser?.delegateName || ''}
+        currentDelegateCode={effectiveDelegateCode}
+        currentUsername={currentUser?.username}
+        isDarkMode={isDarkMode}
+        onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
+      />
+
+      {/* Protein & New Products Request Modal */}
+      <ProteinProductRequestModal
+        isOpen={showProteinRequestModal}
+        onClose={() => setShowProteinRequestModal(false)}
+        currentUser={currentUser}
+        effectiveDelegateCode={effectiveDelegateCode}
+        routes={routes}
+        isDarkMode={isDarkMode}
+        onSuccess={(rec) => {
+          addToast?.({
+            title: 'تم إرسال طلب المنتج بنجاح ✅',
+            message: `تم إرسال طلب (${rec.productName}) لمحل (${rec.shopName}).`,
             type: 'success',
             delegateName: rec.delegateName,
           });

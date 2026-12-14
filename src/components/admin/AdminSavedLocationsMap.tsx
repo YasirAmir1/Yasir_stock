@@ -191,7 +191,7 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
         customerCode: editingLoc.customerCode || '',
         customerName: editingLoc.customerName,
         customerAddress: editingLoc.customerAddress || '',
-        customerType: editingLoc.customerType || 'مفرد',
+        customerType: editingLoc.customerType === 'جملة' ? 'جملة' : 'مفرد',
         path: editingLoc.path || '',
         delegateName: editingLoc.delegateName || '',
         delegateCode: editingLoc.delegateCode || '',
