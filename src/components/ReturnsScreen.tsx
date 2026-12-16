@@ -59,7 +59,7 @@ export const FIXED_RETURNS_DELEGATES = [
   'خلدون جمال',
   'محمد جاسم',
   'ناجي خلف',
-  'صباح فرحان',
+  'محمود يوسف',
   'فيصل فؤاد',
   'بكر بدران',
 ];
@@ -71,6 +71,9 @@ export const matchFixedDelegate = (raw: string): string => {
     .replace(/\s+/g, ' ')
     .trim();
   if (clean.length < 3) return '';
+  if (clean === 'صباح فرحان' || clean.includes('صباح فرحان')) {
+    return 'محمود يوسف';
+  }
   const cleanWords = clean.split(' ').filter(Boolean);
   for (const del of FIXED_RETURNS_DELEGATES) {
     const norm = normalizeArabic(del).replace(/\s+/g, ' ').trim();
@@ -234,6 +237,8 @@ export const ReturnsScreen: React.FC = () => {
   const debouncedSearchTerm = useDebounce(searchTerm, 400);
   const [selectedShopDelegateFilter, setSelectedShopDelegateFilter] = useState<string>('ALL');
   const [shopWeightSortOrder, setShopWeightSortOrder] = useState<'desc' | 'asc'>('desc');
+  const SHOP_RETURNS_PAGE_SIZE = 15;
+  const [shopReturnsLimit, setShopReturnsLimit] = useState<number>(SHOP_RETURNS_PAGE_SIZE);
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [showAddShopModal, setShowAddShopModal] = useState<boolean>(false);
 
@@ -714,7 +719,7 @@ export const ReturnsScreen: React.FC = () => {
   // 1. خلدون جمال
   // 2. محمد جاسم
   // 3. ناجي خلف
-  // 4. صباح فرحان
+  // 4. محمود يوسف
   // 5. فيصل فؤاد
   // 6. بكر بدران
   // Each shop is counted as 1 (distinct shops count without duplication), and weight is the total sum for the delegate
@@ -861,6 +866,15 @@ export const ReturnsScreen: React.FC = () => {
   const totalShopReturnsWeightKg = useMemo(
     () => Number(filteredShopReturns.reduce((sum, r) => sum + (Number(r.returnedWeightKg) || 0), 0).toFixed(2)),
     [filteredShopReturns]
+  );
+
+  useEffect(() => {
+    setShopReturnsLimit(SHOP_RETURNS_PAGE_SIZE);
+  }, [selectedShopDelegateFilter, debouncedSearchTerm, shopWeightSortOrder]);
+
+  const displayedShopReturns = useMemo(
+    () => filteredShopReturns.slice(0, shopReturnsLimit),
+    [filteredShopReturns, shopReturnsLimit]
   );
 
   // Aggregated totals for main returns table
@@ -1888,7 +1902,7 @@ export const ReturnsScreen: React.FC = () => {
         'كود الزبون': 30039088,
         'اسم الزبون': '7718902341- اسواق الفرح',
         'وزن الراجع': 12.5,
-        'المندوب': 'صباح فرحان',
+        'المندوب': 'محمود يوسف',
       },
     ];
 
@@ -2624,7 +2638,7 @@ export const ReturnsScreen: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  filteredShopReturns.map((shopRow, idx) => (
+                  displayedShopReturns.map((shopRow, idx) => (
                     <tr
                       key={shopRow.id || idx}
                       className={`transition-colors ${
@@ -2723,6 +2737,48 @@ export const ReturnsScreen: React.FC = () => {
               )}
             </table>
           </div>
+
+          {filteredShopReturns.length > SHOP_RETURNS_PAGE_SIZE && (
+            <div className="flex items-center justify-center gap-2 pt-1 flex-wrap report-actions-col">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                يتم عرض {formatWithCommas(displayedShopReturns.length)} من أصل {formatWithCommas(filteredShopReturns.length)} محل
+              </span>
+              {shopReturnsLimit < filteredShopReturns.length ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShopReturnsLimit((prev) => prev + SHOP_RETURNS_PAGE_SIZE)}
+                    className="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-xs cursor-pointer transition-colors"
+                  >
+                    عرض المزيد (+{formatWithCommas(Math.min(SHOP_RETURNS_PAGE_SIZE, filteredShopReturns.length - shopReturnsLimit))})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShopReturnsLimit(filteredShopReturns.length)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                      isDarkMode
+                        ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                        : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    عرض الكل
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShopReturnsLimit(SHOP_RETURNS_PAGE_SIZE)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                    isDarkMode
+                      ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                      : 'border-slate-300 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  تقليص إلى أول {SHOP_RETURNS_PAGE_SIZE} محل
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ============================================================== */}

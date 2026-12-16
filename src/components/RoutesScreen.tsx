@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useSales, getFixedDelegatePhone, DEFAULT_DELEGATE_ACCOUNTS_ENTITIES } from '../context/SalesContext';
+import { useSales, getFixedDelegatePhone, DEFAULT_DELEGATE_ACCOUNTS_ENTITIES, mapDelegateName } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, cleanFirestoreData } from '../lib/firestoreUtils';
 import { collection, query, where, updateDoc, doc, writeBatch, getDocs, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
@@ -2238,7 +2238,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           customerCode: String(data.customerCode ?? '').trim(),
           customerAddress: String(data.customerAddress ?? '').trim(),
           customerPhone: data.customerPhone ? String(data.customerPhone).trim() : '',
-          delegateName: String(data.delegateName ?? '').trim(),
+          delegateName: mapDelegateName(String(data.delegateName ?? '').trim()),
           delegateCode: String(data.delegateCode ?? '').trim(),
           path: String(data.path ?? '').trim(),
           customerType: data.customerType || 'مفرد',

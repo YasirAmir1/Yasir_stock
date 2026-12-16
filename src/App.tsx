@@ -218,18 +218,18 @@ const MainAppContent: React.FC = () => {
   useEffect(() => {
     if (isSauceUser && activeTab !== 'products' && activeTab !== 'item_tracking') {
       setActiveTab('item_tracking');
-    } else if (!currentUser?.isAdmin && (activeTab === 'old_invoices' || activeTab === 'admin' || activeTab === 'forecast')) {
+    } else if (!currentUser?.isAdmin && (activeTab === 'old_invoices' || activeTab === 'admin' || activeTab === 'forecast' || activeTab === 'additional_target')) {
       setActiveTab(!isDataEntryUser ? 'penalties' : 'report_11');
-    } else if (!isStrictAdmin && (activeTab === 'admin' || activeTab === 'forecast')) {
+    } else if (!isStrictAdmin && (activeTab === 'admin' || activeTab === 'forecast' || activeTab === 'additional_target')) {
       setActiveTab(!isDataEntryUser ? 'penalties' : 'report_11');
     }
   }, [isSauceUser, currentUser?.isAdmin, isStrictAdmin, isDataEntryUser, activeTab, setActiveTab]);
 
   const handleTabChange = (tab: string) => {
-    if (!currentUser?.isAdmin && (tab === 'old_invoices' || tab === 'admin' || tab === 'forecast')) {
+    if (!currentUser?.isAdmin && (tab === 'old_invoices' || tab === 'admin' || tab === 'forecast' || tab === 'additional_target')) {
       return;
     }
-    if (!isStrictAdmin && (tab === 'admin' || tab === 'forecast')) {
+    if (!isStrictAdmin && (tab === 'admin' || tab === 'forecast' || tab === 'additional_target')) {
       return;
     }
     setIsLoading(true);
@@ -1019,8 +1019,8 @@ const MainAppContent: React.FC = () => {
             </button>
           )}
 
-          {/* SAUCES / ADDITIONAL TARGET TAB (الصلصات) - AFTER FORECAST */}
-          {!isSauceUser && (
+          {/* ADDITIONAL TARGET TAB (الاضافي) - STRICTLY ADMIN ONLY */}
+          {isStrictAdmin && (
             <button
               onClick={() => handleTabChange('additional_target')}
               onMouseEnter={() => prefetchModule(() => import('./components/AdditionalTargetScreen'))}
@@ -1223,7 +1223,7 @@ const MainAppContent: React.FC = () => {
                 {activeTab === 'routes' && <RoutesScreen />}
 
                 {activeTab === 'report_11' && <Report11Screen />}
-                {activeTab === 'additional_target' && !isSauceUser && <AdditionalTargetScreen />}
+                {activeTab === 'additional_target' && isStrictAdmin && <AdditionalTargetScreen />}
                 {activeTab === 'products' && <ProductsScreen />}
                 {activeTab === 'returns' && <ReturnsScreen />}
                 {activeTab === 'penalties' && <PenaltiesScreen />}

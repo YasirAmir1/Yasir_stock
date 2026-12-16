@@ -189,7 +189,7 @@ export const FIXED_DELEGATE_PHONES: Record<string, string> = {
   '60042244': '07722209322',
   'bkrkala': '07722209322',
 
-  'صباح فرحان': '07759228689',
+  'محمود يوسف': '07759228689',
   '60040892': '07759228689',
   'sbhkala': '07759228689',
 
@@ -273,7 +273,7 @@ export const DEFAULT_DELEGATE_ACCOUNTS_ENTITIES: DelegateAccount[] = [
   { username: 'mohkala', password: '2222', delegateName: 'محمد جاسم', delegateCode: '60037329', phone: '07748172328', monthlyTargetKg: 1000, isAdmin: false },
   { username: 'bkrkala', password: '3333', delegateName: 'بكر بدران', delegateCode: '60042244', phone: '07722209322', monthlyTargetKg: 1000, isAdmin: false },
   { username: 'fslkala', password: '4444', delegateName: 'فيصل فؤاد', delegateCode: '60042245', phone: '07729268559', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'sbhkala', password: '6666', delegateName: 'صباح فرحان', delegateCode: '60040892', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'sbhkala', password: '6666', delegateName: 'محمود يوسف', delegateCode: '60040892', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
   { username: 'rafatdata', password: '10001', delegateName: 'رأفت جمال', monthlyTargetKg: 0, isAdmin: true, role: 'dataEntry' },
   { username: 'mohammedsauce', password: 'm12343', delegateName: 'محمد الصلصات', monthlyTargetKg: 0, isAdmin: false, role: 'sauceOnly' },
 ];
@@ -284,11 +284,16 @@ const DELEGATE_NAME_MAP: Record<string, string> = {
   'مندوب 3': 'محمد جاسم',
   'مندوب 4': 'بكر بدران',
   'مندوب 5': 'فيصل فؤاد',
-  'مندوب 6': 'صباح فرحان',
+  'مندوب 6': 'محمود يوسف',
+  'صباح فرحان': 'محمود يوسف',
 };
 
-const mapDelegateName = (name: string): string => {
-  return DELEGATE_NAME_MAP[name] || name;
+export const mapDelegateName = (name?: string | null): string => {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return '';
+  if (DELEGATE_NAME_MAP[trimmed]) return DELEGATE_NAME_MAP[trimmed];
+  if (normalizeArabicText(trimmed) === 'صباح فرحان') return 'محمود يوسف';
+  return trimmed;
 };
 
 export const isExcludedReportDelegate = (name?: string | null): boolean => {
@@ -533,7 +538,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const mappedName = mapDelegateName(parsed.name);
         const normalizedCode =
           String(parsed.username || '').trim().toLowerCase() === 'sbhkala' ||
-          mappedName === 'صباح فرحان'
+          mappedName === 'محمود يوسف'
             ? '60040892'
             : parsed.delegateCode;
         const normalizedUser = {
@@ -683,11 +688,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((r: any) =>
-            normalizeArabicText(r?.delegateName) === 'صباح فرحان'
-              ? { ...r, delegateCode: '60040892' }
-              : r
-          );
+          return parsed.map((r: any) => {
+            const mappedDel = mapDelegateName(r?.delegateName);
+            if (normalizeArabicText(mappedDel) === 'محمود يوسف') {
+              return { ...r, delegateName: 'محمود يوسف', delegateCode: r.delegateCode || '60040892' };
+            }
+            return mappedDel !== r?.delegateName ? { ...r, delegateName: mappedDel } : r;
+          });
         }
       }
     } catch {}
@@ -1215,7 +1222,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               customerCode: String(data.customerCode || '').trim(),
               customerAddress: String(data.customerAddress || '').trim(),
               customerPhone: data.customerPhone ? String(data.customerPhone).trim() : '',
-              delegateName: String(data.delegateName || '').trim(),
+              delegateName: mapDelegateName(String(data.delegateName || '').trim()),
               delegateCode: String(data.delegateCode || '').trim(),
               path: String(data.path || '').trim(),
               customerType: data.customerType || 'مفرد',
@@ -1357,8 +1364,9 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           snapshot.forEach((docSnap: any) => {
             const data = docSnap.data() as Report11CategoryTarget;
             if (data && data.delegateName && data.categoryName) {
-              const item: Report11CategoryTarget = { ...data, id: docSnap.id };
-              const key = `${normalizeArabicText(data.delegateName)}__${normCat(data.categoryName)}`;
+              const mappedDelName = mapDelegateName(data.delegateName);
+              const item: Report11CategoryTarget = { ...data, delegateName: mappedDelName, id: docSnap.id };
+              const key = `${normalizeArabicText(mappedDelName)}__${normCat(data.categoryName)}`;
               const existing = dedupedMap.get(key);
               if (!existing) {
                 dedupedMap.set(key, item);
@@ -4600,7 +4608,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const loadedArchive: SalesEntry[] = [];
           snap.forEach((docSnap) => {
             const raw = docSnap.data() as SalesEntry;
-            const entry = { ...raw, id: raw?.id || docSnap.id } as SalesEntry;
+            const entry = {
+              ...raw,
+              delegateName: mapDelegateName(raw?.delegateName),
+              id: raw?.id || docSnap.id,
+            } as SalesEntry;
             if (entry.id) {
               archiveMap.set(entry.id, entry);
               loadedArchive.push(entry);
@@ -4651,7 +4663,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 const docSnap = docs[idx];
                 const data = docSnap.data() as SalesEntry;
                 if (data && data.id) {
-                  entriesMap.set(data.id, data);
+                  entriesMap.set(data.id, { ...data, delegateName: mapDelegateName(data.delegateName) });
                 }
               }
 
@@ -4675,7 +4687,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             docs.forEach((docSnap: any) => {
               const data = docSnap.data() as SalesEntry;
               if (data && data.id) {
-                entriesMap.set(data.id, data);
+                entriesMap.set(data.id, { ...data, delegateName: mapDelegateName(data.delegateName) });
               }
             });
             const allArr = Array.from(entriesMap.values());
@@ -4809,13 +4821,18 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         snapshot.forEach((docSnap: any) => {
           const data = docSnap.data() as DelegateAccount;
           if (data && data.username) {
-            const normName = normalizeArabicText(data.delegateName);
-            if (normName.includes('شرقاط') || data.username.trim().toLowerCase() === 'del6') {
+            const rawNorm = normalizeArabicText(data.delegateName);
+            if (rawNorm.includes('شرقاط') || data.username.trim().toLowerCase() === 'del6') {
               return;
             }
-            const fixedPhone = getFixedDelegatePhone(data.delegateName, data.delegateCode, data.username);
+            const mappedDelName = mapDelegateName(data.delegateName);
+            if (rawNorm === 'صباح فرحان' && mappedDelName === 'محمود يوسف') {
+              setDoc(docSnap.ref, { delegateName: 'محمود يوسف' }, { merge: true }).catch(() => {});
+            }
+            const fixedPhone = getFixedDelegatePhone(mappedDelName, data.delegateCode, data.username);
             accs.push({
               ...data,
+              delegateName: mappedDelName,
               phone: fixedPhone || data.phone,
             });
           }
@@ -4865,6 +4882,132 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => unsubAccounts();
   }, [isFirestoreQuotaExceeded]);
 
+  // 1.5 One-time guarded Firestore migration: replace صباح فرحان with محمود يوسف across all collections
+  useEffect(() => {
+    if (isFirestoreQuotaExceeded || isGlobalQuotaExceeded()) return;
+    try {
+      if (localStorage.getItem('migration_sabah_to_mahmoud_v1') === 'done') return;
+    } catch {}
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const sentinelRef = doc(db, 'app_settings', 'migration_sabah_to_mahmoud_v1');
+        const sentinelSnap = await getDoc(sentinelRef);
+        if (sentinelSnap.exists() && sentinelSnap.data()?.done === true) {
+          try { localStorage.setItem('migration_sabah_to_mahmoud_v1', 'done'); } catch {}
+          return;
+        }
+        if (cancelled) return;
+
+        const oldName = 'صباح فرحان';
+        const newName = 'محمود يوسف';
+        const collectionsWithDelegateName = [
+          'delegate_accounts',
+          'routes',
+          'delegate_targets',
+          'report11_targets',
+          'sales_entries',
+          'sales_entries_archive',
+          'target_locks',
+          'additional_targets_delegates',
+          'additional_target_uploaded_sales',
+          'additional_target_willie_uploaded_sales',
+          'product_customer_targets',
+          'monthly_delegate_returns',
+          'monthly_delegate_shop_returns',
+          'delegate_penalties',
+          'delegate_evaluation_points',
+          'evaluation_alerts_log',
+          'daily_evaluations',
+          'daily_sales_completion',
+          'delegate_custom_lock_times',
+          'debts',
+          'unlocked_debts',
+          'damaged_products',
+          'customer_info_notes',
+          'rep_shop_locations',
+          'new_customer_definitions',
+          'unsuccessful_visits',
+          'protein_product_requests',
+          'delegate_alerts',
+          'delegate_notes',
+          'delegate_notification_reads',
+        ];
+
+        const pendingUpdates: Array<{ ref: any; patch: Record<string, any> }> = [];
+        const seenPaths = new Set<string>();
+        const queueUpdate = (ref: any, patch: Record<string, any>) => {
+          if (!ref?.path || seenPaths.has(ref.path)) return;
+          seenPaths.add(ref.path);
+          pendingUpdates.push({ ref, patch });
+        };
+
+        await Promise.all([
+          ...collectionsWithDelegateName.map(async (colName) => {
+            try {
+              const snap = await getDocs(query(collection(db, colName), where('delegateName', '==', oldName)));
+              snap.forEach((d) => queueUpdate(d.ref, { delegateName: newName }));
+            } catch {}
+          }),
+          (async () => {
+            try {
+              const snap = await getDocs(query(collection(db, 'routes'), where('delegateCode', '==', '60040892')));
+              snap.forEach((d) => {
+                if (normalizeArabicText(d.data()?.delegateName) === oldName) {
+                  queueUpdate(d.ref, { delegateName: newName });
+                }
+              });
+            } catch {}
+          })(),
+          (async () => {
+            try {
+              const snap = await getDocs(query(collection(db, 'rep_live_locations'), where('rep_name', '==', oldName)));
+              snap.forEach((d) => queueUpdate(d.ref, { rep_name: newName }));
+            } catch {}
+          })(),
+          (async () => {
+            try {
+              const snap = await getDocs(query(collection(db, 'delegate_custom_lock_times'), where('delegate', '==', oldName)));
+              snap.forEach((d) => queueUpdate(d.ref, { delegate: newName, delegateName: newName }));
+            } catch {}
+          })(),
+          (async () => {
+            try {
+              const accRef = doc(db, 'delegate_accounts', 'sbhkala');
+              const accSnap = await getDoc(accRef);
+              if (accSnap.exists() && normalizeArabicText(accSnap.data()?.delegateName) === oldName) {
+                queueUpdate(accRef, { delegateName: newName });
+              }
+            } catch {}
+          })(),
+        ]);
+
+        if (cancelled) return;
+
+        for (let i = 0; i < pendingUpdates.length; i += 400) {
+          const chunk = pendingUpdates.slice(i, i + 400);
+          const batch = writeBatch(db);
+          chunk.forEach(({ ref, patch }) => batch.set(ref, patch, { merge: true }));
+          await batch.commit();
+        }
+
+        await setDoc(
+          sentinelRef,
+          { done: true, updatedCount: pendingUpdates.length, migratedAt: new Date().toISOString() },
+          { merge: true }
+        );
+        try { localStorage.setItem('migration_sabah_to_mahmoud_v1', 'done'); } catch {}
+      } catch (err) {
+        console.warn('Migration صباح فرحان -> محمود يوسف skipped/deferred:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isFirestoreQuotaExceeded]);
+
   // 2. Independent listener for targets and locks (depends only on user role/name, not date/delegate)
   useEffect(() => {
     if (isFirestoreQuotaExceeded) return;
@@ -4890,7 +5033,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         snapshot.forEach((doc: any) => {
           const data = doc.data() as DelegateTarget;
           if (data) {
-            targets.push({ ...data, id: doc.id });
+            targets.push({ ...data, delegateName: mapDelegateName(data.delegateName), id: doc.id });
           }
         });
         setDelegateTargets(targets);
@@ -4920,7 +5063,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const locks: Record<string, number> = {};
         snapshot.forEach((docSnap: any) => {
           const data = docSnap.data();
-          const delName = data.delegateName || docSnap.id;
+          const delName = mapDelegateName(data.delegateName || docSnap.id);
           if (delName && data.lockTimestamp) {
             locks[delName] = Number(data.lockTimestamp);
           }
@@ -4976,7 +5119,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         snapshot.forEach((doc: any) => {
           const data = doc.data() as SalesEntry;
           if (data && data.id) {
-            entriesMap.set(data.id, data);
+            entriesMap.set(data.id, { ...data, delegateName: mapDelegateName(data.delegateName) });
           }
         });
         const pending = getPendingQueue();
@@ -5986,14 +6129,14 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         archiveSnap.forEach((docSnap) => {
           const data = docSnap.data() as SalesEntry;
           if (data && data.id) {
-            incomingMap.set(data.id, data);
+            incomingMap.set(data.id, { ...data, delegateName: mapDelegateName(data.delegateName) });
           }
         });
       }
       salesSnap.forEach((docSnap) => {
         const data = docSnap.data() as SalesEntry;
         if (data && data.id) {
-          incomingMap.set(data.id, data);
+          incomingMap.set(data.id, { ...data, delegateName: mapDelegateName(data.delegateName) });
         }
       });
 
@@ -6033,7 +6176,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const incomingTargets: DelegateTarget[] = [];
       targetsSnap.forEach((docSnap) => {
         const data = docSnap.data() as DelegateTarget;
-        if (data) incomingTargets.push({ ...data, id: docSnap.id });
+        if (data) incomingTargets.push({ ...data, delegateName: mapDelegateName(data.delegateName), id: docSnap.id });
       });
       setDelegateTargets(incomingTargets);
       try {
@@ -6054,7 +6197,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const incomingLocks: Record<string, number> = {};
       locksSnap.forEach((docSnap) => {
         const data = docSnap.data();
-        const delName = data.delegateName || docSnap.id;
+        const delName = mapDelegateName(data.delegateName || docSnap.id);
         if (delName && data.lockTimestamp) {
           incomingLocks[delName] = Number(data.lockTimestamp);
         }
@@ -6074,7 +6217,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (normName.includes('شرقاط') || data.username.trim().toLowerCase() === 'del6') {
             return;
           }
-          accs.push(data);
+          const mappedDel = mapDelegateName(data.delegateName);
+          accs.push({ ...data, delegateName: mappedDel });
         }
       });
       if (accs.length > 0) {

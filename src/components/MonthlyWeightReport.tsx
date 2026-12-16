@@ -143,7 +143,7 @@ export const MonthlyWeightReport: React.FC<{
   };
 
   const monthlyWeightReportData = useMemo(() => {
-    const TARGET_DELEGATES = ["خلدون جمال", "ناجي خلف", "محمد جاسم", "بكر بدران", "فيصل فؤاد", "صباح فرحان"];
+    const TARGET_DELEGATES = ["خلدون جمال", "ناجي خلف", "محمد جاسم", "بكر بدران", "فيصل فؤاد", "محمود يوسف"];
     return TARGET_DELEGATES.map(del => {
       const delCategories = monthlyItemTargets.filter(t => normalizeText(t.delegateName) === normalizeText(del));
       const delDailyTargets = delegateTargets.filter(t => normalizeText(t.delegateName) === normalizeText(del));

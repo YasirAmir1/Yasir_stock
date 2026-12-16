@@ -62,7 +62,8 @@ const DELEGATE_NAME_MAP: Record<string, string> = {
   'مندوب 3': 'محمد جاسم',
   'مندوب 4': 'بكر بدران',
   'مندوب 5': 'فيصل فؤاد',
-  'مندوب 6': 'صباح فرحان',
+  'مندوب 6': 'محمود يوسف',
+  'صباح فرحان': 'محمود يوسف',
   'مندوب 7': 'مندوب عام 1',
   'مندوب 8': 'مندوب عام 2',
 };
@@ -384,7 +385,7 @@ export const ItemTrackingScreen: React.FC = () => {
     'محمد جاسم',
     'بكر بدران',
     'فيصل فؤاد',
-    'صباح فرحان'
+    'محمود يوسف'
   ];
 
   // Combined all sales source entries (prioritizing allSalesEntries which contains historical and current dates)

@@ -64,6 +64,8 @@ import {
   Loader2
 } from 'lucide-react';
 import logoImg from '../assets/images/logo.png';
+import { SalesCoverageReportSection } from './SalesCoverageReportSection';
+import { getEffectiveRouteDay } from '../utils/routeUtils';
 
 // The exact 15 categories required by the user
 export const REPORT_11_CATEGORIES = [
@@ -678,7 +680,8 @@ export const Report11Screen: React.FC = () => {
     isDarkMode,
     setUserMessage,
     addToast,
-    refreshAllData
+    refreshAllData,
+    routes = []
   } = useSales();
 
   const printRef = useRef<HTMLDivElement>(null);
@@ -1085,7 +1088,7 @@ export const Report11Screen: React.FC = () => {
       d => d !== 'الكل' && d !== 'الأدمن' && d !== 'رأفت جمال' && !d.toLowerCase().includes('sauce') && !d.includes('مندوب عام 1') && !d.includes('مندوب عام 2') && !normalizeArabic(d).includes('شرقاط')
     );
     // Guarantee the standard delegates always exist (excluding شرقاط)
-    const standard = ['بكر بدران', 'فيصل فؤاد', 'خلدون جمال', 'محمد جاسم', 'ناجي خلف', 'صباح فرحان'];
+    const standard = ['بكر بدران', 'فيصل فؤاد', 'خلدون جمال', 'محمد جاسم', 'ناجي خلف', 'محمود يوسف'];
     standard.forEach(s => {
       if (!list.includes(s) && !normalizeArabic(s).includes('شرقاط')) list.push(s);
     });
@@ -1716,8 +1719,22 @@ export const Report11Screen: React.FC = () => {
     };
   }, [delegateNamesList, unifiedStats]);
 
-  // 4. Total Delegate Daily Report Metrics (عدد الفواتير، وزن المبيعات اليومي، الهدف اليومي، والنسبة)
+  const todayDayName = useMemo(() => {
+    try {
+      const [y, m, d] = todayDateString.split('-').map(Number);
+      const dateObj = new Date(y, m - 1, d);
+      const dayIndex = dateObj.getDay();
+      const ARABIC_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+      return ARABIC_DAYS[dayIndex] || '';
+    } catch {
+      return '';
+    }
+  }, [todayDateString]);
+
+  // 4. Total Delegate Daily Report Metrics (عدد الفواتير، وزن المبيعات اليومي، الهدف اليومي، والنسبة، ومحلات المسار والمتبقي)
   const delegateDailySummaryList = useMemo(() => {
+    const normTodayDay = normalizeArabic(todayDayName);
+
     return delegateNamesList.map(name => {
       const delTable = getDelegateTableData(name);
       const b = unifiedStats.delegatesBreakdown[name];
@@ -1728,6 +1745,27 @@ export const Report11Screen: React.FC = () => {
       const isAchieved = dailyTarget <= 0 || dailySalesWeight >= dailyTarget;
       const remaining = Math.max(0, dailyTarget - dailySalesWeight);
 
+      // Route shops calculation for this delegate today
+      const normDel = normalizeArabic(name);
+      const delegateTodayRoutes = routes.filter(r => {
+        const rDel = normalizeArabic(r.delegateName || (r as any).delegate || '');
+        const rCode = normalizeArabic(r.delegateCode || '');
+        const isDelMatch = rDel === normDel || rDel.includes(normDel) || normDel.includes(rDel) || (rCode && rCode === normDel);
+        if (!isDelMatch) return false;
+
+        const effDay = normalizeArabic(getEffectiveRouteDay(r) || r.path || '');
+        if (!effDay) return false;
+        return effDay.includes(normTodayDay) || normTodayDay.includes(effDay);
+      });
+
+      const seenShops = new Set<string>();
+      delegateTodayRoutes.forEach(r => {
+        const key = r.customerCode ? `code_${r.customerCode.trim()}` : `name_${normalizeArabic(r.customerName || r.id)}`;
+        seenShops.add(key);
+      });
+      const routeShopsCount = seenShops.size > 0 ? seenShops.size : delegateTodayRoutes.length;
+      const remainingRouteShops = Math.max(0, routeShopsCount - invoiceCount);
+
       return {
         name,
         invoiceCount,
@@ -1735,10 +1773,12 @@ export const Report11Screen: React.FC = () => {
         dailyTarget,
         pct,
         isAchieved,
-        remaining
+        remaining,
+        routeShopsCount,
+        remainingRouteShops
       };
     }).sort((a, b) => b.dailySalesWeight - a.dailySalesWeight);
-  }, [delegateNamesList, getDelegateTableData, unifiedStats]);
+  }, [delegateNamesList, getDelegateTableData, unifiedStats, routes, todayDayName]);
 
   // Scoped metrics for Comprehensive Daily Sales Report KPI cards (branch totals for admin/all, selected delegate when picked, or personal metrics for delegates)
   const comprehensiveSummaryMetrics = useMemo(() => {
@@ -1829,6 +1869,8 @@ export const Report11Screen: React.FC = () => {
     const pct = supervisorTableData.totals.totalDailyPct;
     const isAchieved = dailyTarget <= 0 || dailySalesWeight >= dailyTarget;
     const remaining = Math.max(0, dailyTarget - dailySalesWeight);
+    const routeShopsCount = delegateDailySummaryList.reduce((s, d) => s + (d.routeShopsCount || 0), 0);
+    const remainingRouteShops = delegateDailySummaryList.reduce((s, d) => s + (d.remainingRouteShops || 0), 0);
 
     return {
       name: 'الإجمالي العام للمندوبين',
@@ -1837,7 +1879,9 @@ export const Report11Screen: React.FC = () => {
       dailyTarget,
       pct,
       isAchieved,
-      remaining
+      remaining,
+      routeShopsCount,
+      remainingRouteShops
     };
   }, [delegateDailySummaryList, supervisorTableData]);
 
@@ -5418,6 +5462,26 @@ export const Report11Screen: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Sales Coverage Daily & Monthly Report Section */}
+      <SalesCoverageReportSection
+        delegateNamesList={delegateNamesList}
+        salesPool={salesPool}
+        allSalesEntries={allSalesEntries}
+        salesEntries={salesEntries}
+        productsList={productsList}
+        getDelegateTableData={getDelegateTableData}
+        matchSalesEntryToReport11Category={matchSalesEntryToReport11Category}
+        isAdmin={isAdmin}
+        isDataEntry={isDataEntry}
+        currentUser={currentUser}
+        isSpecificDelegateView={isSpecificDelegateView}
+        activeDelegate={activeDelegate}
+        isDarkMode={isDarkMode}
+        isDelegateCompleted={isDelegateCompleted}
+        workingDaysInMonth={Number(config.workingDays) || 26}
+        todayDateString={todayDateString}
+      />
 
       {/* Hidden File Inputs */}
       <input

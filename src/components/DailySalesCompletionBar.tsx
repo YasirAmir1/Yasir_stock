@@ -471,7 +471,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
   const triggerAutoCompletionAll = async () => {
     try {
       const today = new Date().toISOString().split('T')[0];
-      const standardDelegates = ['بكر بدران', 'فيصل فؤاد', 'خلدون جمال', 'محمد جاسم', 'ناجي خلف', 'صباح فرحان'];
+      const standardDelegates = ['بكر بدران', 'فيصل فؤاد', 'خلدون جمال', 'محمد جاسم', 'ناجي خلف', 'محمود يوسف'];
       const allDelegatesToComplete = new Set<string>([
         ...delegatesList.filter(d => d && d !== 'الكل' && d !== 'الأدمن' && !d.includes('شرقاط')),
         ...standardDelegates
@@ -856,7 +856,8 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
       'مندوب 3': 'محمد جاسم',
       'مندوب 4': 'بكر بدران',
       'مندوب 5': 'فيصل فؤاد',
-      'مندوب 6': 'صباح فرحان',
+      'مندوب 6': 'محمود يوسف',
+      'صباح فرحان': 'محمود يوسف',
       'مندوب 7': 'مندوب عام 1',
       'مندوب 8': 'مندوب عام 2',
     };
