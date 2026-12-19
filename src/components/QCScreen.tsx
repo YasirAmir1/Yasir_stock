@@ -520,13 +520,7 @@ export const QCScreen: React.FC = () => {
         <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
-            onClick={() => {
-              if (!isAdminOrDataEntryViewer) {
-                setPendingCompIntroType('expired');
-              } else {
-                setShowExpiredRequestModal(true);
-              }
-            }}
+            onClick={() => setPendingCompIntroType('expired')}
             className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10.5px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
           >
@@ -536,13 +530,7 @@ export const QCScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
-              if (!isAdminOrDataEntryViewer) {
-                setPendingCompIntroType('protein');
-              } else {
-                setShowProteinRequestModal(true);
-              }
-            }}
+            onClick={() => setPendingCompIntroType('protein')}
             className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[10.5px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             title="إرسال طلب تعويض بروتين أو منتج جديد"
           >
@@ -706,7 +694,7 @@ export const QCScreen: React.FC = () => {
                       }`}
                     />
                     <span>
-                      يُرسل الطلب مباشرةً للإدارة وتستطيع متابعة حالته من صفحة التعويضات (تم ارسال ايميل به / تم التعويض / رفض).
+                      يُرسل الطلب مباشرةً للإدارة وتستطيع متابعة حالته من صفحة التعويضات (مراجعة الادارة / تم ارسال ايميل به / تم التعويض / رفض).
                     </span>
                   </li>
                   <li className="flex items-start gap-1.5">

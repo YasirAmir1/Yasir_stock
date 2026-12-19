@@ -279,6 +279,14 @@ export const RoutesScreen: React.FC = () => {
   // Today's route pending compensation/expiry alert (shown on every entry for Admin & Data Entry)
   const [dismissedTodayCompAlert, setDismissedTodayCompAlert] = useState<boolean>(false);
 
+  useEffect(() => {
+    const handleRoutesTabActivated = () => {
+      setDismissedTodayCompAlert(false);
+    };
+    window.addEventListener('routes-tab-activated', handleRoutesTabActivated);
+    return () => window.removeEventListener('routes-tab-activated', handleRoutesTabActivated);
+  }, []);
+
   // Unsuccessful Visits (زيارات غير ناجحة) state & modals
   const [unsuccessfulVisits, setUnsuccessfulVisits] = useState<UnsuccessfulVisit[]>([]);
   const [customerVisitModalRoute, setCustomerVisitModalRoute] = useState<RouteItem | null>(null);
@@ -379,7 +387,7 @@ export const RoutesScreen: React.FC = () => {
 
   useEffect(() => {
     const canViewAdminCompAlert = Boolean(
-      (currentUser?.isAdmin || currentUser?.role === 'admin' || isDataEntry) &&
+      (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن' || isDataEntry) &&
         currentUser?.role !== 'delegate' &&
         currentUser?.role !== 'sauceOnly' &&
         currentUser?.username?.toLowerCase() !== 'mohammedsauce'
@@ -390,11 +398,10 @@ export const RoutesScreen: React.FC = () => {
     }
     const qProtein = query(
       collection(db, 'protein_product_requests'),
-      orderBy('timestamp', 'desc'),
-      limit(60)
+      where('status', 'in', ['pending', 'admin_review'])
     );
     const unsubProteinReqs = sharedOnSnapshot(
-      'col:protein_product_requests:limit_60',
+      'col:protein_product_requests:unresolved',
       qProtein,
       (snap: any) => {
         const loaded: ProteinProductRequest[] = [];
@@ -411,11 +418,11 @@ export const RoutesScreen: React.FC = () => {
       'RoutesScreen-protein-product-requests'
     );
     return () => unsubProteinReqs();
-  }, [currentUser?.isAdmin, currentUser?.role, currentUser?.username, isDataEntry]);
+  }, [currentUser?.isAdmin, currentUser?.role, currentUser?.name, currentUser?.username, isDataEntry]);
 
   useEffect(() => {
     const canViewAdminCompAlert = Boolean(
-      (currentUser?.isAdmin || currentUser?.role === 'admin' || isDataEntry) &&
+      (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن' || isDataEntry) &&
         currentUser?.role !== 'delegate' &&
         currentUser?.role !== 'sauceOnly' &&
         currentUser?.username?.toLowerCase() !== 'mohammedsauce'
@@ -426,11 +433,10 @@ export const RoutesScreen: React.FC = () => {
     }
     const qExpired = query(
       collection(db, 'expired_product_requests'),
-      orderBy('timestamp', 'desc'),
-      limit(60)
+      where('status', 'in', ['pending', 'admin_review'])
     );
     const unsubExpiredReqs = sharedOnSnapshot(
-      'col:expired_product_requests:limit_60',
+      'col:expired_product_requests:unresolved',
       qExpired,
       (snap: any) => {
         const loaded: ExpiredProductRequest[] = [];
@@ -447,7 +453,7 @@ export const RoutesScreen: React.FC = () => {
       'RoutesScreen-expired-product-requests'
     );
     return () => unsubExpiredReqs();
-  }, [currentUser?.isAdmin, currentUser?.role, currentUser?.username, isDataEntry]);
+  }, [currentUser?.isAdmin, currentUser?.role, currentUser?.name, currentUser?.username, isDataEntry]);
 
   // Firestore real-time listener for unsuccessful visits
   useEffect(() => {
@@ -2593,19 +2599,22 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
   }, [completedDelegates]);
 
   const isAdminOrDataEntryViewer = Boolean(
-    (currentUser?.isAdmin || currentUser?.role === 'admin' || isDataEntry) &&
+    (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن' || isDataEntry) &&
       currentUser?.role !== 'delegate' &&
       currentUser?.role !== 'sauceOnly' &&
       currentUser?.username?.toLowerCase() !== 'mohammedsauce'
   );
 
-  // Shops on TODAY's route that have pending (unapproved) Protein Compensation or Expiry requests.
-  // Appears as an alert every time Admin / Data Entry opens the Routes page.
-  // Once approved/compensated/rejected below, the request leaves this alert immediately while staying in the tables below.
+  // Shops on TODAY's route that have pending or admin_review Protein Compensation or Expiry requests.
+  // Appears as an alert every time Admin / Data Entry opens the Routes page regardless of Compensation page pagination.
+  // Once marked "تم ارسال ايميل به" (approved), "تم التعويض" (compensated), or "رفض" (rejected), the request leaves this alert immediately.
   const todayRoutePendingCompShops = useMemo(() => {
     if (!isAdminOrDataEntryViewer || routes.length === 0) return [];
     const normTodayDay = normalizeArabic(routeDayInfo.todayDayName);
     if (!normTodayDay) return [];
+
+    const normCode = (val?: string | number | null) =>
+      normalizeArabic(parseArabicDigits(String(val ?? '')).trim().replace(/\.0+$/, ''));
 
     const todayByCode = new Set<string>();
     const todayByNameAndDelName = new Set<string>();
@@ -2617,10 +2626,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       if (!effDay || (!effDay.includes(normTodayDay) && !normTodayDay.includes(effDay))) {
         return;
       }
-      const cCode = normalizeArabic(r.customerCode);
+      const cCode = normCode(r.customerCode);
       const cName = normalizeArabic(r.customerName);
-      const dName = normalizeArabic(r.delegateName);
-      const dCode = normalizeArabic(r.delegateCode);
+      const dName = normalizeArabic(mapDelegateName(String(r.delegateName || '')));
+      const dCode = normCode(r.delegateCode);
 
       if (cCode) todayByCode.add(cCode);
       if (cName) {
@@ -2636,10 +2645,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       delegateName?: string;
       delegateCode?: string;
     }): boolean => {
-      const cCode = normalizeArabic(item.customerCode);
+      const cCode = normCode(item.customerCode);
       const cName = normalizeArabic(item.shopName);
-      const dName = normalizeArabic(item.delegateName);
-      const dCode = normalizeArabic(item.delegateCode);
+      const dName = normalizeArabic(mapDelegateName(String(item.delegateName || '')));
+      const dCode = normCode(item.delegateCode);
 
       if (cCode && todayByCode.has(cCode)) return true;
       if (cName && dCode && todayByNameAndDelCode.has(`${cName}::${dCode}`)) return true;
@@ -2651,6 +2660,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     type PendingCompItem = {
       id: string;
       kind: 'protein' | 'expired';
+      status: 'pending' | 'admin_review';
       productName: string;
       pieceCount?: number;
       shopName: string;
@@ -2676,20 +2686,22 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       req: ProteinProductRequest | ExpiredProductRequest,
       kind: 'protein' | 'expired'
     ) => {
-      if (req.status && req.status !== 'pending') return;
+      const reqStatus = req.status || 'pending';
+      if (reqStatus !== 'pending' && reqStatus !== 'admin_review') return;
       if (!isShopOnTodayRoute(req)) return;
 
       const cCode = String(req.customerCode || '').trim();
       const sName = String(req.shopName || '').trim();
       const dName = String(req.delegateName || '').trim();
       const key = cCode
-        ? `code::${normalizeArabic(cCode)}`
+        ? `code::${normCode(cCode)}`
         : `name::${normalizeArabic(sName)}::${normalizeArabic(dName)}`;
 
       const existing = grouped.get(key);
       const entry: PendingCompItem = {
         id: `${kind}_${req.id}`,
         kind,
+        status: reqStatus,
         productName: req.productName || '',
         pieceCount: req.pieceCount,
         shopName: sName,
@@ -5149,13 +5161,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           {/* Expired Products (اكسباير - زبائن المفرد فقط) Button */}
           <button
             type="button"
-            onClick={() => {
-              if (!isAdminOrDataEntryViewer) {
-                setPendingCompIntroType('expired');
-              } else {
-                setShowExpiredRequestModal(true);
-              }
-            }}
+            onClick={() => setPendingCompIntroType('expired')}
             className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
           >
@@ -5166,13 +5172,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           {/* Protein Compensation (تعويض بروتين) Button */}
           <button
             type="button"
-            onClick={() => {
-              if (!isAdminOrDataEntryViewer) {
-                setPendingCompIntroType('protein');
-              } else {
-                setShowProteinRequestModal(true);
-              }
-            }}
+            onClick={() => setPendingCompIntroType('protein')}
             className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             title="إرسال طلب تعويض بروتين أو منتج جديد"
           >
@@ -8523,7 +8523,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                       )}
                       {shop.hasExpired && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/15 text-rose-800 dark:text-rose-200 border border-rose-500/30">
-                          اكسباير
+                          تعويض اكسباير
                         </span>
                       )}
                     </div>
@@ -8542,9 +8542,18 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                         <span className="truncate">
                           • {it.productName}
                         </span>
-                        <span className="shrink-0 text-[10px] font-black text-amber-700 dark:text-amber-300">
-                          {it.pieceCount && it.pieceCount > 0 ? `${it.pieceCount} قطعة` : ''}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {it.status === 'admin_review' && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                              مراجعة الادارة
+                            </span>
+                          )}
+                          {it.pieceCount && it.pieceCount > 0 ? (
+                            <span className="text-[10px] font-black text-amber-700 dark:text-amber-300">
+                              {it.pieceCount} قطعة
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -8681,7 +8690,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                       }`}
                     />
                     <span>
-                      يُرسل الطلب مباشرةً للإدارة وتستطيع متابعة حالته من صفحة التعويضات (تم ارسال ايميل به / تم التعويض / رفض).
+                      يُرسل الطلب مباشرةً للإدارة وتستطيع متابعة حالته من صفحة التعويضات (مراجعة الادارة / تم ارسال ايميل به / تم التعويض / رفض).
                     </span>
                   </li>
                   <li className="flex items-start gap-1.5">

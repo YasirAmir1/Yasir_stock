@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import {
   CheckCircle2,
@@ -8,7 +8,6 @@ import {
   Loader2,
   MailCheck,
   MapPin,
-  RefreshCw,
   Search,
   Sparkles,
   Store,
@@ -19,6 +18,8 @@ import {
   FileSpreadsheet,
   ZoomIn,
   Barcode,
+  AlertCircle,
+  Ban,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { db } from '../lib/firebase';
@@ -81,11 +82,31 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [delegateFilter, setDelegateFilter] = useState('');
-  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [updatingTarget, setUpdatingTarget] = useState<{ id: string; status: ProteinProductRequestStatus } | null>(null);
+  const [optimisticStatuses, setOptimisticStatuses] = useState<Record<string, ProteinProductRequestStatus>>({});
+  const [statusErrors, setStatusErrors] = useState<Record<string, string>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
+
+  // Clear optimistic status overrides once Firestore live snapshot reflects the updated status
+  useEffect(() => {
+    setOptimisticStatuses((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.length === 0) return prev;
+      let changed = false;
+      const next = { ...prev };
+      for (const id of keys) {
+        const match = requests.find((r) => r.id === id);
+        if (!match || match.status === prev[id]) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [requests]);
 
   // Multi-step export modal state for Admin / DataEntry
   const [showExportModal, setShowExportModal] = useState(false);
@@ -262,12 +283,24 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
     nextStatus: ProteinProductRequestStatus,
     reason?: string
   ) => {
-    if (!isAdminViewer || !rec.id || updatingStatusId) return;
-    setUpdatingStatusId(rec.id);
+    if (!isAdminViewer || !rec.id || updatingTarget?.id === rec.id) return;
+
+    const previousEffectiveStatus: ProteinProductRequestStatus =
+      optimisticStatuses[rec.id] || rec.status || 'pending';
+
+    // Reflect immediately in UI & clear any prior error for this card
+    setUpdatingTarget({ id: rec.id, status: nextStatus });
+    setOptimisticStatuses((prev) => ({ ...prev, [rec.id]: nextStatus }));
+    setStatusErrors((prev) => {
+      if (!prev[rec.id]) return prev;
+      const copy = { ...prev };
+      delete copy[rec.id];
+      return copy;
+    });
 
     const nowIso = new Date().toISOString();
     const reviewerName = currentDelegateName || 'الإدارة';
-    const trimmedReason = (reason || '').trim();
+    const trimmedReason = (reason ?? rec.rejectionReason ?? '').trim();
 
     const updatePayload: Record<string, any> = {
       status: nextStatus,
@@ -279,36 +312,49 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
     try {
       await updateDoc(doc(db, 'protein_product_requests', rec.id), updatePayload);
 
-      if (rejectingId === rec.id) {
+      if (nextStatus !== 'rejected' && rejectingId === rec.id) {
+        setRejectingId(null);
+        setRejectionReasonInput('');
+      } else if (nextStatus === 'rejected' && reason !== undefined) {
         setRejectingId(null);
         setRejectionReasonInput('');
       }
 
       const statusLabels: Record<ProteinProductRequestStatus, string> = {
         pending: 'قيد المراجعة',
+        admin_review: 'مراجعة الادارة',
         approved: 'تم ارسال ايميل به',
-        rejected: 'رفض ✕',
-        compensated: 'تم التعويض ✓',
+        compensated: 'تم تعويضه',
+        not_compensated: 'لم يتم تعويضه',
+        rejected: 'تم رفض الطلب',
       };
 
       try {
         const notifId = `protein_req_${rec.id}_${Date.now()}`;
         const notifTitle =
-          nextStatus === 'approved'
+          nextStatus === 'pending'
+            ? 'إعادة الطلب إلى قيد المراجعة (بروتين) ⏳'
+            : nextStatus === 'approved'
             ? 'تم ارسال ايميل به 📧'
             : nextStatus === 'compensated'
-            ? 'تم التعويض ✅'
+            ? 'تم تعويضه ✅'
+            : nextStatus === 'not_compensated'
+            ? 'لم يتم تعويضه ⚠️'
             : nextStatus === 'rejected'
-            ? 'تم رفض طلب البروتين ❌'
+            ? 'تم رفض الطلب ❌'
             : 'تحديث طلب البروتين ⏳';
 
         const piecesNote = rec.pieceCount && rec.pieceCount > 0 ? ` • عدد القطع: ${rec.pieceCount}` : '';
         const customerLabel = rec.customerCode ? `${rec.shopName} - كود ${rec.customerCode}` : rec.shopName;
         const notifText =
-          nextStatus === 'approved'
+          nextStatus === 'pending'
+            ? `طلب (${rec.productName}${rec.productCode ? ` - كود ${rec.productCode}` : ''}${piecesNote}) للزبون (${customerLabel}) الآن قيد المراجعة بواسطة (${reviewerName}).`
+            : nextStatus === 'approved'
             ? `تم ارسال ايميل به لطلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).`
             : nextStatus === 'compensated'
-            ? `تم التعويض لطلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).`
+            ? `تم تعويض طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).`
+            : nextStatus === 'not_compensated'
+            ? `تم تسجيل (لم يتم تعويضه) لطلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).`
             : `تم رفض طلب (${rec.productName} - كود ${rec.productCode}${piecesNote}) للزبون (${customerLabel}) بواسطة (${reviewerName}).${
                 trimmedReason ? `\nالسبب: ${trimmedReason}` : ''
               }`;
@@ -344,9 +390,21 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
       );
     } catch (err) {
       console.error('Error updating protein product request status:', err);
-      onNotify?.('خطأ', 'تعذر تحديث حالة الطلب.', 'info');
+      // Roll back optimistic UI state to previous status on failure
+      setOptimisticStatuses((prev) => {
+        const next = { ...prev };
+        if ((rec.status || 'pending') === previousEffectiveStatus) {
+          delete next[rec.id];
+        } else {
+          next[rec.id] = previousEffectiveStatus;
+        }
+        return next;
+      });
+      const errMsg = 'تعذر حفظ تحديث الحالة في قاعدة البيانات، تم التراجع للحالة السابقة.';
+      setStatusErrors((prev) => ({ ...prev, [rec.id]: errMsg }));
+      onNotify?.('فشل التحديث', errMsg, 'info');
     } finally {
-      setUpdatingStatusId(null);
+      setUpdatingTarget((prev) => (prev?.id === rec.id ? null : prev));
     }
   };
 
@@ -386,7 +444,7 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
             </h3>
             <p className="text-[10.5px] sm:text-xs text-slate-600 dark:text-slate-300 font-bold mt-0.5 leading-snug">
               {isAdminViewer
-                ? 'مراجعة طلبات تعويض بروتين المرسلة من المندوبين (تم ارسال ايميل به، تم التعويض، أو رفض).'
+                ? 'مراجعة طلبات تعويض بروتين المرسلة من المندوبين وتحديث حالتها مباشرة.'
                 : 'تظهر هنا طلباتك ومحلاتك التي أرسلتها فقط مع متابعة حالتها.'}
             </p>
           </div>
@@ -481,36 +539,48 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-3.5">
           {pagedRequests.map((rec) => {
-            const isApproved = rec.status === 'approved';
-            const isRejected = rec.status === 'rejected';
-            const isCompensated = rec.status === 'compensated';
-            const isUpdating = updatingStatusId === rec.id;
+            const effectiveStatus: ProteinProductRequestStatus =
+              optimisticStatuses[rec.id] || rec.status || 'pending';
+            const isPending = effectiveStatus === 'pending' || effectiveStatus === 'admin_review';
+            const isApproved = effectiveStatus === 'approved';
+            const isCompensated = effectiveStatus === 'compensated';
+            const isNotCompensated = effectiveStatus === 'not_compensated';
+            const isRejected = effectiveStatus === 'rejected';
+            const isUpdating = updatingTarget?.id === rec.id;
+            const updatingStatus = isUpdating ? updatingTarget?.status : null;
+            const statusError = statusErrors[rec.id];
             const isRejectingThis = rejectingId === rec.id;
             const isConfirmingDel = confirmDeleteId === rec.id;
 
             const accentBarClass = isCompensated
               ? 'bg-emerald-500'
               : isApproved
-              ? 'bg-sky-500'
+              ? 'bg-blue-600'
+              : isNotCompensated
+              ? 'bg-orange-500'
               : isRejected
-              ? 'bg-rose-500'
-              : 'bg-teal-500';
+              ? 'bg-rose-600'
+              : 'bg-amber-400';
 
             const cardSurfaceClass = isDarkMode
               ? isCompensated
                 ? 'bg-emerald-950/50 border-emerald-600/80 shadow-emerald-900/20'
                 : isApproved
-                ? 'bg-slate-800/95 border-sky-600/70'
+                ? 'bg-slate-800/95 border-blue-500/70'
+                : isNotCompensated
+                ? 'bg-slate-800/95 border-orange-500/70'
                 : isRejected
-                ? 'bg-slate-800/95 border-rose-700/60'
-                : 'bg-slate-800/95 border-slate-700/90'
+                ? 'bg-slate-800/95 border-rose-600/70'
+                : 'bg-slate-800/95 border-amber-500/50'
               : isCompensated
               ? 'bg-emerald-50/90 border-emerald-400 shadow-emerald-500/10'
               : isApproved
-              ? 'bg-white border-sky-300 shadow-sky-500/5'
+              ? 'bg-white border-blue-300 shadow-blue-500/5'
+              : isNotCompensated
+              ? 'bg-white border-orange-300 shadow-orange-500/5'
               : isRejected
-              ? 'bg-white border-rose-200 shadow-rose-500/5'
-              : 'bg-white border-slate-200/90';
+              ? 'bg-white border-rose-300 shadow-rose-500/5'
+              : 'bg-white border-amber-200/90';
 
             return (
               <div
@@ -551,18 +621,22 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                           isCompensated
                             ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/70 dark:text-emerald-200 dark:border-emerald-600'
                             : isApproved
-                            ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700/70'
+                            ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-700/70'
+                            : isNotCompensated
+                            ? 'bg-orange-50 text-orange-800 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-600/80'
                             : isRejected
                             ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-700/70'
-                            : 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/70 dark:text-teal-300 dark:border-teal-700/70'
+                            : 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-600/80'
                         }`}
                       >
                         {isCompensated
-                          ? 'تم التعويض ✓'
+                          ? 'تم تعويضه'
                           : isApproved
                           ? 'تم ارسال ايميل به'
+                          : isNotCompensated
+                          ? 'لم يتم تعويضه'
                           : isRejected
-                          ? 'رفض ✕'
+                          ? 'تم رفض الطلب'
                           : 'قيد المراجعة'}
                       </span>
 
@@ -715,28 +789,50 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                       <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
                       {formatEnglishDateTime(rec.timestamp || rec.createdAt, rec.dateString)}
                     </span>
-                    {rec.reviewedBy && (isApproved || isCompensated || isRejected) && (
+                    {rec.reviewedBy && (!isPending || rec.status === 'pending' || rec.status === 'admin_review') && (
                       <span className="text-[9px] sm:text-[9.5px] font-bold truncate max-w-[130px]">
                         بواسطة: {rec.reviewedBy}
                       </span>
                     )}
                   </div>
 
-                  {/* Admin Actions Bar */}
+                  {/* Admin Actions Bar - 5 Responsive Status Buttons */}
                   {isAdminViewer && (
-                    <div className="space-y-1">
-                      <div className="grid grid-cols-[1.45fr_1fr_0.75fr] gap-1 sm:gap-1.5">
+                    <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-700/60">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => handleUpdateStatus(rec, 'pending')}
+                          className={`flex-1 min-w-fit py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap border ${
+                            isPending
+                              ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-sm shadow-amber-500/25 ring-1 ring-amber-500/40'
+                              : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/25'
+                          }`}
+                        >
+                          {updatingStatus === 'pending' ? (
+                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          ) : (
+                            <Clock className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>قيد المراجعة</span>
+                        </button>
+
                         <button
                           type="button"
                           disabled={isUpdating}
                           onClick={() => handleUpdateStatus(rec, 'approved')}
-                          className={`py-1.5 px-1 rounded-lg sm:rounded-xl text-[9.5px] sm:text-[10.5px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 leading-tight ${
+                          className={`flex-1 min-w-fit py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap border ${
                             isApproved
-                              ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/25'
-                              : 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25'
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/25 ring-1 ring-blue-400/50'
+                              : 'bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/25'
                           }`}
                         >
-                          {isUpdating ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <MailCheck className="w-3 h-3 shrink-0" />}
+                          {updatingStatus === 'approved' ? (
+                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          ) : (
+                            <MailCheck className="w-3 h-3 shrink-0" />
+                          )}
                           <span>تم ارسال ايميل به</span>
                         </button>
 
@@ -744,30 +840,67 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                           type="button"
                           disabled={isUpdating}
                           onClick={() => handleUpdateStatus(rec, 'compensated')}
-                          className={`py-1.5 px-1 rounded-lg sm:rounded-xl text-[9.5px] sm:text-[10.5px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 leading-tight ${
+                          className={`flex-1 min-w-fit py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap border ${
                             isCompensated
-                              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                              : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 ring-1 ring-emerald-400/50'
+                              : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                           }`}
                         >
-                          {isUpdating ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : isCompensated ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <RefreshCw className="w-3 h-3 shrink-0" />}
-                          <span>{isCompensated ? 'تم التعويض' : 'تعويض'}</span>
+                          {updatingStatus === 'compensated' ? (
+                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          ) : (
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>تم تعويضه</span>
                         </button>
 
                         <button
                           type="button"
                           disabled={isUpdating}
-                          onClick={() => setRejectingId(rejectingId === rec.id ? null : rec.id)}
-                          className={`py-1.5 px-1 rounded-lg sm:rounded-xl text-[9.5px] sm:text-[10.5px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 leading-tight ${
-                            isRejected
-                              ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/25'
-                              : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                          onClick={() => handleUpdateStatus(rec, 'not_compensated')}
+                          className={`flex-1 min-w-fit py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap border ${
+                            isNotCompensated
+                              ? 'bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/25 ring-1 ring-orange-400/50'
+                              : 'bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-500/25'
                           }`}
                         >
-                          <XCircle className="w-3 h-3 shrink-0" />
-                          <span>رفض</span>
+                          {updatingStatus === 'not_compensated' ? (
+                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          ) : (
+                            <Ban className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>لم يتم تعويضه</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => {
+                            handleUpdateStatus(rec, 'rejected');
+                            setRejectionReasonInput(rec.rejectionReason || '');
+                            setRejectingId(rec.id);
+                          }}
+                          className={`flex-1 min-w-fit py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap border ${
+                            isRejected
+                              ? 'bg-rose-600 text-white border-rose-600 shadow-sm shadow-rose-600/25 ring-1 ring-rose-400/50'
+                              : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                          }`}
+                        >
+                          {updatingStatus === 'rejected' ? (
+                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                          ) : (
+                            <XCircle className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>تم رفض الطلب</span>
                         </button>
                       </div>
+
+                      {statusError && (
+                        <div className="px-2 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/60 text-rose-700 dark:text-rose-200 text-[10px] font-bold flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{statusError}</span>
+                        </div>
+                      )}
 
                       {isRejectingThis && (
                         <div

@@ -669,7 +669,7 @@ export interface EvaluationAlertLog {
   createdAt: number;
 }
 
-export type ProteinProductRequestStatus = 'pending' | 'approved' | 'rejected' | 'compensated';
+export type ProteinProductRequestStatus = 'pending' | 'admin_review' | 'approved' | 'compensated' | 'not_compensated' | 'rejected';
 
 export interface ProteinProductRequest {
   id: string;
@@ -692,7 +692,7 @@ export interface ProteinProductRequest {
   dateString: string;
 }
 
-export type ExpiredProductRequestStatus = 'pending' | 'approved' | 'rejected' | 'compensated';
+export type ExpiredProductRequestStatus = 'pending' | 'admin_review' | 'approved' | 'compensated' | 'not_compensated' | 'rejected';
 
 export interface ExpiredProductRequest {
   id: string;

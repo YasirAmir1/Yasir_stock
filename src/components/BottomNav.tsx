@@ -70,6 +70,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               ref={isActive ? activeTabRef : null}
               onClick={() => {
                 if (tab.id === 'products' && setShowQuickAdd) setShowQuickAdd(false);
+                if (tab.id === 'routes' && typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('routes-tab-activated'));
+                }
                 setActiveTab(tab.id as AppTab);
               }}
               className={`flex flex-col items-center justify-center py-1 px-0.5 text-[8.5px] font-black transition-all rounded-xl border-2 ${

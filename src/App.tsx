@@ -232,6 +232,9 @@ const MainAppContent: React.FC = () => {
     if (!isStrictAdmin && (tab === 'admin' || tab === 'forecast' || tab === 'additional_target')) {
       return;
     }
+    if (tab === 'routes' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('routes-tab-activated'));
+    }
     setIsLoading(true);
     setActiveTab(tab as any);
     setTimeout(() => setIsLoading(false), 500);
