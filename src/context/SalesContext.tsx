@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { collection, doc, setDoc, deleteDoc, writeBatch, query, where, getDocs, getDoc, runTransaction, increment, orderBy, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { isQuotaExceededError, cleanFirestoreData, setGlobalQuotaExceeded, isGlobalQuotaExceeded, safeOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
+import { isQuotaExceededError, cleanFirestoreData, setGlobalQuotaExceeded, isGlobalQuotaExceeded, safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
 import localData from '../../data.json';
 import * as XLSX from 'xlsx';
 import { parseArabicDigits, parseArabicNumber, getInvoiceKey } from '../utils/numberUtils';
@@ -1349,7 +1349,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const tReport11 = setTimeout(() => {
       if (isCancelled) return;
       
-      const unsubTargets = safeOnSnapshot(
+      const unsubTargets = sharedOnSnapshot(
+        'col:report11_targets',
         collection(db, 'report11_targets'),
         (snapshot: any) => {
           const normCat = (cat: string) => {
@@ -4930,6 +4931,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           'new_customer_definitions',
           'unsuccessful_visits',
           'protein_product_requests',
+          'expired_product_requests',
           'delegate_alerts',
           'delegate_notes',
           'delegate_notification_reads',

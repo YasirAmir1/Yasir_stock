@@ -26,7 +26,7 @@ import {
   X
 } from 'lucide-react';
 import { db } from '../lib/firebase';
-import { isGlobalQuotaExceeded, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
+import { isGlobalQuotaExceeded, logFirestoreErrorGracefully, withTimeout, dedupeInFlight } from '../lib/firestoreUtils';
 import { ProductItem, SalesEntry } from '../types';
 
 interface LiveStockInfo {
@@ -235,9 +235,33 @@ export const AdminProductDemandPanel: React.FC<AdminProductDemandPanelProps> = (
           where('dateString', '<=', end)
         );
 
+        const projectDemandEntry = (raw: any, docId: string): SalesEntry => ({
+          id: raw?.id || docId,
+          dateString: raw?.dateString || '',
+          delegateName: raw?.delegateName || '',
+          customerName: raw?.customerName || '',
+          customerType: raw?.customerType,
+          invoiceId: raw?.invoiceId,
+          productCode: raw?.productCode,
+          productName: raw?.productName || '',
+          categoryName: raw?.categoryName,
+          quantity: raw?.quantity ?? 0,
+          enteredQuantity: raw?.enteredQuantity,
+          entryUnit: raw?.entryUnit,
+          priceMode: raw?.priceMode,
+          isGift: raw?.isGift,
+          pieceWeightKg: Number(raw?.pieceWeightKg) || 0,
+          totalWeightKg: Number(raw?.totalWeightKg) || 0,
+          timestamp: raw?.timestamp || '',
+        });
+
         const [activeRes, archiveRes] = await Promise.allSettled([
-          getDocs(activeQuery),
-          getDocs(archiveQuery)
+          dedupeInFlight(`demand:active:${start}:${end}`, () =>
+            withTimeout(getDocs(activeQuery), 15000, 'admin_demand_active')
+          ),
+          dedupeInFlight(`demand:archive:${start}:${end}`, () =>
+            withTimeout(getDocs(archiveQuery), 15000, 'admin_demand_archive')
+          ),
         ]);
 
         const combinedRemote = new Map<string, SalesEntry>();
@@ -246,8 +270,8 @@ export const AdminProductDemandPanel: React.FC<AdminProductDemandPanelProps> = (
         if (archiveRes.status === 'fulfilled') {
           anySucceeded = true;
           archiveRes.value.forEach((docSnap) => {
-            const data = docSnap.data() as SalesEntry;
-            combinedRemote.set(data.id || docSnap.id, { ...data, id: data.id || docSnap.id });
+            const projected = projectDemandEntry(docSnap.data(), docSnap.id);
+            combinedRemote.set(projected.id, projected);
           });
         } else {
           logFirestoreErrorGracefully(archiveRes.reason, 'admin_demand_archive');
@@ -256,8 +280,8 @@ export const AdminProductDemandPanel: React.FC<AdminProductDemandPanelProps> = (
         if (activeRes.status === 'fulfilled') {
           anySucceeded = true;
           activeRes.value.forEach((docSnap) => {
-            const data = docSnap.data() as SalesEntry;
-            combinedRemote.set(data.id || docSnap.id, { ...data, id: data.id || docSnap.id });
+            const projected = projectDemandEntry(docSnap.data(), docSnap.id);
+            combinedRemote.set(projected.id, projected);
           });
         } else {
           logFirestoreErrorGracefully(activeRes.reason, 'admin_demand_active');

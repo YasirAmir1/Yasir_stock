@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, doc, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { logFirestoreErrorGracefully, safeOnSnapshot } from '../lib/firestoreUtils';
-import { isNotificationForDelegate } from '../utils/notificationUtils';
+import { isNotificationForDelegate, isNotificationExpiredAfterRead } from '../utils/notificationUtils';
 
 export const UnreadBadge: React.FC<{ 
   delegateName: string; 
@@ -60,7 +60,6 @@ export const UnreadBadge: React.FC<{
     
     const updateCount = () => {
       let count = 0;
-      const twelveHoursMs = 12 * 60 * 60 * 1000;
       const now = Date.now();
       const userIdentity = { name: delegateName, delegateCode, username };
       
@@ -70,8 +69,8 @@ export const UnreadBadge: React.FC<{
         const readAt = reads[n.id];
         if (!readAt) {
           count++; // Unread
-        } else if (now - readAt > twelveHoursMs) {
-          // Expired
+        } else if (isNotificationExpiredAfterRead(readAt, now)) {
+          // Hidden after 24 hours from read time
         }
       }
       
@@ -141,7 +140,7 @@ export const UnreadBadge: React.FC<{
   if (unreadCount === 0) return null;
 
   return (
-    <div className="absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[8.5px] sm:text-[9px] font-black min-w-[15px] h-[15px] sm:min-w-[17px] sm:h-[17px] px-0.5 flex items-center justify-center rounded-full shadow-xs ring-2 ring-white dark:ring-slate-900 tabular-nums pointer-events-none">
+    <div className="absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[8px] font-black min-w-[14px] h-[14px] px-0.5 flex items-center justify-center rounded-full shadow-xs ring-[1.5px] ring-white dark:ring-slate-900 tabular-nums pointer-events-none">
       {unreadCount > 9 ? '9+' : unreadCount}
     </div>
   );

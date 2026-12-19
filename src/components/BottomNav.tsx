@@ -48,7 +48,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         ...(isStrictAdmin ? [{ id: 'additional_target', label: 'الاضافي', icon: Target }] : []),
         ...(canAccessItemTracking ? [{ id: 'item_tracking', label: 'الأصناف', icon: Layers }] : []),
         ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
-        { id: 'qc', label: 'QC', icon: AlertTriangle },
+        { id: 'qc', label: 'تعويضات', icon: AlertTriangle },
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'admin', label: 'الإدارة', icon: Shield }] : []),
       ];
 

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { DamagedProductItem, DamagedProductStatus } from '../types';
+import { useDebounce } from '../hooks/useDebounce';
+import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { db } from '../lib/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import { 
@@ -30,9 +32,13 @@ interface DamagedProductsQCSectionProps {
   onAddNew: () => void;
   isDarkMode: boolean;
   currentUser: any;
+  isLoading?: boolean;
+  hasMoreServer?: boolean;
+  isLoadingMoreServer?: boolean;
+  onLoadMoreServer?: () => void;
 }
 
-export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> = ({
+export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> = React.memo(({
   damagedProducts,
   onEdit,
   onDelete,
@@ -41,8 +47,13 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
   onAddNew,
   isDarkMode,
   currentUser,
+  isLoading = false,
+  hasMoreServer = false,
+  isLoadingMoreServer = false,
+  onLoadMoreServer,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [filterStatus, setFilterStatus] = useState<string>('الكل');
   const [previewImage, setPreviewImage] = useState<{
     url: string;
@@ -78,47 +89,72 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
 
   const normUser = normalizeText(loggedInDelegateName);
 
-  // Filter items
-  const filteredItems = damagedProducts.filter((item) => {
-    // Delegate-only role constraint: Non-admin users see strictly their own reports
-    if (!isPrivileged && normUser) {
-      const normItemDelegate = normalizeText(item.delegateName);
-      const normItemCreator = normalizeText(item.createdBy || '');
+  // Filter items (memoized with debounced search)
+  const filteredItems = useMemo(() => {
+    const q = debouncedSearchQuery.toLowerCase().trim();
+    return damagedProducts.filter((item) => {
+      // Delegate-only role constraint: Non-admin users see strictly their own reports
+      if (!isPrivileged && normUser) {
+        const normItemDelegate = normalizeText(item.delegateName);
+        const normItemCreator = normalizeText(item.createdBy || '');
 
-      const matchesDelegate = normItemDelegate && (normItemDelegate.includes(normUser) || normUser.includes(normItemDelegate));
-      const matchesCreator = normItemCreator && (normItemCreator.includes(normUser) || normUser.includes(normItemCreator));
+        const matchesDelegate =
+          normItemDelegate && (normItemDelegate.includes(normUser) || normUser.includes(normItemDelegate));
+        const matchesCreator =
+          normItemCreator && (normItemCreator.includes(normUser) || normUser.includes(normItemCreator));
 
-      if (!matchesDelegate && !matchesCreator) {
+        if (!matchesDelegate && !matchesCreator) {
+          return false;
+        }
+      }
+
+      // Status filter
+      if (filterStatus !== 'الكل' && item.status !== filterStatus) {
         return false;
       }
-    }
 
-    // Status filter
-    if (filterStatus !== 'الكل' && item.status !== filterStatus) {
-      return false;
-    }
+      // Search filter
+      if (q) {
+        const matchCustomer =
+          item.customerName?.toLowerCase().includes(q) ||
+          item.customerCode?.toLowerCase().includes(q) ||
+          item.customerAddress?.toLowerCase().includes(q);
+        const matchProduct =
+          item.productName?.toLowerCase().includes(q) ||
+          item.productCode?.toLowerCase().includes(q) ||
+          item.batchNumber?.toLowerCase().includes(q);
+        const matchDelegate = item.delegateName?.toLowerCase().includes(q);
+        const matchReason = item.defectReason?.toLowerCase().includes(q);
 
-    // Search filter
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const matchCustomer =
-        item.customerName?.toLowerCase().includes(q) ||
-        item.customerCode?.toLowerCase().includes(q) ||
-        item.customerAddress?.toLowerCase().includes(q);
-      const matchProduct =
-        item.productName?.toLowerCase().includes(q) ||
-        item.productCode?.toLowerCase().includes(q) ||
-        item.batchNumber?.toLowerCase().includes(q);
-      const matchDelegate = item.delegateName?.toLowerCase().includes(q);
-      const matchReason = item.defectReason?.toLowerCase().includes(q);
-
-      if (!matchCustomer && !matchProduct && !matchDelegate && !matchReason) {
-        return false;
+        if (!matchCustomer && !matchProduct && !matchDelegate && !matchReason) {
+          return false;
+        }
       }
-    }
 
-    return true;
+      return true;
+    });
+  }, [damagedProducts, isPrivileged, normUser, filterStatus, debouncedSearchQuery]);
+
+  const {
+    visibleCount,
+    hasMore,
+    isLoadingMore,
+    sentinelRef,
+    loadMore,
+  } = useInfiniteScroll({
+    totalItems: filteredItems.length,
+    initialCount: 15,
+    batchSize: 15,
+    resetKey: `${debouncedSearchQuery}|${filterStatus}`,
+    hasMoreExternal: hasMoreServer,
+    isLoadingExternal: isLoadingMoreServer,
+    onReachEnd: onLoadMoreServer,
   });
+
+  const pagedItems = useMemo(
+    () => filteredItems.slice(0, visibleCount),
+    [filteredItems, visibleCount]
+  );
 
   const handleStatusChangeInternal = async (id: string, newStatus: DamagedProductStatus) => {
     try {
@@ -242,27 +278,27 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
   return (
     <div
       id="damaged-products-qc-section"
-      className={`rounded-2xl border p-3 sm:p-5 space-y-4 shadow-sm transition-all ${
+      className={`rounded-2xl sm:rounded-3xl border p-2 sm:p-4 space-y-2.5 sm:space-y-3.5 shadow-sm transition-all ${
         isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
       }`}
       dir="rtl"
     >
       {/* Section Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-500/30">
-            <AlertTriangle className="w-5 h-5" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 pb-2 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-500/30 shrink-0">
+            <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
                 منتجات تالفة (QC)
               </h3>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+              <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                 {filteredItems.length} تقرير
               </span>
             </div>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-snug">
               تقارير المنتجات التالفة وبلاغات الجودة المرفوعة من المندوبين مع التوثيق بالصور
             </p>
           </div>
@@ -271,23 +307,23 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
         <button
           type="button"
           onClick={onAddNew}
-          className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
+          className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] sm:text-xs shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer shrink-0"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           <span>تسجيل منتج تالف جديد</span>
         </button>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-2.5">
+      <div className="flex flex-col sm:flex-row gap-1.5 sm:gap-2">
         <div className="relative flex-1">
-          <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400 pointer-events-none" />
+          <Search className="absolute right-2.5 top-2 sm:top-2.5 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث في المنتجات التالفة (اسم أو كود الزبون، المنتج، رقم الدفعة، المندوب)..."
-            className={`w-full pr-9 pl-8 p-2 rounded-xl border text-xs font-bold ${
+            placeholder="بحث (اسم أو كود الزبون، المنتج، الدفعة، المندوب)..."
+            className={`w-full pr-8 pl-7 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-bold ${
               isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-300'
             }`}
           />
@@ -295,18 +331,18 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute left-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold p-0.5"
+              className="absolute left-2 top-1.5 sm:top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs sm:text-sm font-bold p-0.5"
             >
               ✕
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className={`p-2 rounded-xl border text-xs font-bold ${
+            className={`w-full sm:w-auto py-1.5 sm:py-2 px-2 rounded-xl border text-[11px] sm:text-xs font-bold ${
               isDarkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-700'
             }`}
           >
@@ -319,8 +355,254 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
         </div>
       </div>
 
-      {/* QC Table */}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+      {/* Mobile Compact Cards (Zero Horizontal Scroll) */}
+      <div className="sm:hidden space-y-2">
+        {isLoading && filteredItems.length === 0 ? (
+          [0, 1, 2].map((sIdx) => (
+            <div
+              key={`qc-m-skeleton-${sIdx}`}
+              className={`rounded-xl border p-2.5 space-y-2 animate-pulse ${
+                isDarkMode ? 'bg-slate-800/50 border-slate-700/70' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="h-3.5 w-32 rounded bg-slate-200 dark:bg-slate-700" />
+                <div className="h-5 w-20 rounded-lg bg-slate-200 dark:bg-slate-700" />
+              </div>
+              <div className="h-10 w-full rounded-lg bg-slate-200/80 dark:bg-slate-700/70" />
+              <div className="h-3 w-44 rounded bg-slate-200/70 dark:bg-slate-700/60" />
+            </div>
+          ))
+        ) : filteredItems.length === 0 ? (
+          <div className={`rounded-xl border py-6 px-3 text-center text-slate-500 font-bold text-[11px] ${
+            isDarkMode ? 'bg-slate-800/30 border-slate-800' : 'bg-slate-50 border-slate-200'
+          }`}>
+            {damagedProducts.length === 0 || !isPrivileged ? (
+              <div className="flex flex-col items-center justify-center gap-1.5">
+                <AlertTriangle className="w-6 h-6 text-slate-400" />
+                <span>
+                  {!isPrivileged
+                    ? 'لا توجد تقارير منتجات تالفة مسجلة باسمك بعد.'
+                    : 'لا توجد تقارير منتجات تالفة مسجلة بعد.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={onAddNew}
+                  className="text-rose-600 hover:underline text-[11px] mt-0.5 cursor-pointer"
+                >
+                  + اضغط هنا لتسجيل أول تقرير
+                </button>
+              </div>
+            ) : (
+              <span>لا توجد نتائج مطابقة لبحثك.</span>
+            )}
+          </div>
+        ) : (
+          pagedItems.map((item, idx) => (
+            <div
+              key={`qc-m-${item.id}`}
+              className={`rounded-xl border p-2.5 space-y-2 transition-colors ${
+                isDarkMode ? 'bg-slate-800/40 border-slate-700/80' : 'bg-slate-50/70 border-slate-200'
+              }`}
+            >
+              {/* Card Header: Customer + Status */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-mono text-slate-400">#{idx + 1}</span>
+                    <span className="font-black text-slate-900 dark:text-white text-xs leading-snug">
+                      {item.customerName}
+                    </span>
+                    {item.customerType && (
+                      <span className="px-1 py-0.2 rounded text-[9.5px] font-black bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                        {item.customerType}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {item.customerCode && <span className="font-mono">كود: {item.customerCode}</span>}
+                    {item.customerAddress && <span className="truncate max-w-[180px]">📍 {item.customerAddress}</span>}
+                  </div>
+                </div>
+
+                {currentUser?.isAdmin ? (
+                  <select
+                    value={item.status}
+                    disabled={isUpdatingStatusId === item.id}
+                    onChange={(e) =>
+                      handleStatusChangeInternal(item.id, e.target.value as DamagedProductStatus)
+                    }
+                    className={`max-w-[125px] text-[9.5px] font-black px-1.5 py-1 rounded-lg border cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500 shrink-0 ${getStatusColor(
+                      item.status
+                    )}`}
+                    title="تعديل حالة التعويض (خاص بالإدارة)"
+                  >
+                    <option value="لم يتم تعويضه لحد الان">لم يتم تعويضه لحد الان</option>
+                    <option value="تم ارسال ايميل به">تم ارسال ايميل به</option>
+                    <option value="تم تعويضه">تم تعويضه</option>
+                    <option value="تم رفض التعويض">تم رفض التعويض</option>
+                  </select>
+                ) : (
+                  <span
+                    className={`inline-block text-[9.5px] font-black px-1.5 py-0.5 rounded-lg border shrink-0 text-center leading-tight max-w-[115px] ${getStatusColor(
+                      item.status
+                    )}`}
+                  >
+                    {item.status}
+                  </span>
+                )}
+              </div>
+
+              {/* Product & Meta Box */}
+              <div className={`rounded-lg border px-2 py-1.5 space-y-1 text-[10.5px] ${
+                isDarkMode ? 'bg-slate-900/60 border-slate-700/60' : 'bg-white border-slate-200/80'
+              }`}>
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <span className="font-black text-emerald-600 dark:text-emerald-400 text-[11px] leading-snug">
+                    {item.productName}
+                  </span>
+                  <span className="font-black text-rose-600 dark:text-rose-400 text-[10px] shrink-0">
+                    📦 {item.purchaseQuantity || 1} قطعة
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap text-[9.5px] text-slate-500 dark:text-slate-400">
+                  {item.productCode && <span className="font-mono">كود: {item.productCode}</span>}
+                  {item.batchNumber && (
+                    <span className="px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono">
+                      دفعة: {item.batchNumber}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-600 dark:text-slate-300 flex-wrap">
+                  <span className="font-extrabold">👤 {item.delegateName || '—'}</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-mono">📅 {item.purchaseDate || '—'}</span>
+                </div>
+              </div>
+
+              {/* Defect Reason */}
+              <p className="text-[10.5px] font-medium text-slate-700 dark:text-slate-300 leading-snug px-0.5">
+                {item.defectReason || 'لا يوجد سبب مكتوب'}
+              </p>
+
+              {/* Attachments */}
+              {((item.images && item.images.length > 0) || item.invoiceImage) && (
+                <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
+                  {item.images && item.images.map((imgUrl, imgIdx) => {
+                    const isDeletingThis = isDeletingImageKey === `${item.id}-${imgIdx}`;
+                    return (
+                      <div key={imgIdx} className="flex items-center gap-1 bg-sky-50 dark:bg-sky-950/40 px-1.5 py-0.5 rounded-md border border-sky-200 dark:border-sky-900/60">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewImage({
+                              url: imgUrl,
+                              title: `${item.productName} - ${item.customerName} (صورة ${imgIdx + 1})`,
+                              itemId: item.id,
+                              imageIndex: imgIdx,
+                            })
+                          }
+                          className="text-[10px] text-sky-600 dark:text-sky-400 font-bold hover:underline flex items-center gap-0.5 cursor-pointer"
+                        >
+                          <ExternalLink className="w-2.5 h-2.5" />
+                          <span>صورة {imgIdx + 1}</span>
+                        </button>
+                        {currentUser?.isAdmin && (
+                          <button
+                            type="button"
+                            disabled={isDeletingThis}
+                            onClick={(e) => openDeleteImageModal(item.id, imgIdx, imgUrl, item.productName, item.customerName, e)}
+                            className="text-rose-500 hover:text-rose-700 dark:text-rose-400 p-0.5 rounded"
+                            title="حذف هذه الصورة"
+                          >
+                            {isDeletingThis ? (
+                              <span className="w-2.5 h-2.5 border border-rose-600 border-t-transparent rounded-full animate-spin inline-block" />
+                            ) : (
+                              <Trash2 className="w-2.5 h-2.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {item.invoiceImage && (
+                    <div className="flex items-center gap-1 bg-teal-50 dark:bg-teal-950/40 px-1.5 py-0.5 rounded-md border border-teal-200 dark:border-teal-900/60">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewImage({
+                            url: item.invoiceImage!,
+                            title: `فاتورة الزبون: ${item.customerName} - ${item.productName}`,
+                            itemId: item.id,
+                            isInvoice: true,
+                          })
+                        }
+                        className="text-[10px] text-teal-600 dark:text-teal-400 font-bold hover:underline flex items-center gap-0.5 cursor-pointer"
+                      >
+                        <FileText className="w-2.5 h-2.5" />
+                        <span>الفاتورة</span>
+                      </button>
+                      {currentUser?.isAdmin && (
+                        <button
+                          type="button"
+                          disabled={isDeletingImageKey === `${item.id}-invoice`}
+                          onClick={(e) => openDeleteInvoiceImageModal(item.id, item.invoiceImage!, item.productName, item.customerName, e)}
+                          className="text-rose-500 hover:text-rose-700 dark:text-rose-400 p-0.5 rounded"
+                          title="حذف صورة الفاتورة"
+                        >
+                          {isDeletingImageKey === `${item.id}-invoice` ? (
+                            <span className="w-2.5 h-2.5 border border-rose-600 border-t-transparent rounded-full animate-spin inline-block" />
+                          ) : (
+                            <Trash2 className="w-2.5 h-2.5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Admin Action Buttons */}
+              {currentUser?.isAdmin && (
+                <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(item)}
+                    className="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-black text-[10px]"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>تعديل</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generatingPdfId === item.id}
+                    onClick={() => handleDownloadPdfInternal(item)}
+                    className="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 font-black text-[10px] disabled:opacity-50"
+                  >
+                    {generatingPdfId === item.id ? (
+                      <span className="w-3 h-3 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <FileDown className="w-3 h-3" />
+                    )}
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteInternal(item.id, item.customerName)}
+                    className="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60 font-black text-[10px]"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>حذف</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* QC Table (Desktop / Tablet) */}
+      <div className="hidden sm:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
         <table className="w-full text-[11px] sm:text-xs text-right">
           <thead
             className={`font-black ${
@@ -342,7 +624,37 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
               isDarkMode ? 'divide-slate-800 bg-slate-900/60 text-slate-300' : 'divide-slate-200 bg-white text-slate-700'
             }`}
           >
-            {filteredItems.length === 0 ? (
+            {isLoading && filteredItems.length === 0 ? (
+              [0, 1, 2, 3].map((sIdx) => (
+                <tr key={`qc-skeleton-${sIdx}`} className="animate-pulse">
+                  <td className="px-2 py-3 text-center">
+                    <div className="h-3 w-4 mx-auto rounded bg-slate-200 dark:bg-slate-700" />
+                  </td>
+                  <td className="px-2.5 py-3">
+                    <div className="h-3.5 w-28 rounded bg-slate-200 dark:bg-slate-700 mb-1.5" />
+                    <div className="h-2.5 w-20 rounded bg-slate-200/70 dark:bg-slate-700/70" />
+                  </td>
+                  <td className="px-2.5 py-3">
+                    <div className="h-3.5 w-24 rounded bg-slate-200 dark:bg-slate-700" />
+                  </td>
+                  <td className="px-2.5 py-3">
+                    <div className="h-3.5 w-32 rounded bg-slate-200 dark:bg-slate-700 mb-1.5" />
+                    <div className="h-2.5 w-16 rounded bg-slate-200/70 dark:bg-slate-700/70" />
+                  </td>
+                  <td className="px-2.5 py-3">
+                    <div className="h-3 w-36 rounded bg-slate-200 dark:bg-slate-700" />
+                  </td>
+                  <td className="px-2.5 py-3 text-center">
+                    <div className="h-6 w-24 mx-auto rounded-lg bg-slate-200 dark:bg-slate-700" />
+                  </td>
+                  {currentUser?.isAdmin && (
+                    <td className="px-2.5 py-3 text-center">
+                      <div className="h-6 w-16 mx-auto rounded-lg bg-slate-200 dark:bg-slate-700" />
+                    </td>
+                  )}
+                </tr>
+              ))
+            ) : filteredItems.length === 0 ? (
               <tr>
                 <td colSpan={currentUser?.isAdmin ? 7 : 6} className="text-center py-10 text-slate-500 font-bold">
                   {damagedProducts.length === 0 || !isPrivileged ? (
@@ -367,7 +679,7 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
                 </td>
               </tr>
             ) : (
-              filteredItems.map((item, idx) => (
+              pagedItems.map((item, idx) => (
                 <tr
                   key={item.id}
                   className={`transition-colors hover:${isDarkMode ? 'bg-slate-800/40' : 'bg-slate-50'}`}
@@ -598,6 +910,23 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
         </table>
       </div>
 
+      {filteredItems.length > 0 && hasMore && (
+        <div ref={sentinelRef} className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={isLoadingMore}
+            className={`px-4 py-2 rounded-xl text-xs font-black border flex items-center gap-2 cursor-pointer transition-all disabled:opacity-60 ${
+              isDarkMode
+                ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-amber-300'
+                : 'bg-white hover:bg-amber-50 border-amber-200 text-amber-700'
+            }`}
+          >
+            {isLoadingMore ? 'جاري تحميل المزيد...' : 'عرض المزيد'}
+          </button>
+        </div>
+      )}
+
       {/* Lightbox Image Preview Modal */}
       {previewImage && (
         <div
@@ -776,4 +1105,4 @@ export const DamagedProductsQCSection: React.FC<DamagedProductsQCSectionProps> =
       )}
     </div>
   );
-};
+});

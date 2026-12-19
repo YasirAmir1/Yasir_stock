@@ -1135,14 +1135,21 @@ export const saveCustomerCoordinates = async (
         !rawCleanCode && cleanRouteId ? `route_${cleanRouteId}` : '',
       ].filter(Boolean);
 
-      for (const candId of candidateIds) {
-        const candRef = doc(db, 'rep_shop_locations', candId);
-        const candSnap = await getDoc(candRef);
-        if (candSnap.exists()) {
-          const existingCode = String(candSnap.data()?.customerCode || '').trim().replace(/\.0+$/, '').toLowerCase();
+      const candResults = await Promise.allSettled(
+        candidateIds.map(async (candId) => {
+          const candRef = doc(db, 'rep_shop_locations', candId);
+          const candSnap = await getDoc(candRef);
+          return { candId, candRef, candSnap };
+        })
+      );
+
+      const updateTasks: Promise<any>[] = [];
+      for (const res of candResults) {
+        if (res.status === 'fulfilled' && res.value.candSnap.exists()) {
+          const existingCode = String(res.value.candSnap.data()?.customerCode || '').trim().replace(/\.0+$/, '').toLowerCase();
           if (rawCleanCode && existingCode && existingCode !== rawCleanCode.toLowerCase()) continue;
-          await updateDoc(candRef, locUpdatePayload);
-          updatedLocIds.add(candId);
+          updatedLocIds.add(res.value.candId);
+          updateTasks.push(updateDoc(res.value.candRef, locUpdatePayload));
         }
       }
 
@@ -1152,8 +1159,8 @@ export const saveCustomerCoordinates = async (
         );
         for (const d of byCodeLocs.docs) {
           if (!updatedLocIds.has(d.id)) {
-            await updateDoc(d.ref, locUpdatePayload);
             updatedLocIds.add(d.id);
+            updateTasks.push(updateDoc(d.ref, locUpdatePayload));
           }
         }
       } else if (route.id) {
@@ -1162,10 +1169,14 @@ export const saveCustomerCoordinates = async (
         );
         for (const d of byRouteLocs.docs) {
           if (!updatedLocIds.has(d.id)) {
-            await updateDoc(d.ref, locUpdatePayload);
             updatedLocIds.add(d.id);
+            updateTasks.push(updateDoc(d.ref, locUpdatePayload));
           }
         }
+      }
+
+      if (updateTasks.length > 0) {
+        await Promise.all(updateTasks);
       }
 
       if (updatedLocIds.size === 0) {
@@ -1288,14 +1299,21 @@ export const deleteCustomerCoordinates = async (
         !cleanCustomerCode && cleanRouteKey ? `route_${cleanRouteKey}` : '',
       ].filter(Boolean);
 
-      for (const candId of candidateIds) {
-        const candRef = doc(db, 'rep_shop_locations', candId);
-        const candSnap = await getDoc(candRef);
-        if (candSnap.exists()) {
-          const existingCode = String(candSnap.data()?.customerCode || '').trim().replace(/\.0+$/, '').toLowerCase();
+      const candResults = await Promise.allSettled(
+        candidateIds.map(async (candId) => {
+          const candRef = doc(db, 'rep_shop_locations', candId);
+          const candSnap = await getDoc(candRef);
+          return { candId, candRef, candSnap };
+        })
+      );
+
+      const deleteTasks: Promise<any>[] = [];
+      for (const res of candResults) {
+        if (res.status === 'fulfilled' && res.value.candSnap.exists()) {
+          const existingCode = String(res.value.candSnap.data()?.customerCode || '').trim().replace(/\.0+$/, '').toLowerCase();
           if (cleanCustomerCode && existingCode && existingCode !== cleanCustomerCode.toLowerCase()) continue;
-          await deleteDoc(candRef);
-          deletedIds.add(candId);
+          deletedIds.add(res.value.candId);
+          deleteTasks.push(deleteDoc(res.value.candRef));
         }
       }
 
@@ -1305,8 +1323,8 @@ export const deleteCustomerCoordinates = async (
         );
         for (const d of byCodeLocs.docs) {
           if (!deletedIds.has(d.id)) {
-            await deleteDoc(d.ref);
             deletedIds.add(d.id);
+            deleteTasks.push(deleteDoc(d.ref));
           }
         }
       } else if (route.id) {
@@ -1315,10 +1333,14 @@ export const deleteCustomerCoordinates = async (
         );
         for (const d of byRouteLocs.docs) {
           if (!deletedIds.has(d.id)) {
-            await deleteDoc(d.ref);
             deletedIds.add(d.id);
+            deleteTasks.push(deleteDoc(d.ref));
           }
         }
+      }
+
+      if (deleteTasks.length > 0) {
+        await Promise.all(deleteTasks);
       }
     } catch {
       // Non-blocking cleanup of rep_shop_locations

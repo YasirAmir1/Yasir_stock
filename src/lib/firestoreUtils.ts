@@ -138,6 +138,146 @@ export const safeOnSnapshot = (
 };
 
 /**
+ * Wraps any Promise with a timeout guard so slow connections do not hang the UI.
+ */
+export const withTimeout = <T>(
+  promise: Promise<T>,
+  timeoutMs = 12000,
+  label = 'Network request'
+): Promise<T> => {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const err: any = new Error(`${label} timed out after ${timeoutMs}ms`);
+      err.code = 'deadline-exceeded';
+      reject(err);
+    }, timeoutMs);
+
+    promise
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+};
+
+/**
+ * Deduplicates identical concurrent async/Firestore fetches by key.
+ * Once the in-flight promise settles, it is removed from the map.
+ */
+const inFlightRequests = new Map<string, Promise<any>>();
+
+export const dedupeInFlight = <T>(key: string, fetcher: () => Promise<T>): Promise<T> => {
+  const existing = inFlightRequests.get(key);
+  if (existing) return existing as Promise<T>;
+
+  const promise = Promise.resolve()
+    .then(() => fetcher())
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+
+  inFlightRequests.set(key, promise);
+  return promise;
+};
+
+interface SharedListenerEntry {
+  unsub: () => void;
+  subscribers: Map<number, { onNext: (snapshot: any) => void; onError?: (err: any) => void }>;
+  hasSnapshot: boolean;
+  lastSnapshot: any;
+  nextId: number;
+}
+
+const sharedListeners = new Map<string, SharedListenerEntry>();
+
+/**
+ * Multiplexes identical Firestore real-time listeners across mounted components under one shared key.
+ * Replays the last received snapshot immediately to late subscribers and automatically unsubscribes
+ * from Firestore when the last subscriber detaches.
+ */
+export const sharedOnSnapshot = (
+  key: string,
+  refOrQuery: any,
+  onNext: (snapshot: any) => void,
+  onError?: (err: any) => void,
+  contextName = 'Firestore'
+): (() => void) => {
+  if (isGlobalQuotaExceeded()) {
+    return () => {};
+  }
+
+  let entry = sharedListeners.get(key);
+  if (!entry) {
+    const created: SharedListenerEntry = {
+      unsub: () => {},
+      subscribers: new Map(),
+      hasSnapshot: false,
+      lastSnapshot: null,
+      nextId: 1,
+    };
+    sharedListeners.set(key, created);
+    entry = created;
+
+    created.unsub = safeOnSnapshot(
+      refOrQuery,
+      (snap: any) => {
+        created.hasSnapshot = true;
+        created.lastSnapshot = snap;
+        created.subscribers.forEach((sub) => {
+          try {
+            sub.onNext(snap);
+          } catch (e) {
+            console.error(`[sharedOnSnapshot] subscriber error in ${contextName}:`, e);
+          }
+        });
+      },
+      (err: any) => {
+        created.subscribers.forEach((sub) => {
+          try {
+            sub.onError?.(err);
+          } catch {}
+        });
+        if (isQuotaExceededError(err)) {
+          sharedListeners.delete(key);
+        }
+      },
+      contextName
+    );
+  }
+
+  const subId = entry.nextId++;
+  entry.subscribers.set(subId, { onNext, onError });
+
+  // Immediately replay latest snapshot for late subscribers
+  if (entry.hasSnapshot) {
+    try {
+      onNext(entry.lastSnapshot);
+    } catch (e) {
+      console.error(`[sharedOnSnapshot] replay error in ${contextName}:`, e);
+    }
+  }
+
+  let detached = false;
+  return () => {
+    if (detached) return;
+    detached = true;
+    const current = sharedListeners.get(key);
+    if (!current) return;
+    current.subscribers.delete(subId);
+    if (current.subscribers.size === 0) {
+      sharedListeners.delete(key);
+      try {
+        current.unsub();
+      } catch {}
+    }
+  };
+};
+
+/**
  * Recursively strips `undefined` fields from an object or array to ensure it is valid for Firestore setDoc / updateDoc.
  * Firestore throws a fatal error if any field is `undefined`.
  */

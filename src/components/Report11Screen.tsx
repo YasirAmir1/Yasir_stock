@@ -5,7 +5,7 @@ import { useSales, getFixedDelegatePhone } from '../context/SalesContext';
 import { db, storage } from '../lib/firebase';
 import { collection, doc, setDoc, writeBatch, query, where } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { safeOnSnapshot, logFirestoreErrorGracefully, isGlobalQuotaExceeded } from '../lib/firestoreUtils';
+import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully, isGlobalQuotaExceeded } from '../lib/firestoreUtils';
 import { SalesEntry, Report11CategoryTarget, Report11Config } from '../types';
 import { formatWithCommas, parseArabicDigits } from '../utils/numberUtils';
 import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
@@ -113,7 +113,7 @@ export const getCategoryDisplayName = (cat: string): string => {
 export type Report11CategoryName = typeof REPORT_11_CATEGORIES[number];
 
 // Helper to normalize Arabic strings
-const normalizeArabic = (str: any): string => {
+export const normalizeArabic = (str: any): string => {
   if (str === null || str === undefined) return '';
   return String(str)
     .replace(/[\u200B-\u200F\uFEFF]/g, '')
@@ -377,7 +377,7 @@ export const matchReport11CategoryName = (rawInput: any): Report11CategoryName |
 };
 
 // Deduplicate report11_targets by (normalized delegate, canonical category), keeping newest updatedAt
-const dedupeReport11Targets = (list: Report11CategoryTarget[]): Report11CategoryTarget[] => {
+export const dedupeReport11Targets = (list: Report11CategoryTarget[]): Report11CategoryTarget[] => {
   const map = new Map<string, Report11CategoryTarget>();
   list.forEach((item) => {
     if (!item || !item.delegateName || !item.categoryName) return;
@@ -1218,7 +1218,8 @@ export const Report11Screen: React.FC = () => {
   useEffect(() => {
     if (isGlobalQuotaExceeded()) return;
 
-    const unsubTargets = safeOnSnapshot(
+    const unsubTargets = sharedOnSnapshot(
+      'col:report11_targets',
       collection(db, 'report11_targets'),
       (snapshot: any) => {
         const rawList: Report11CategoryTarget[] = [];
@@ -1745,25 +1746,45 @@ export const Report11Screen: React.FC = () => {
       const isAchieved = dailyTarget <= 0 || dailySalesWeight >= dailyTarget;
       const remaining = Math.max(0, dailyTarget - dailySalesWeight);
 
-      // Route shops calculation for this delegate today
+      // Route shops calculation for this delegate today — mirrors RoutesScreen.tsx (جدول المسارات) exact counting
       const normDel = normalizeArabic(name);
-      const delegateTodayRoutes = routes.filter(r => {
-        const rDel = normalizeArabic(r.delegateName || (r as any).delegate || '');
-        const rCode = normalizeArabic(r.delegateCode || '');
-        const isDelMatch = rDel === normDel || rDel.includes(normDel) || normDel.includes(rDel) || (rCode && rCode === normDel);
-        if (!isDelMatch) return false;
+      const matchedAcc = delegateAccounts.find(
+        acc =>
+          (acc.delegateCode && normalizeArabic(acc.delegateCode) === normDel) ||
+          (acc.username && normalizeArabic(acc.username) === normDel) ||
+          (acc.delegateName && normalizeArabic(acc.delegateName) === normDel)
+      );
+      const matchCode = matchedAcc?.delegateCode ? normalizeArabic(matchedAcc.delegateCode) : '';
+      const matchName = matchedAcc?.delegateName ? normalizeArabic(matchedAcc.delegateName) : '';
+      const matchUser = matchedAcc?.username ? normalizeArabic(matchedAcc.username) : '';
 
-        const effDay = normalizeArabic(getEffectiveRouteDay(r) || r.path || '');
-        if (!effDay) return false;
-        return effDay.includes(normTodayDay) || normTodayDay.includes(effDay);
-      });
+      const delegateTodayRoutes = normTodayDay && normDel
+        ? routes.filter(r => {
+            const rDelName = normalizeArabic(r.delegateName || (r as any).delegate || '');
+            const rDelCode = normalizeArabic(r.delegateCode || '');
+            const isDelMatch =
+              (rDelName !== '' && (
+                rDelName === normDel ||
+                rDelName.includes(normDel) ||
+                normDel.includes(rDelName) ||
+                (matchName !== '' && (rDelName === matchName || rDelName.includes(matchName))) ||
+                (matchUser !== '' && (rDelName === matchUser || rDelName.includes(matchUser)))
+              )) ||
+              (rDelCode !== '' && (
+                rDelCode === normDel ||
+                rDelCode.includes(normDel) ||
+                (matchCode !== '' && (rDelCode === matchCode || rDelCode.includes(matchCode))) ||
+                (matchUser !== '' && (rDelCode === matchUser || rDelCode.includes(matchUser)))
+              ));
+            if (!isDelMatch) return false;
 
-      const seenShops = new Set<string>();
-      delegateTodayRoutes.forEach(r => {
-        const key = r.customerCode ? `code_${r.customerCode.trim()}` : `name_${normalizeArabic(r.customerName || r.id)}`;
-        seenShops.add(key);
-      });
-      const routeShopsCount = seenShops.size > 0 ? seenShops.size : delegateTodayRoutes.length;
+            const effDay = normalizeArabic(getEffectiveRouteDay(r) || r.path || '');
+            if (!effDay) return false;
+            return effDay.includes(normTodayDay) || normTodayDay.includes(effDay);
+          })
+        : [];
+
+      const routeShopsCount = delegateTodayRoutes.length;
       const remainingRouteShops = Math.max(0, routeShopsCount - invoiceCount);
 
       return {
@@ -1778,7 +1799,7 @@ export const Report11Screen: React.FC = () => {
         remainingRouteShops
       };
     }).sort((a, b) => b.dailySalesWeight - a.dailySalesWeight);
-  }, [delegateNamesList, getDelegateTableData, unifiedStats, routes, todayDayName]);
+  }, [delegateNamesList, getDelegateTableData, unifiedStats, routes, todayDayName, delegateAccounts]);
 
   // Scoped metrics for Comprehensive Daily Sales Report KPI cards (branch totals for admin/all, selected delegate when picked, or personal metrics for delegates)
   const comprehensiveSummaryMetrics = useMemo(() => {
@@ -1857,7 +1878,9 @@ export const Report11Screen: React.FC = () => {
       dailyTarget: delTable.totals.totalDailyTarget,
       pct: delTable.totals.totalDailyPct,
       isAchieved: delTable.totals.totalDailyTarget <= 0 || delTable.totals.totalDailySales >= delTable.totals.totalDailyTarget,
-      remaining: Math.max(0, delTable.totals.totalDailyTarget - delTable.totals.totalDailySales)
+      remaining: Math.max(0, delTable.totals.totalDailyTarget - delTable.totals.totalDailySales),
+      routeShopsCount: 0,
+      remainingRouteShops: 0
     };
   }, [activeDelegate, delegateDailySummaryList, supervisorTableData, getDelegateTableData, entriesToday, delegateNamesList]);
 
@@ -4138,6 +4161,18 @@ export const Report11Screen: React.FC = () => {
                     <span className="hidden sm:inline">الهدف (كغم)</span>
                   </th>
                   <th className="py-1.5 sm:py-2 px-1 sm:px-2">الحالة</th>
+                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
+                    <span className="sm:hidden block leading-tight">محلات المسار</span>
+                    <span className="hidden sm:inline">عدد محلات المسار</span>
+                  </th>
+                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
+                    <span className="sm:hidden block leading-tight">الفواتير</span>
+                    <span className="hidden sm:inline">عدد الفواتير</span>
+                  </th>
+                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
+                    <span className="sm:hidden block leading-tight">المسار المتبقي</span>
+                    <span className="hidden sm:inline">عدد المسار المتبقي</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -4211,6 +4246,19 @@ export const Report11Screen: React.FC = () => {
                           </span>
                         )}
                       </td>
+                      <td className="py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                        {item.routeShopsCount}
+                      </td>
+                      <td className={`py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap ${item.invoiceCount < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        {item.invoiceCount}
+                      </td>
+                      <td className={`py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap ${
+                        item.remainingRouteShops > 0
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}>
+                        {item.remainingRouteShops}
+                      </td>
                     </tr>
                   );
                 })}
@@ -4254,6 +4302,15 @@ export const Report11Screen: React.FC = () => {
                         <span className="tabular-nums">{formatWithCommas(Math.round(branchDelegateDailyTotals.remaining))} كغم</span>
                       </span>
                     )}
+                  </td>
+                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                    {branchDelegateDailyTotals.routeShopsCount}
+                  </td>
+                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                    {branchDelegateDailyTotals.invoiceCount}
+                  </td>
+                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                    {branchDelegateDailyTotals.remainingRouteShops}
                   </td>
                 </tr>
                 )}

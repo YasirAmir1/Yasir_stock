@@ -2,11 +2,11 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSales, getFixedDelegatePhone, DEFAULT_DELEGATE_ACCOUNTS_ENTITIES, mapDelegateName } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, cleanFirestoreData } from '../lib/firestoreUtils';
-import { collection, query, where, updateDoc, doc, writeBatch, getDocs, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { safeOnSnapshot } from '../lib/firestoreUtils';
-import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest } from '../types';
+import { collection, query, where, orderBy, limit, updateDoc, doc, writeBatch, getDocs, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { safeOnSnapshot, sharedOnSnapshot } from '../lib/firestoreUtils';
+import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest, ExpiredProductRequest } from '../types';
 import { parseArabicDigits } from '../utils/numberUtils';
-import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus } from 'lucide-react';
+import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
 import { SaladinFleetMap } from './SaladinFleetMap';
@@ -14,7 +14,8 @@ import { EndOfDayRouteReport } from './EndOfDayRouteReport';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
 import { NewCustomerDefinitionsSection } from './NewCustomerDefinitionsSection';
 import { ProteinProductRequestModal } from './ProteinProductRequestModal';
-import { ProteinProductRequestsSection } from './ProteinProductRequestsSection';
+import { ExpiredProductRequestModal } from './ExpiredProductRequestModal';
+import { DamagedProductsModal } from './DamagedProductsModal';
 import { CustomerVisitModal } from './CustomerVisitModal';
 import { UnsuccessfulVisitModal } from './UnsuccessfulVisitModal';
 import { UnsuccessfulVisitsSection } from './UnsuccessfulVisitsSection';
@@ -237,9 +238,46 @@ export const RoutesScreen: React.FC = () => {
   const [showNewCustomerDefModal, setShowNewCustomerDefModal] = useState<boolean>(false);
   const [newCustomerDefinitions, setNewCustomerDefinitions] = useState<NewCustomerDefinition[]>([]);
 
-  // Protein & New Product Requests (منتجات البروتين) modal & submissions state
+  // Protein & New Product Requests (تعويض بروتين) modal & submissions state
   const [showProteinRequestModal, setShowProteinRequestModal] = useState<boolean>(false);
   const [proteinProductRequests, setProteinProductRequests] = useState<ProteinProductRequest[]>([]);
+
+  // Expired Product Requests (اكسباير - زبائن المفرد فقط) modal & submissions state
+  const [showExpiredRequestModal, setShowExpiredRequestModal] = useState<boolean>(false);
+  const [expiredProductRequests, setExpiredProductRequests] = useState<ExpiredProductRequest[]>([]);
+
+  // Damaged Products (QC - تسجيل منتج تالف جديد) modal state
+  const [showDamagedProductModal, setShowDamagedProductModal] = useState<boolean>(false);
+
+  const handleSaveDamagedProduct = async (
+    data: Omit<DamagedProductItem, 'id' | 'createdAt'>,
+    existingId?: string
+  ) => {
+    const id = existingId || `dp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const docRef = doc(db, 'damaged_products', id);
+    const payload: DamagedProductItem = {
+      id,
+      ...data,
+      createdAt: Date.now(),
+      createdBy: currentUser?.name || currentUser?.delegateName || 'مستخدم',
+      updatedAt: Date.now(),
+    };
+    await setDoc(docRef, payload);
+    addToast?.({
+      message: 'تم حفظ تقرير المنتج التالف بنجاح ✅',
+      type: 'success',
+      delegateName: currentUser?.name || '',
+      title: 'منتجات تالفة',
+      percentage: 0,
+    });
+  };
+
+  // Delegate explanatory intro card shown in center before opening Expired or Protein Compensation modal
+  const [pendingCompIntroType, setPendingCompIntroType] = useState<'expired' | 'protein' | null>(null);
+  const [showExpiredFineWarningModal, setShowExpiredFineWarningModal] = useState<boolean>(false);
+
+  // Today's route pending compensation/expiry alert (shown on every entry for Admin & Data Entry)
+  const [dismissedTodayCompAlert, setDismissedTodayCompAlert] = useState<boolean>(false);
 
   // Unsuccessful Visits (زيارات غير ناجحة) state & modals
   const [unsuccessfulVisits, setUnsuccessfulVisits] = useState<UnsuccessfulVisit[]>([]);
@@ -340,8 +378,24 @@ export const RoutesScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const unsubProteinReqs = safeOnSnapshot(
+    const canViewAdminCompAlert = Boolean(
+      (currentUser?.isAdmin || currentUser?.role === 'admin' || isDataEntry) &&
+        currentUser?.role !== 'delegate' &&
+        currentUser?.role !== 'sauceOnly' &&
+        currentUser?.username?.toLowerCase() !== 'mohammedsauce'
+    );
+    if (!canViewAdminCompAlert) {
+      setProteinProductRequests([]);
+      return;
+    }
+    const qProtein = query(
       collection(db, 'protein_product_requests'),
+      orderBy('timestamp', 'desc'),
+      limit(60)
+    );
+    const unsubProteinReqs = sharedOnSnapshot(
+      'col:protein_product_requests:limit_60',
+      qProtein,
       (snap: any) => {
         const loaded: ProteinProductRequest[] = [];
         snap.forEach((d: any) => {
@@ -357,7 +411,43 @@ export const RoutesScreen: React.FC = () => {
       'RoutesScreen-protein-product-requests'
     );
     return () => unsubProteinReqs();
-  }, []);
+  }, [currentUser?.isAdmin, currentUser?.role, currentUser?.username, isDataEntry]);
+
+  useEffect(() => {
+    const canViewAdminCompAlert = Boolean(
+      (currentUser?.isAdmin || currentUser?.role === 'admin' || isDataEntry) &&
+        currentUser?.role !== 'delegate' &&
+        currentUser?.role !== 'sauceOnly' &&
+        currentUser?.username?.toLowerCase() !== 'mohammedsauce'
+    );
+    if (!canViewAdminCompAlert) {
+      setExpiredProductRequests([]);
+      return;
+    }
+    const qExpired = query(
+      collection(db, 'expired_product_requests'),
+      orderBy('timestamp', 'desc'),
+      limit(60)
+    );
+    const unsubExpiredReqs = sharedOnSnapshot(
+      'col:expired_product_requests:limit_60',
+      qExpired,
+      (snap: any) => {
+        const loaded: ExpiredProductRequest[] = [];
+        snap.forEach((d: any) => {
+          const data = d.data();
+          if (data) loaded.push({ ...data, id: d.id } as ExpiredProductRequest);
+        });
+        loaded.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setExpiredProductRequests(loaded);
+      },
+      (err: any) => {
+        logFirestoreErrorGracefully(err, 'expired_product_requests in RoutesScreen');
+      },
+      'RoutesScreen-expired-product-requests'
+    );
+    return () => unsubExpiredReqs();
+  }, [currentUser?.isAdmin, currentUser?.role, currentUser?.username, isDataEntry]);
 
   // Firestore real-time listener for unsuccessful visits
   useEffect(() => {
@@ -2501,6 +2591,144 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     });
     return names.size;
   }, [completedDelegates]);
+
+  const isAdminOrDataEntryViewer = Boolean(
+    (currentUser?.isAdmin || currentUser?.role === 'admin' || isDataEntry) &&
+      currentUser?.role !== 'delegate' &&
+      currentUser?.role !== 'sauceOnly' &&
+      currentUser?.username?.toLowerCase() !== 'mohammedsauce'
+  );
+
+  // Shops on TODAY's route that have pending (unapproved) Protein Compensation or Expiry requests.
+  // Appears as an alert every time Admin / Data Entry opens the Routes page.
+  // Once approved/compensated/rejected below, the request leaves this alert immediately while staying in the tables below.
+  const todayRoutePendingCompShops = useMemo(() => {
+    if (!isAdminOrDataEntryViewer || routes.length === 0) return [];
+    const normTodayDay = normalizeArabic(routeDayInfo.todayDayName);
+    if (!normTodayDay) return [];
+
+    const todayByCode = new Set<string>();
+    const todayByNameAndDelName = new Set<string>();
+    const todayByNameAndDelCode = new Set<string>();
+    const todayByNameOnly = new Set<string>();
+
+    routes.forEach((r) => {
+      const effDay = normalizeArabic(getEffectiveRouteDay(r));
+      if (!effDay || (!effDay.includes(normTodayDay) && !normTodayDay.includes(effDay))) {
+        return;
+      }
+      const cCode = normalizeArabic(r.customerCode);
+      const cName = normalizeArabic(r.customerName);
+      const dName = normalizeArabic(r.delegateName);
+      const dCode = normalizeArabic(r.delegateCode);
+
+      if (cCode) todayByCode.add(cCode);
+      if (cName) {
+        todayByNameOnly.add(cName);
+        if (dName) todayByNameAndDelName.add(`${cName}::${dName}`);
+        if (dCode) todayByNameAndDelCode.add(`${cName}::${dCode}`);
+      }
+    });
+
+    const isShopOnTodayRoute = (item: {
+      shopName?: string;
+      customerCode?: string;
+      delegateName?: string;
+      delegateCode?: string;
+    }): boolean => {
+      const cCode = normalizeArabic(item.customerCode);
+      const cName = normalizeArabic(item.shopName);
+      const dName = normalizeArabic(item.delegateName);
+      const dCode = normalizeArabic(item.delegateCode);
+
+      if (cCode && todayByCode.has(cCode)) return true;
+      if (cName && dCode && todayByNameAndDelCode.has(`${cName}::${dCode}`)) return true;
+      if (cName && dName && todayByNameAndDelName.has(`${cName}::${dName}`)) return true;
+      if (!cCode && cName && todayByNameOnly.has(cName)) return true;
+      return false;
+    };
+
+    type PendingCompItem = {
+      id: string;
+      kind: 'protein' | 'expired';
+      productName: string;
+      pieceCount?: number;
+      shopName: string;
+      customerCode?: string;
+      delegateName: string;
+      delegateCode?: string;
+    };
+
+    const grouped = new Map<
+      string,
+      {
+        key: string;
+        shopName: string;
+        customerCode: string;
+        delegateName: string;
+        hasProtein: boolean;
+        hasExpired: boolean;
+        items: PendingCompItem[];
+      }
+    >();
+
+    const pushIfPendingToday = (
+      req: ProteinProductRequest | ExpiredProductRequest,
+      kind: 'protein' | 'expired'
+    ) => {
+      if (req.status && req.status !== 'pending') return;
+      if (!isShopOnTodayRoute(req)) return;
+
+      const cCode = String(req.customerCode || '').trim();
+      const sName = String(req.shopName || '').trim();
+      const dName = String(req.delegateName || '').trim();
+      const key = cCode
+        ? `code::${normalizeArabic(cCode)}`
+        : `name::${normalizeArabic(sName)}::${normalizeArabic(dName)}`;
+
+      const existing = grouped.get(key);
+      const entry: PendingCompItem = {
+        id: `${kind}_${req.id}`,
+        kind,
+        productName: req.productName || '',
+        pieceCount: req.pieceCount,
+        shopName: sName,
+        customerCode: cCode,
+        delegateName: dName,
+        delegateCode: req.delegateCode,
+      };
+
+      if (!existing) {
+        grouped.set(key, {
+          key,
+          shopName: sName,
+          customerCode: cCode,
+          delegateName: dName,
+          hasProtein: kind === 'protein',
+          hasExpired: kind === 'expired',
+          items: [entry],
+        });
+      } else {
+        if (!existing.customerCode && cCode) existing.customerCode = cCode;
+        if (kind === 'protein') existing.hasProtein = true;
+        if (kind === 'expired') existing.hasExpired = true;
+        existing.items.push(entry);
+      }
+    };
+
+    proteinProductRequests.forEach((r) => pushIfPendingToday(r, 'protein'));
+    expiredProductRequests.forEach((r) => pushIfPendingToday(r, 'expired'));
+
+    return Array.from(grouped.values()).sort((a, b) =>
+      a.shopName.localeCompare(b.shopName, 'ar')
+    );
+  }, [
+    isAdminOrDataEntryViewer,
+    routes,
+    routeDayInfo.todayDayName,
+    proteinProductRequests,
+    expiredProductRequests,
+  ]);
 
   // Compute ALL today's live RED shops (scheduled on today's Baghdad weekday,
   // NO non-cancelled invoice today (`!isVisited`), and NO unsuccessful visit today (`!isRouteUnsuccessfulToday`)).
@@ -4873,60 +5101,83 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
 
   return (
-    <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-3 space-y-2 sm:space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-1">
-        <h2 className="text-emerald-800 dark:text-emerald-200 font-black text-lg sm:text-xl leading-tight">المسارات</h2>
+    <div className="max-w-5xl mx-auto px-2 sm:px-4 py-1.5 sm:py-3 space-y-1.5 sm:space-y-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+        <h2 className="text-emerald-800 dark:text-emerald-200 font-black text-base sm:text-xl leading-none">المسارات</h2>
         
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto">
-          {(currentUser?.isAdmin || isDataEntry || isFieldRep) && (
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-1.5 w-full sm:w-auto">
+          {(currentUser?.isAdmin || isDataEntry) && (
             <button
               type="button"
               onClick={() => setShowFleetMap((v) => !v)}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl font-black text-[11px] sm:text-xs shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
                 showFleetMap
                   ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
                   : 'bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
               title={currentUser?.isAdmin ? "خريطة مسارات المندوبين لمحافظة صلاح الدين" : "خريطة مسار ومحلات محافظة صلاح الدين"}
             >
-              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <Navigation className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span>{showFleetMap ? 'إخفاء خريطة صلاح الدين' : (currentUser?.isAdmin ? 'خريطة المندوبين' : 'خريطة مسار اليوم')}</span>
             </button>
           )}
 
-          {/* Damaged Products (منتجات تالفة) Button - navigates to QC tab */}
+          {/* Damaged Products (تسجيل منتج تالف جديد) Button - exact same modal & details as QCScreen */}
           <button
             type="button"
             onClick={() => {
-              setActiveTab('qc');
+              setShowDamagedProductModal(true);
             }}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="الانتقال إلى صفحة منتجات تالفة (QC)"
+            className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            title="تسجيل منتج تالف جديد (QC)"
           >
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span>منتجات تالفة (QC)</span>
+            <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span>تسجيل منتج تالف جديد</span>
           </button>
 
-          {/* New Customer Definition (تعريف جديد) Button */}
+          {/* New Customer Definition (تعريف زبون جديد) Button */}
           <button
             type="button"
             onClick={() => setShowNewCustomerDefModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-xs shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="إرسال طلب تعريف محل جديد إلى الأدمن"
+            className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            title="إرسال طلب تعريف زبون جديد إلى الأدمن"
           >
-            <Store className="w-3.5 h-3.5 shrink-0" />
-            <span>تعريف جديد</span>
+            <Store className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span>تعريف زبون جديد</span>
           </button>
 
-          {/* Protein & New Products Request (منتجات البروتين) Button */}
+          {/* Expired Products (اكسباير - زبائن المفرد فقط) Button */}
           <button
             type="button"
-            onClick={() => setShowProteinRequestModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="إرسال طلب منتجات البروتين أو منتج جديد"
+            onClick={() => {
+              if (!isAdminOrDataEntryViewer) {
+                setPendingCompIntroType('expired');
+              } else {
+                setShowExpiredRequestModal(true);
+              }
+            }}
+            className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
           >
-            <PackagePlus className="w-3.5 h-3.5 shrink-0" />
-            <span>منتجات البروتين</span>
+            <CalendarX2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span>تعويض اكسباير</span>
+          </button>
+
+          {/* Protein Compensation (تعويض بروتين) Button */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!isAdminOrDataEntryViewer) {
+                setPendingCompIntroType('protein');
+              } else {
+                setShowProteinRequestModal(true);
+              }
+            }}
+            className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            title="إرسال طلب تعويض بروتين أو منتج جديد"
+          >
+            <PackagePlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span>تعويض بروتين</span>
           </button>
         </div>
       </div>
@@ -4934,19 +5185,19 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       {/* Live Tracking Status Badge (Completion is controlled from Reports page) */}
       {isFieldRep && (
         <div
-          className={`py-1.5 px-2.5 rounded-xl border shadow-xs flex flex-wrap items-center justify-between gap-1.5 ${
+          className={`py-1 px-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-1 ${
             isCompleted
-              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
+              ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-900 dark:text-emerald-200'
               : repGpsStatus === 'denied' || repGpsStatus === 'gps_off' || repGpsStatus === 'timeout' || repGpsStatus === 'insecure' || repGpsStatus === 'unavailable'
               ? 'bg-amber-500/15 border-amber-500/50 text-amber-950 dark:text-amber-100'
               : 'bg-gradient-to-r from-rose-500/10 via-amber-500/10 to-rose-500/10 border-rose-500/30 text-slate-900 dark:text-white'
           }`}
         >
-          <div className="flex items-center gap-2 text-xs font-black">
+          <div className="flex items-center gap-1.5 text-[10.5px] sm:text-xs font-black leading-tight min-w-0">
             {isCompleted ? (
               <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>اكتملت مبيعات اليوم بنجاح — شكراً لجهودكم وتمنياتنا لكم بالتوفيق ✅</span>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">اكتملت مبيعات اليوم بنجاح — شكراً لجهودكم وبالتوفيق ✅</span>
               </>
             ) : repGpsStatus === 'insecure' ? (
               <>
@@ -8170,19 +8421,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         }}
       />
 
-      {/* Protein & New Products Section at End of Routes Page */}
-      <ProteinProductRequestsSection
-        requests={proteinProductRequests}
-        isAdminViewer={Boolean((currentUser?.isAdmin || isDataEntry) && currentUser?.role !== 'delegate')}
-        isStrictAdmin={isStrictAdmin}
-        currentDelegateName={currentUser?.name || currentUser?.delegateName || ''}
-        currentDelegateCode={effectiveDelegateCode}
-        currentUsername={currentUser?.username}
-        isDarkMode={isDarkMode}
-        onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
-      />
-
-      {/* Protein & New Products Request Modal */}
+      {/* Protein & New Products Request Modal (Section moved to التعويضات page) */}
       <ProteinProductRequestModal
         isOpen={showProteinRequestModal}
         onClose={() => setShowProteinRequestModal(false)}
@@ -8194,6 +8433,483 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           addToast?.({
             title: 'تم إرسال طلب المنتج بنجاح ✅',
             message: `تم إرسال طلب (${rec.productName}) للزبون (${rec.shopName}${rec.customerCode ? ` - كود ${rec.customerCode}` : ''}).`,
+            type: 'success',
+            delegateName: rec.delegateName,
+          });
+        }}
+      />
+
+      {/* Damaged Products Modal (exact same modal as تسجيل منتج تالف جديد in التعويضات/QC page) */}
+      <DamagedProductsModal
+        isOpen={showDamagedProductModal}
+        onClose={() => setShowDamagedProductModal(false)}
+        editingItem={null}
+        onSave={handleSaveDamagedProduct}
+        routes={routes}
+        productsList={productsList}
+        delegatesList={delegatesList}
+        currentDelegateName={currentUser?.delegateName || currentUser?.name || ''}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* Entry Alert Modal for Admin & Data Entry: Pending Compensation/Expiry Shops on Today's Route */}
+      {isAdminOrDataEntryViewer && !dismissedTodayCompAlert && todayRoutePendingCompShops.length > 0 && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200"
+          dir="rtl"
+          onClick={() => setDismissedTodayCompAlert(true)}
+        >
+          <div
+            className={`w-full max-w-lg max-h-[88vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 ${
+              isDarkMode
+                ? 'bg-slate-900 border-amber-500/60 text-slate-100'
+                : 'bg-white border-amber-300 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="p-4 bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 text-white flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="p-2 rounded-xl bg-white/20 shrink-0 mt-0.5">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black leading-tight">
+                    تنبيه: محلات مسار اليوم ({routeDayInfo.todayDayName}) تحتاج إلى تعويض
+                  </h3>
+                  <p className="text-[11px] font-bold text-white/90 mt-0.5">
+                    عدد المحلات بانتظار الموافقة: {todayRoutePendingCompShops.length} محل (تظهر محلات مسار اليوم فقط)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedTodayCompAlert(true)}
+                className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
+                title="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body: Shop List */}
+            <div className="p-3.5 overflow-y-auto space-y-2 flex-1">
+              {todayRoutePendingCompShops.map((shop) => (
+                <div
+                  key={shop.key}
+                  className={`p-3 rounded-xl border space-y-1.5 ${
+                    isDarkMode
+                      ? 'bg-slate-800/80 border-slate-700'
+                      : 'bg-amber-50/60 border-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Store className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-white">
+                        {shop.shopName}
+                      </span>
+                      {shop.customerCode && (
+                        <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-300">
+                          ({shop.customerCode})
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {shop.hasProtein && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-teal-500/15 text-teal-800 dark:text-teal-200 border border-teal-500/30">
+                          تعويض بروتين
+                        </span>
+                      )}
+                      {shop.hasExpired && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/15 text-rose-800 dark:text-rose-200 border border-rose-500/30">
+                          اكسباير
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    المندوب: <span className="text-slate-900 dark:text-white">{shop.delegateName || '-'}</span>
+                  </div>
+                  <div className="space-y-1 pt-0.5">
+                    {shop.items.map((it) => (
+                      <div
+                        key={it.id}
+                        className={`text-[11px] font-bold px-2 py-1 rounded-lg flex items-center justify-between gap-2 ${
+                          isDarkMode ? 'bg-slate-900/70 text-slate-200' : 'bg-white text-slate-800 border border-slate-200/80'
+                        }`}
+                      >
+                        <span className="truncate">
+                          • {it.productName}
+                        </span>
+                        <span className="shrink-0 text-[10px] font-black text-amber-700 dark:text-amber-300">
+                          {it.pieceCount && it.pieceCount > 0 ? `${it.pieceCount} قطعة` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Footer */}
+            <div className={`p-3 border-t flex flex-wrap items-center justify-between gap-2 ${
+              isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-200'
+            }`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDismissedTodayCompAlert(true);
+                    setActiveTab('qc');
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer transition-colors"
+                >
+                  الانتقال إلى صفحة التعويضات
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedTodayCompAlert(true)}
+                className={`px-4 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white'
+                    : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800'
+                }`}
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delegate Explanatory Card before opening Expired or Protein Compensation Modal */}
+      {pendingCompIntroType && (
+        <div
+          className="fixed inset-0 z-[145] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200"
+          dir="rtl"
+          onClick={() => setPendingCompIntroType(null)}
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 ${
+              isDarkMode
+                ? pendingCompIntroType === 'expired'
+                  ? 'bg-slate-900 border-rose-500/60 text-slate-100'
+                  : 'bg-slate-900 border-teal-500/60 text-slate-100'
+                : pendingCompIntroType === 'expired'
+                ? 'bg-white border-rose-200 text-slate-900'
+                : 'bg-white border-teal-200 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div
+              className={`px-3 py-2.5 text-white flex items-start justify-between gap-2 ${
+                pendingCompIntroType === 'expired'
+                  ? 'bg-gradient-to-l from-rose-600 to-rose-700'
+                  : 'bg-gradient-to-l from-teal-600 to-teal-700'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-white/20 shrink-0">
+                  {pendingCompIntroType === 'expired' ? (
+                    <CalendarX2 className="w-4 h-4" />
+                  ) : (
+                    <PackagePlus className="w-4 h-4" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-[13px] sm:text-sm font-black leading-tight">
+                    {pendingCompIntroType === 'expired'
+                      ? 'ما فائدة زر «تعويض اكسباير»؟'
+                      : 'ما فائدة زر «تعويض بروتين»؟'}
+                  </h3>
+                  <p className="text-[10.5px] font-bold text-white/90">
+                    {pendingCompIntroType === 'expired'
+                      ? 'مخصص لمنتجات الاكسباير لدى زبائن المفرد فقط'
+                      : 'مخصص لتعويض منتجات البروتين والمنتجات الجديدة'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingCompIntroType(null)}
+                className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
+                title="إغلاق"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-2.5 sm:p-3 space-y-2 text-right">
+              <div
+                className={`p-2 sm:p-2.5 rounded-xl border space-y-0.5 ${
+                  isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700'
+                    : pendingCompIntroType === 'expired'
+                    ? 'bg-rose-50/70 border-rose-200'
+                    : 'bg-teal-50/70 border-teal-200'
+                }`}
+              >
+                <h4
+                  className={`text-[11px] font-black ${
+                    pendingCompIntroType === 'expired'
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : 'text-teal-700 dark:text-teal-300'
+                  }`}
+                >
+                  لماذا نستخدم هذا الزر؟
+                </h4>
+                <p className="text-[11px] font-bold leading-snug text-slate-700 dark:text-slate-200">
+                  {pendingCompIntroType === 'expired'
+                    ? 'لتوثيق أي منتج منتهي الصلاحية (اكسباير) لدى زبائن المفرد وإرساله مباشرةً إلى الإدارة مع صورة واضحة لتاريخ الاكسباير وعدد القطع قبل أن يُنسى أو يضيع حق الزبون.'
+                    : 'لتوثيق منتجات البروتين أو المنتجات الجديدة التي تحتاج إلى تعويض لدى زبائنك وإرسالها مباشرةً إلى الإدارة بصور واضحة وتحديد عدد القطع بدقة.'}
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="text-[11px] font-black text-slate-900 dark:text-white">
+                  ما الفائدة منه؟
+                </h4>
+                <ul className="space-y-1 text-[11px] font-bold leading-snug text-slate-700 dark:text-slate-200">
+                  <li className="flex items-start gap-1.5">
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                        pendingCompIntroType === 'expired' ? 'text-rose-500' : 'text-teal-500'
+                      }`}
+                    />
+                    <span>
+                      يُرسل الطلب مباشرةً للإدارة وتستطيع متابعة حالته من صفحة التعويضات (تم ارسال ايميل به / تم التعويض / رفض).
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                        pendingCompIntroType === 'expired' ? 'text-rose-500' : 'text-teal-500'
+                      }`}
+                    />
+                    <span>
+                      حفظ سجل موثق باسم المحل والمنتج والكمية والصور لحفظ حق الزبون والمندوب.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              <div
+                className={`px-2.5 py-1.5 rounded-xl border text-[10.5px] font-black flex items-center gap-1.5 ${
+                  isDarkMode
+                    ? 'bg-amber-950/40 border-amber-600/50 text-amber-200'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>
+                  {pendingCompIntroType === 'expired'
+                    ? 'مسموح لزبائن المفرد فقط (لا يشمل زبائن الجملة) ويتطلب 4 صور واضحة.'
+                    : 'مخصص لأصناف البروتين والمنتج الجديد ويتطلب إرفاق 4 صور واضحة.'}
+                </span>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div
+              className={`px-2.5 py-2 border-t flex items-center justify-end gap-1.5 ${
+                isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setPendingCompIntroType(null)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                    : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800'
+                }`}
+              >
+                إغلاق
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingCompIntroType;
+                  setPendingCompIntroType(null);
+                  if (target === 'expired') {
+                    setShowExpiredFineWarningModal(true);
+                  } else if (target === 'protein') {
+                    setShowProteinRequestModal(true);
+                  }
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-white text-[11px] font-black shadow-sm cursor-pointer transition-colors ${
+                  pendingCompIntroType === 'expired'
+                    ? 'bg-rose-600 hover:bg-rose-500'
+                    : 'bg-teal-600 hover:bg-teal-500'
+                }`}
+              >
+                فهمت، متابعة الإرسال
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Second Important Warning Modal after Expired Intro Modal (Delegate Accountability Notice) */}
+      {showExpiredFineWarningModal && (
+        <div
+          className="fixed inset-0 z-[146] flex items-center justify-center p-2.5 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
+          dir="rtl"
+          onClick={() => setShowExpiredFineWarningModal(false)}
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 ${
+              isDarkMode
+                ? 'bg-slate-900 border-amber-500/70 text-slate-100'
+                : 'bg-white border-amber-300 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-3 py-2.5 text-white bg-gradient-to-l from-amber-600 to-rose-700 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-white/20 shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-[13px] sm:text-sm font-black leading-tight">
+                    تنبيه مهم حول حفظ المنتجات
+                  </h3>
+                  <p className="text-[10.5px] font-bold text-white/90">
+                    يُرجى القراءة والالتزام قبل رفع طلب الاكسباير
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExpiredFineWarningModal(false)}
+                className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer shrink-0"
+                title="إغلاق"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-2.5 sm:p-3 space-y-2 text-right">
+              <div
+                className={`p-2 sm:p-2.5 rounded-xl border space-y-0.5 ${
+                  isDarkMode
+                    ? 'bg-slate-800/80 border-slate-700'
+                    : 'bg-amber-50/70 border-amber-200'
+                }`}
+              >
+                <h4 className="text-[11px] font-black text-amber-700 dark:text-amber-300">
+                  تعليمات إلزامية للمندوب
+                </h4>
+                <p className="text-[11px] font-bold leading-snug text-slate-700 dark:text-slate-200">
+                  يجب التنسيق المسبق مع الزبون وإقناعه بالاحتفاظ بالمنتجات المنتهية الصلاحية (الاكسباير) وعدم إتلافها أو التخلص منها، لحين صدور موافقة الإدارة واستلامها فعلياً من قِبل الموزع لإرجاعها إلى مخزن الشركة.
+                </p>
+              </div>
+
+              <div
+                className={`p-2 sm:p-2.5 rounded-xl border flex items-start gap-2 ${
+                  isDarkMode
+                    ? 'bg-rose-950/50 border-rose-500/60 text-rose-100'
+                    : 'bg-rose-50 border-rose-300 text-rose-900'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] font-black leading-snug">
+                  في حال قيام الزبون بإتلاف المنتج قبل استلامه من الموزع، سيتم تغريم المندوب قيمة المنتج كاملةً، وذلك لعدم التنسيق مع الزبون وإقناعه بإبقاء المنتجات لديه لحين إرجاعها وفق الإجراءات المعتمدة.
+                </p>
+              </div>
+
+              <div
+                className={`p-2 sm:p-2.5 rounded-xl border space-y-1.5 ${
+                  isDarkMode
+                    ? 'bg-slate-800/90 border-rose-500/40 text-slate-100'
+                    : 'bg-slate-50 border-rose-200 text-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-black text-rose-700 dark:text-rose-300">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>الأصناف التالية غير مشمولة في الاكسباير:</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {['قشطة', 'جبن', 'دوغ', 'لبن', 'جبن ويلي', 'حليب بطل', 'حليب باكيت'].map((excludedItem) => (
+                    <span
+                      key={excludedItem}
+                      className={`px-2 py-0.5 rounded-lg text-[10.5px] font-black border ${
+                        isDarkMode
+                          ? 'bg-rose-950/50 border-rose-700/60 text-rose-200'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      {excludedItem}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 leading-tight">
+                  هذه الأصناف لا يتم شمولها في الاكسباير.
+                </p>
+              </div>
+
+              <ul className="space-y-1 text-[10.5px] font-bold leading-snug text-slate-700 dark:text-slate-200">
+                <li className="flex items-start gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                  <span>وضّح للزبون أن بقاء المنتج وتسليمه للموزع شرط أساسي لإتمام التعويض.</span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                  <span>تأكد من حفظ المنتجات في مكان آمن لدى الزبون لحين وصول الموزع.</span>
+                </li>
+              </ul>
+            </div>
+
+            {/* Footer */}
+            <div
+              className={`px-2.5 py-2 border-t flex items-center justify-end gap-1.5 ${
+                isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setShowExpiredFineWarningModal(false)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                    : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800'
+                }`}
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExpiredFineWarningModal(false);
+                  setShowExpiredRequestModal(true);
+                }}
+                className="px-3.5 py-1.5 rounded-xl text-white text-[11px] font-black bg-rose-600 hover:bg-rose-500 shadow-sm cursor-pointer transition-colors"
+              >
+                فهمت، المتابعة لرفع الطلب
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Expired Products Request Modal (زبائن المفرد فقط) */}
+      <ExpiredProductRequestModal
+        isOpen={showExpiredRequestModal}
+        onClose={() => setShowExpiredRequestModal(false)}
+        currentUser={currentUser}
+        effectiveDelegateCode={effectiveDelegateCode}
+        routes={routes}
+        isDarkMode={isDarkMode}
+        onSuccess={(rec) => {
+          addToast?.({
+            title: 'تم إرسال طلب الاكسباير بنجاح ✅',
+            message: `تم إرسال طلب الاكسباير (${rec.productName}) للزبون المفرد (${rec.shopName}${rec.customerCode ? ` - كود ${rec.customerCode}` : ''}).`,
             type: 'success',
             delegateName: rec.delegateName,
           });

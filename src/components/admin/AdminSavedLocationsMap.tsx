@@ -544,7 +544,7 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
       <div className="relative rounded-2xl overflow-hidden border-2 border-teal-500/30 dark:border-teal-700/60 shadow-lg bg-slate-100 dark:bg-slate-950">
         <div
           ref={mapContainerRef}
-          className="w-full h-[500px] sm:h-[600px] lg:h-[650px] z-0"
+          className="w-full h-[230px] sm:h-[600px] lg:h-[650px] z-0"
           style={{ direction: 'ltr' }}
         />
 

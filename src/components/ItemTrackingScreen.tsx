@@ -4,7 +4,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { SalesEntry } from '../types';
 import { db } from '../lib/firebase';
 import { collection, doc, setDoc } from 'firebase/firestore';
-import { safeOnSnapshot } from '../lib/firestoreUtils';
+import { safeOnSnapshot, sharedOnSnapshot } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
 import { showAlert } from '../utils/dialogService';
 import * as XLSX from 'xlsx';
@@ -304,7 +304,8 @@ export const ItemTrackingScreen: React.FC = () => {
 
   // Load report11_targets and working_days_config from Firestore
   useEffect(() => {
-    const unsubTargets = safeOnSnapshot(
+    const unsubTargets = sharedOnSnapshot(
+      'col:report11_targets',
       collection(db, 'report11_targets'),
       (snapshot: any) => {
         const rawList: MonthlyItemTarget[] = [];

@@ -8,7 +8,7 @@ import { isNotificationSoundEnabled, setNotificationSoundEnabled, testNotificati
 import { AdminBroadcastModal } from './AdminBroadcastModal';
 import { showConfirm } from '../utils/dialogService';
 import { formatEnglishDate, formatEnglishTime, formatEnglishDateTime } from '../utils/dateUtils';
-import { isNotificationForDelegate } from '../utils/notificationUtils';
+import { isNotificationForDelegate, isNotificationExpiredAfterRead } from '../utils/notificationUtils';
 
 interface DelegatePanelModalProps {
   onClose: () => void;
@@ -109,6 +109,15 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
   // Notifications State
   const [globalNotifs, setGlobalNotifs] = useState<any[]>([]);
   const [readsMap, setReadsMap] = useState<Record<string, number>>({});
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  // Periodically refresh clock while viewing notifications so items past 24h after click auto-hide live
+  useEffect(() => {
+    if (activeTab !== 'notifications') return;
+    setNowTick(Date.now());
+    const timer = setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -219,7 +228,6 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
   // Auto-open notifications tab when delegate has unread notifications (e.g., request accepted/rejected) and hasn't manually switched tabs
   useEffect(() => {
     if (isAdminOrDataEntry || userSwitchedTabRef.current) return;
-    const twelveHoursMs = 12 * 60 * 60 * 1000;
     const now = Date.now();
     const visibleUnread = globalNotifs.filter((n) => {
       const readAt = readsMap[n.id];
@@ -229,7 +237,9 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
     const hasUnreadStatusAlert = visibleUnread.some(
       (n) => n.notificationType === 'new_customer_status'
     );
-    const anyUnreadVisible = visibleUnread.some((n) => !readsMap[n.id] && (!readsMap[n.id] || now - readsMap[n.id] <= twelveHoursMs));
+    const anyUnreadVisible = visibleUnread.some(
+      (n) => !readsMap[n.id] && !isNotificationExpiredAfterRead(readsMap[n.id], now)
+    );
     if (hasUnreadStatusAlert || (anyUnreadVisible && alerts.length === 0)) {
       setActiveTab('notifications');
     }
@@ -838,31 +848,39 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
                 </button>
               </div>
 
-              {globalNotifs.length === 0 && <p className="text-center p-4 text-xs opacity-60">لا توجد إشعارات</p>}
-              {globalNotifs.map((notif) => {
+              {(() => {
+                const visibleNotifs = globalNotifs.filter(
+                  (notif) => !isNotificationExpiredAfterRead(readsMap[notif.id], nowTick)
+                );
+                if (visibleNotifs.length === 0) {
+                  return <p className="text-center p-4 text-xs opacity-60">لا توجد إشعارات</p>;
+                }
+                return visibleNotifs.map((notif) => {
                 const readAt = readsMap[notif.id];
                 const isRead = !!readAt;
-                const twelveHoursMs = 12 * 60 * 60 * 1000;
-                
-                // If it's read and 12 hours have passed, it disappears completely
-                if (isRead && Date.now() - readAt > twelveHoursMs) {
-                  return null;
-                }
 
                 const isStatusAlert = notif.notificationType === 'new_customer_status';
                 const isApprovedAlert = isStatusAlert && notif.status === 'approved';
                 const isRejectedAlert = isStatusAlert && notif.status === 'rejected';
 
                 const markAsRead = async () => {
-                  if (!isRead) {
+                  if (!isRead && currentUser?.name) {
+                    const clickedAt = Date.now();
+                    setReadsMap((prev) => ({ ...prev, [notif.id]: clickedAt }));
+                    setNowTick(clickedAt);
                     try {
-                      await setDoc(doc(db, 'delegate_notification_reads', `${currentUser?.name}_${notif.id}`), {
-                        delegateName: currentUser?.name,
+                      await setDoc(doc(db, 'delegate_notification_reads', `${currentUser.name}_${notif.id}`), {
+                        delegateName: currentUser.name,
                         notificationId: notif.id,
-                        readAt: Date.now()
+                        readAt: clickedAt
                       });
                     } catch (e) {
                       console.error(e);
+                      setReadsMap((prev) => {
+                        const next = { ...prev };
+                        delete next[notif.id];
+                        return next;
+                      });
                     }
                   }
                 };
@@ -928,7 +946,7 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
                                 : 'text-emerald-600 dark:text-emerald-400'
                             }`}
                           >
-                            {!isRead ? 'تنبيه جديد — انقر لتأكيد القراءة' : 'تمت القراءة ✓'}
+                            {!isRead ? 'تنبيه جديد — انقر لتأكيد القراءة' : 'تمت القراءة ✓ • يُخفى بعد 24 ساعة'}
                           </span>
                         </div>
                       </div>
@@ -1029,7 +1047,7 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
                               رسالة جديدة — انقر لتأكيد القراءة
                             </span>
                           ) : (
-                            <span className="text-emerald-600 dark:text-emerald-400">تمت القراءة ✓</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">تمت القراءة ✓ • يُخفى بعد 24 ساعة</span>
                           )}
                         </div>
                       </div>
@@ -1077,7 +1095,7 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
                             انقر للقراءة
                           </p>
                         ) : (
-                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">تمت القراءة ✓</p>
+                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">تمت القراءة ✓ • يُخفى بعد 24 ساعة</p>
                         )}
                         {notif.timestamp && (
                           <span dir="ltr" className="text-[10px] font-mono font-bold text-slate-400">
@@ -1088,7 +1106,8 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
                     </div>
                   </div>
                 );
-              })}
+              });
+              })()}
             </div>
           )}
 

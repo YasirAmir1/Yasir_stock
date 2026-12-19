@@ -16,7 +16,7 @@ import {
   Archive
 } from 'lucide-react';
 import { db } from '../lib/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, limit } from 'firebase/firestore';
 import { safeOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
 
@@ -65,7 +65,7 @@ const normalizeDateStr = (dateVal: any): string => {
 
 const ARABIC_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProps> = ({
+export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProps> = React.memo(({
   delegateNamesList,
   salesPool = [],
   allSalesEntries = [],
@@ -116,32 +116,54 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     const monthEnd = `${currentMonth}-31`;
 
     setIsArchiveLoading(true);
+    const safetyTimer = setTimeout(() => {
+      if (!isCancelled) setIsArchiveLoading(false);
+    }, 12000);
 
-    // Query sales_entries_archive for the entire month
+    // Query sales_entries_archive for the entire month (bounded safety limit)
     const qArchive = query(
       collection(db, 'sales_entries_archive'),
       where('dateString', '>=', monthStart),
-      where('dateString', '<=', monthEnd)
+      where('dateString', '<=', monthEnd),
+      limit(2500)
     );
 
     const unsubArchive = safeOnSnapshot(
       qArchive,
       (snapshot: any) => {
         if (isCancelled) return;
+        clearTimeout(safetyTimer);
         const list: any[] = [];
         snapshot.forEach((d: any) => {
           const raw = d.data();
+          if (!raw) return;
           const dStr = normalizeDateStr(raw?.dateString || raw?.date || (raw?.timestamp ? String(raw.timestamp).split('T')[0] : ''));
+          // Project only required fields to reduce memory and avoid holding unused invoice blobs
           list.push({
-            ...raw,
             id: raw?.id || d.id,
             dateString: dStr,
+            delegateName: raw?.delegateName,
+            delegateCode: raw?.delegateCode,
+            repName: raw?.repName,
+            delegate: raw?.delegate,
+            productName: raw?.productName,
+            quantity: raw?.quantity,
+            qty: raw?.qty,
+            pieceWeight: raw?.pieceWeight,
+            pieceWeightKg: raw?.pieceWeightKg,
+            totalWeight: raw?.totalWeight,
+            totalWeightKg: raw?.totalWeightKg,
+            weight: raw?.weight,
+            weightKg: raw?.weightKg,
+            timestamp: raw?.timestamp,
+            status: raw?.status,
           });
         });
         setArchivedEntries(list);
         setIsArchiveLoading(false);
       },
       (err: any) => {
+        clearTimeout(safetyTimer);
         logFirestoreErrorGracefully(err, 'sales_entries_archive_coverage');
         setIsArchiveLoading(false);
       },
@@ -150,6 +172,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
 
     return () => {
       isCancelled = true;
+      clearTimeout(safetyTimer);
       if (unsubArchive) unsubArchive();
     };
   }, [effectiveToday]);
@@ -620,6 +643,21 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
           )}
         </div>
       </div>
+
+      {/* Skeleton Placeholder while Archive Loads Initially */}
+      {isArchiveLoading && archivedEntries.length === 0 && (
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-3 w-40 rounded bg-slate-200 dark:bg-slate-700" />
+            <div className="h-3 w-20 rounded bg-slate-200 dark:bg-slate-700" />
+          </div>
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-7 rounded-lg bg-slate-200/70 dark:bg-slate-800" />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Mode 1: Compact Table View (With pinned columns and full historical days) */}
       {viewMode === 'table' && (
@@ -1092,6 +1130,6 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
       )}
     </div>
   );
-};
+});
 
 export default SalesCoverageReportSection;

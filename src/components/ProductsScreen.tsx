@@ -1,16 +1,23 @@
 import React, { useState, useMemo } from 'react';
 import { useSales, getCategoryPriorityIndex, getBaghdadDateAndSeconds } from '../context/SalesContext';
 import { useDebounce } from '../hooks/useDebounce';
-import { ProductItem, GiftPromotion } from '../types';
+import { ProductItem, GiftPromotion, Report11CategoryTarget, SalesEntry } from '../types';
 import { Package, Upload, Search, Edit3, Check, X, Shield, Plus, Minus, Trash2, Camera, ImagePlus, AlertTriangle, HelpCircle, Info, Scale, ShoppingCart, Gift, Boxes, Tag, Filter, History, TrendingUp, TrendingDown, CheckCheck, RefreshCw, Loader2, Banknote, Receipt, Lock, Calendar, Hash } from 'lucide-react';
 import { db } from '../lib/firebase';
-import { doc, setDoc } from 'firebase/firestore';
-import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
+import { collection, doc, setDoc } from 'firebase/firestore';
+import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot, sharedOnSnapshot } from '../lib/firestoreUtils';
 import { showConfirm } from '../utils/dialogService';
 import { safeSetItem } from '../utils/safeStorage';
 import { GiftsManagementTable } from './GiftsManagementTable';
 import { StoreNotificationsModal } from './StoreNotificationsModal';
 import { AdminProductDemandPanel } from './AdminProductDemandPanel';
+import {
+  REPORT_11_CATEGORIES,
+  dedupeReport11Targets,
+  isMatchingReport11Category,
+  matchSalesEntryToReport11Category,
+  normalizeArabic as normalizeReport11Arabic,
+} from './Report11Screen';
 import { playSuccessChimeSound } from '../utils/audioUtils';
 import {
   getProductDiscountTiers,
@@ -211,6 +218,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     allSalesEntries = [],
     setActiveTab,
     getCustomerDebtBlockStatus,
+    delegatesList = [],
   } = useSales();
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 400);
@@ -466,6 +474,116 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     currentUser?.role !== 'delegate' &&
     !isDataEntryUserForDebt &&
     !isSauceUser
+  );
+
+  // Real-time supervisor monthly category targets (to hide categories reaching >= 120% from ALL delegates)
+  const [report11Targets, setReport11Targets] = useState<Report11CategoryTarget[]>(() => {
+    try {
+      const cached = localStorage.getItem('cache_report11_targets');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return dedupeReport11Targets(parsed);
+      }
+    } catch {}
+    return [];
+  });
+
+  React.useEffect(() => {
+    if (isGlobalQuotaExceeded()) return;
+    const unsubTargets = sharedOnSnapshot(
+      'col:report11_targets',
+      collection(db, 'report11_targets'),
+      (snapshot: any) => {
+        const rawList: Report11CategoryTarget[] = [];
+        snapshot.forEach((docSnap: any) => {
+          const data = docSnap.data() as Report11CategoryTarget;
+          if (data && data.delegateName && data.categoryName) {
+            rawList.push({ ...data, id: docSnap.id });
+          }
+        });
+        const dedupedList = dedupeReport11Targets(rawList);
+        setReport11Targets(dedupedList);
+        try {
+          localStorage.setItem('cache_report11_targets', JSON.stringify(dedupedList));
+        } catch {}
+      },
+      (err: any) => logFirestoreErrorGracefully(err, 'report11_targets in ProductsScreen'),
+      'products-report11-targets'
+    );
+    return () => unsubTargets();
+  }, []);
+
+  // Compute categories where Supervisor total monthly sales >= 120% of monthly target
+  // (Matches Report11Screen supervisorTableData calculation identically)
+  const supervisorAchieved120List = useMemo(() => {
+    if (!report11Targets || report11Targets.length === 0) return [] as Array<{ categoryName: string; monthlyPct: number }>;
+
+    const activeDelegates = delegatesList.filter(
+      (d) =>
+        d !== 'الكل' &&
+        d !== 'الأدمن' &&
+        d !== 'رأفت جمال' &&
+        !d.toLowerCase().includes('sauce') &&
+        !d.includes('مندوب عام 1') &&
+        !d.includes('مندوب عام 2') &&
+        !normalizeReport11Arabic(d).includes('شرقاط')
+    );
+    const standard = ['بكر بدران', 'فيصل فؤاد', 'خلدون جمال', 'محمد جاسم', 'ناجي خلف', 'محمود يوسف'];
+    standard.forEach((s) => {
+      if (!activeDelegates.includes(s) && !normalizeReport11Arabic(s).includes('شرقاط')) {
+        activeDelegates.push(s);
+      }
+    });
+
+    const achieved: Array<{ categoryName: string; monthlyPct: number }> = [];
+    REPORT_11_CATEGORIES.forEach((categoryName) => {
+      let catMonthlyTarget = 0;
+      let catMonthlySales = 0;
+
+      activeDelegates.forEach((del) => {
+        const delNorm = normalizeReport11Arabic(del);
+        const targetObj = report11Targets.find((t) => {
+          if (normalizeReport11Arabic(t.delegateName) !== delNorm) return false;
+          return isMatchingReport11Category(t.categoryName, categoryName);
+        });
+        if (targetObj) {
+          catMonthlyTarget += Number(targetObj.monthlyTarget) || 0;
+          catMonthlySales += Number(targetObj.monthlySales) || 0;
+        }
+      });
+
+      const monthlyPct = catMonthlyTarget > 0 ? (catMonthlySales / catMonthlyTarget) * 100 : 0;
+      if (catMonthlyTarget > 0 && monthlyPct >= 120) {
+        achieved.push({ categoryName, monthlyPct });
+      }
+    });
+
+    return achieved;
+  }, [report11Targets, delegatesList]);
+
+  const supervisorAchieved120Categories = useMemo(
+    () => new Set(supervisorAchieved120List.map((item) => item.categoryName)),
+    [supervisorAchieved120List]
+  );
+
+  // Hide achieved >= 120% categories from ALL delegates (Admins, Data Entry, and Supervisor can still see them)
+  const shouldHideSupervisor120Products = useMemo(() => {
+    const isSupervisorRole = Boolean(
+      currentUser?.role === 'supervisor' || currentUser?.username?.toLowerCase() === 'supervisor'
+    );
+    return !isAdmin && !isDataEntryUserForDebt && !isSupervisorRole;
+  }, [isAdmin, isDataEntryUserForDebt, currentUser]);
+
+  const isProductHiddenBySupervisor120 = React.useCallback(
+    (p: ProductItem): boolean => {
+      if (supervisorAchieved120Categories.size === 0) return false;
+      const matchedCat = matchSalesEntryToReport11Category({
+        categoryName: p.categoryName || '',
+        productName: p.productName || '',
+      } as SalesEntry);
+      return Boolean(matchedCat && supervisorAchieved120Categories.has(matchedCat));
+    },
+    [supervisorAchieved120Categories]
   );
 
   React.useEffect(() => {
@@ -861,7 +979,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       const isAdminAvailable = p.isAvailable !== false && liveStock.cartons >= 2;
       const isAvailableInCurrentView = isAdmin
         ? (adminStockTab === 'inStock' ? isAdminAvailable : !isAdminAvailable)
-        : (p.isAvailable !== false && liveStock.cartons >= 5);
+        : (p.isAvailable !== false && liveStock.cartons >= 5 && (!shouldHideSupervisor120Products || !isProductHiddenBySupervisor120(p)));
 
       if (isAvailableInCurrentView) {
         totalInTab += 1;
@@ -880,7 +998,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       return a.localeCompare(b, 'ar');
     });
     return { categoriesList: ['الكل', ...sortedCats], categoryCountsMap: counts };
-  }, [productsList, isSauceUser, isAdmin, adminStockTab, getProductLiveStock]);
+  }, [productsList, isSauceUser, isAdmin, adminStockTab, getProductLiveStock, shouldHideSupervisor120Products, isProductHiddenBySupervisor120]);
 
   // في حال اختفى تصنيف محدد لعدم توفره في المخزن، يتم إعادة ضبط الفلتر تلقائياً إلى "الكل"
   React.useEffect(() => {
@@ -1030,6 +1148,10 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
       } else {
         // Never hide products that the rep already entered in the current invoice even if stock dropped < 5 cartons or unavailable
         if (!hasCartQty && (p.isAvailable === false || liveStock.cartons < 5)) return false;
+        // Hide product cards from ALL delegates when supervisor monthly sales reach >= 120% of monthly target for that category
+        if (shouldHideSupervisor120Products && !hasCartQty && !isIssueItem && isProductHiddenBySupervisor120(p)) {
+          return false;
+        }
       }
 
       if (isIssueItem) return true;
@@ -1090,7 +1212,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
     });
 
     return filtered;
-  }, [productsList, debouncedSearchTerm, selectedCategoryFilter, isAdmin, adminStockTab, isSauceUser, sortBy, priceMode, rawSavedEntries, showOnlyPriceChanged, getProductLiveStock, selectedQuantities, cartIssueIdsSet]);
+  }, [productsList, debouncedSearchTerm, selectedCategoryFilter, isAdmin, adminStockTab, isSauceUser, sortBy, priceMode, rawSavedEntries, showOnlyPriceChanged, getProductLiveStock, selectedQuantities, cartIssueIdsSet, shouldHideSupervisor120Products, isProductHiddenBySupervisor120]);
 
   const handleStandaloneImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -3176,6 +3298,33 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
           )}
         </div>
       </div>
+
+      {/* Admin/DataEntry Notice: Categories automatically hidden from delegates (>= 120% supervisor monthly target) */}
+      {!shouldHideSupervisor120Products && supervisorAchieved120List.length > 0 && (
+        <div
+          className={`mt-2 px-3 py-2 rounded-xl border flex flex-wrap items-center gap-2 text-[11px] font-bold ${
+            isDarkMode
+              ? 'bg-emerald-950/40 border-emerald-700/60 text-emerald-200'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          }`}
+          dir="rtl"
+        >
+          <span className="inline-flex items-center gap-1 font-black shrink-0">
+            <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>أصناف مخفية تلقائياً عن المندوبين (تجاوز المشرف 120%):</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {supervisorAchieved120List.map((item) => (
+              <span
+                key={item.categoryName}
+                className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black tabular-nums"
+              >
+                {item.categoryName} ({Math.round(item.monthlyPct)}%)
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Products Grid */}
       <div className="mt-2 sm:mt-3 pb-10">

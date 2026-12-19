@@ -691,3 +691,29 @@ export interface ProteinProductRequest {
   createdAt: string;
   dateString: string;
 }
+
+export type ExpiredProductRequestStatus = 'pending' | 'approved' | 'rejected' | 'compensated';
+
+export interface ExpiredProductRequest {
+  id: string;
+  productName: string;
+  productCode: string;
+  categoryName?: string;
+  pieceCount?: number;
+  shopName: string;
+  customerCode?: string;
+  customerType?: 'مفرد';
+  customerAddress: string;
+  images: string[];
+  delegateName: string;
+  delegateCode?: string;
+  submittedByUsername?: string;
+  status: ExpiredProductRequestStatus;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  timestamp: number;
+  createdAt: string;
+  dateString: string;
+}
+

@@ -1337,139 +1337,200 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
       }`}
       dir="rtl"
     >
-      {/* Map Header & Live Counters */}
+      {/* Map Header & Live Counters (Compact) */}
       <div
-        className={`px-3 py-2.5 sm:px-4 sm:py-3 border-b flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 ${
-          isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+        className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 border-b space-y-1.5 ${
+          isDarkMode
+            ? 'bg-gradient-to-l from-slate-800/95 via-slate-800/80 to-slate-900/90 border-slate-700'
+            : 'bg-gradient-to-l from-emerald-50/60 via-white to-slate-50/80 border-slate-200'
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
-            <Navigation className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-black text-xs sm:text-sm flex items-center gap-1.5 leading-snug">
-              <span className="truncate">{repViewOnly ? 'خريطة مسار ومحلات محافظة صلاح الدين' : 'خريطة متابعة المندوبين والمسارات — محافظة صلاح الدين'}</span>
-            </h3>
-            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
-              {repViewOnly ? (
-                <>
-                  مسارك الحالي اليوم فقط:{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                    {restrictDay || activeTodayName}
-                  </span>
-                </>
-              ) : selectedDayFilter ? (
-                <>
-                  تكريت والاقضية • اليوم المحدد:{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                    {selectedDayFilter}
-                  </span>
-                </>
-              ) : showAllDaysOnMap ? (
-                <>
-                  صلاح الدين • عرض{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                    جميع مواقع المحلات ({mappedCustomers.length})
-                  </span>
-                </>
-              ) : (
-                <>
-                  تكريت والاقضية • مسار اليوم النشط:{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-black">
-                    {activeTodayName}
-                  </span>
-                </>
+        {/* Title Row */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs shadow-emerald-600/20 shrink-0">
+              <Navigation className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-black text-xs sm:text-[13px] leading-tight truncate text-slate-900 dark:text-white">
+                {repViewOnly
+                  ? 'خريطة مسار ومحلات صلاح الدين'
+                  : 'خريطة متابعة المندوبين والمسارات — محافظة صلاح الدين'}
+              </h3>
+              {!repViewOnly && (
+                <p className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5 truncate">
+                  {selectedDayFilter ? (
+                    <>
+                      تكريت والأقضية • اليوم المحدد:{' '}
+                      <span className="text-emerald-700 dark:text-emerald-400 font-black">
+                        {selectedDayFilter}
+                      </span>
+                    </>
+                  ) : showAllDaysOnMap ? (
+                    <>
+                      صلاح الدين • عرض{' '}
+                      <span className="text-emerald-700 dark:text-emerald-400 font-black">
+                        جميع مواقع المحلات ({mappedCustomers.length})
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      تكريت والأقضية • مسار اليوم النشط:{' '}
+                      <span className="text-emerald-700 dark:text-emerald-400 font-black">
+                        {activeTodayName}
+                      </span>
+                    </>
+                  )}
+                </p>
               )}
-            </p>
+            </div>
           </div>
+
+          {repViewOnly && (
+            <span
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-black border shrink-0 whitespace-nowrap ${
+                isDarkMode
+                  ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              مسار {restrictDay || activeTodayName}
+            </span>
+          )}
         </div>
 
-        {/* Status Summary Metrics */}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 text-[11px] font-black shrink-0">
+        {/* Compact Horizontal Micro KPI Tiles */}
+        <div
+          className={`grid gap-1 sm:gap-1.5 ${
+            repViewOnly
+              ? unsuccessfulCount > 0
+                ? 'grid-cols-3'
+                : 'grid-cols-2'
+              : unsuccessfulCount > 0
+              ? 'grid-cols-2 sm:grid-cols-5'
+              : 'grid-cols-2 sm:grid-cols-4'
+          }`}
+        >
           {!repViewOnly && (
-            <div className="px-2.5 py-1.5 sm:py-1 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 flex items-center justify-between sm:justify-start gap-1.5 whitespace-nowrap">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-sky-500 animate-ping shrink-0" />
-                <span>مندوبين نشطين</span>
+            <div className="px-2 py-1 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 flex items-center justify-between gap-1">
+              <span className="flex items-center gap-1 text-[10px] font-bold truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping shrink-0" />
+                <span className="truncate">نشطين</span>
               </span>
-              <span className="tabular-nums font-black">{visibleLiveReps.length}</span>
+              <span className="tabular-nums font-black text-xs sm:text-sm leading-none">{visibleLiveReps.length}</span>
             </div>
           )}
           {!repViewOnly && (
-            <div className="px-2.5 py-1.5 sm:py-1 rounded-xl bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/25 flex items-center justify-between sm:justify-start gap-1.5 whitespace-nowrap">
-              <span className="flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span>جميع المواقع</span>
+            <div className="px-2 py-1 rounded-lg bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/25 flex items-center justify-between gap-1">
+              <span className="flex items-center gap-1 text-[10px] font-bold truncate">
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span className="truncate">المواقع</span>
               </span>
-              <span className="tabular-nums font-black">{mappedCustomers.length}</span>
+              <span className="tabular-nums font-black text-xs sm:text-sm leading-none">{mappedCustomers.length}</span>
             </div>
           )}
-          <div className="px-2.5 py-1.5 sm:py-1 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 flex items-center justify-between sm:justify-start gap-1.5 whitespace-nowrap">
-            <span className="flex items-center gap-1">
-              <Store className="w-3.5 h-3.5 shrink-0" />
-              <span>لم يطلب بعد</span>
+
+          {/* Unvisited */}
+          <div
+            className={`px-1.5 sm:px-2 py-1 rounded-lg border flex items-center justify-between gap-1 ${
+              isDarkMode
+                ? 'bg-rose-950/35 border-rose-500/35 text-rose-200'
+                : 'bg-rose-50/90 border-rose-200 text-rose-800'
+            }`}
+          >
+            <span className="flex items-center gap-1 text-[9.5px] sm:text-[10.5px] font-bold truncate">
+              <Store className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span className="truncate">لم يطلب</span>
             </span>
-            <span className="tabular-nums font-black">{unvisitedCount}</span>
+            <span className="tabular-nums font-black text-xs sm:text-sm leading-none text-rose-700 dark:text-rose-300 shrink-0">
+              {unvisitedCount}
+            </span>
           </div>
+
+          {/* Unsuccessful Visits */}
           {unsuccessfulCount > 0 && (
-            <div className="px-2.5 py-1.5 sm:py-1 rounded-xl bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/35 flex items-center justify-between sm:justify-start gap-1.5 whitespace-nowrap">
-              <span className="flex items-center gap-1">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>زيارة غير ناجحة</span>
+            <div
+              className={`px-1.5 sm:px-2 py-1 rounded-lg border flex items-center justify-between gap-1 ${
+                isDarkMode
+                  ? 'bg-amber-950/35 border-amber-500/40 text-amber-200'
+                  : 'bg-amber-50/90 border-amber-200 text-amber-900'
+              }`}
+            >
+              <span className="flex items-center gap-1 text-[9.5px] sm:text-[10.5px] font-bold truncate">
+                <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="truncate">غير ناجحة</span>
               </span>
-              <span className="tabular-nums font-black">{unsuccessfulCount}</span>
+              <span className="tabular-nums font-black text-xs sm:text-sm leading-none text-amber-700 dark:text-amber-300 shrink-0">
+                {unsuccessfulCount}
+              </span>
             </div>
           )}
-          <div className="px-2.5 py-1.5 sm:py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center justify-between sm:justify-start gap-1.5 whitespace-nowrap">
-            <span className="flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span>طلب اليوم</span>
+
+          {/* Visited Today */}
+          <div
+            className={`px-1.5 sm:px-2 py-1 rounded-lg border flex items-center justify-between gap-1 ${
+              isDarkMode
+                ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200'
+                : 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
+            }`}
+          >
+            <span className="flex items-center gap-1 text-[9.5px] sm:text-[10.5px] font-bold truncate">
+              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">طلب اليوم</span>
             </span>
-            <span className="tabular-nums font-black">{visitedCount}</span>
+            <span className="tabular-nums font-black text-xs sm:text-sm leading-none text-emerald-700 dark:text-emerald-300 shrink-0">
+              {visitedCount}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Controls Toolbar */}
+      {/* Controls Toolbar (Compact) */}
       <div
-        className={`px-3 py-2 sm:px-4 sm:py-2.5 border-b flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 text-xs ${
+        className={`px-2 py-1.5 sm:px-3.5 sm:py-2 border-b text-xs ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'
+        } ${
+          repViewOnly
+            ? 'grid grid-cols-2 items-center gap-1.5'
+            : 'flex flex-col xl:flex-row xl:items-center xl:justify-between gap-1.5'
         }`}
       >
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5">
-          {/* Map Focus Buttons */}
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleRecenterTikrit}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-black text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <Crosshair className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>توسيط صلاح الدين / تكريت</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleFitAllPoints}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-black text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span>{repViewOnly ? 'احتواء مساري اليوم' : 'احتواء جميع المواقع'}</span>
-            </button>
-          </div>
+        <div
+          className={
+            repViewOnly
+              ? 'min-w-0 flex items-center'
+              : 'flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 w-full xl:w-auto'
+          }
+        >
+          {/* Fit All / Fit My Route Button */}
+          <button
+            type="button"
+            onClick={handleFitAllPoints}
+            className={`${
+              repViewOnly
+                ? 'w-full px-2 py-1.5 text-[10px] sm:text-[11px]'
+                : 'w-full sm:w-auto px-2.5 py-1 text-[11px]'
+            } rounded-lg border font-black flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-[0.98] whitespace-nowrap ${
+              isDarkMode
+                ? 'bg-sky-950/50 hover:bg-sky-900/60 border-sky-700/60 text-sky-200'
+                : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-800'
+            }`}
+          >
+            <Maximize2 className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
+            <span>{repViewOnly ? 'احتواء مساري اليوم' : 'احتواء جميع المواقع'}</span>
+          </button>
 
           {/* Segmented Day Filter Buttons */}
           {!repViewOnly && (
             <div
-              className={`grid grid-cols-2 sm:inline-flex items-center p-0.5 rounded-xl border gap-0.5 ${
+              className={`grid grid-cols-2 sm:inline-flex items-center p-0.5 rounded-lg border gap-0.5 ${
                 isDarkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
               }`}
             >
               <button
                 type="button"
                 onClick={() => setShowAllDaysOnMap(true)}
-                className={`px-2.5 py-1 rounded-lg font-black text-[11px] transition-colors cursor-pointer whitespace-nowrap text-center ${
+                className={`px-2 py-0.5 rounded-md font-black text-[10.5px] transition-colors cursor-pointer whitespace-nowrap text-center ${
                   showAllDaysOnMap
                     ? 'bg-teal-600 text-white shadow-xs'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70'
@@ -1480,7 +1541,7 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAllDaysOnMap(false)}
-                className={`px-2.5 py-1 rounded-lg font-black text-[11px] transition-colors cursor-pointer whitespace-nowrap text-center ${
+                className={`px-2 py-0.5 rounded-md font-black text-[10.5px] transition-colors cursor-pointer whitespace-nowrap text-center ${
                   !showAllDaysOnMap
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/70'
@@ -1501,35 +1562,43 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
                 setAssignSearchQuery('');
                 setPendingPinCoords(null);
               }}
-              className={`w-full sm:w-auto px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`w-full sm:w-auto px-2.5 py-1 rounded-lg font-black text-[10.5px] flex items-center justify-center gap-1 border transition-colors cursor-pointer whitespace-nowrap ${
                 assignMode
                   ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
                   : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
               }`}
             >
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <MapPin className="w-3 h-3 shrink-0" />
               <span>{assignMode ? 'إغلاق تثبيت المواقع' : 'تثبيت موقع محل'}</span>
             </button>
           )}
         </div>
 
-        {/* Legend */}
+        {/* Compact Legend (Half-row alongside Fit button in delegate view) */}
         <div
-          className={`flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1 px-2.5 py-1.5 rounded-xl border text-[10.5px] font-bold shrink-0 ${
+          className={`${
+            repViewOnly
+              ? 'flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-1.5 py-1 text-[8.5px] sm:text-[10px]'
+              : 'grid grid-cols-3 sm:flex sm:items-center gap-1 sm:gap-2.5 px-1.5 py-1 text-[9px] sm:text-[10px] shrink-0'
+          } rounded-lg border font-bold ${
             isDarkMode ? 'bg-slate-800/50 border-slate-700/80 text-slate-300' : 'bg-slate-50 border-slate-200/80 text-slate-600'
           }`}
         >
-          <span className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full bg-sky-500 inline-block shrink-0" />
-            مندوب نشط
+          <span className="flex items-center justify-center gap-1 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 inline-block shrink-0" />
+            <span>مندوب نشط</span>
           </span>
-          <span className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full bg-red-600 inline-block shrink-0" />
-            محل بدون فاتورة
+          <span
+            className={`flex items-center justify-center gap-1 whitespace-nowrap ${
+              repViewOnly ? '' : 'border-x border-slate-200/90 dark:border-slate-700/80 sm:border-0 px-1 sm:px-0'
+            }`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-red-600 inline-block shrink-0" />
+            <span>بدون فاتورة</span>
           </span>
-          <span className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full bg-green-600 inline-block shrink-0" />
-            تم حفظ فاتورة اليوم
+          <span className="flex items-center justify-center gap-1 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-green-600 inline-block shrink-0" />
+            <span>تم حفظ فاتورة</span>
           </span>
         </div>
       </div>
@@ -1927,7 +1996,7 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
       )}
 
       {/* Leaflet Map Canvas */}
-      <div className="relative w-full h-[360px] sm:h-[480px] lg:h-[580px] z-0">
+      <div className="relative w-full h-[210px] sm:h-[480px] lg:h-[580px] z-0">
         <div ref={mapContainerRef} className="w-full h-full" />
       </div>
 

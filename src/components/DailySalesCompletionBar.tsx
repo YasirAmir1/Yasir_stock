@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSales, DEFAULT_CATEGORIES_LIST, isExcludedDelegateCategory } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { collection, doc, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
-import { safeOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
+import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
 import { Check, Clock, CheckCircle2, AlertTriangle, Users, Pencil, ChevronDown, X, User } from 'lucide-react';
 import { REPORT_11_CATEGORIES, isMatchingReport11Category, calculateRemainingWorkingDaysInMonth } from './Report11Screen';
@@ -287,7 +287,8 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
 
   // Real-time listener for report11_targets (monthly target Warnings)
   useEffect(() => {
-    const unsub = safeOnSnapshot(
+    const unsub = sharedOnSnapshot(
+      'col:report11_targets',
       collection(db, 'report11_targets'),
       (snapshot: any) => {
         const list: any[] = [];
