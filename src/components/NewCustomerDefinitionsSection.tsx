@@ -378,7 +378,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
             return (
               <div
                 key={rec.id}
-                className={`p-3.5 rounded-2xl border shadow-xs transition-all space-y-2.5 flex flex-col justify-between ${
+                className={`p-3.5 md:p-2.5 rounded-2xl border shadow-xs transition-all space-y-2.5 md:space-y-1.5 flex flex-col justify-between ${
                   isApproved
                     ? isDarkMode
                       ? 'bg-emerald-950/35 border-emerald-700/70'
@@ -392,7 +392,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                     : 'bg-white border-indigo-200 hover:border-indigo-400'
                 }`}
               >
-                <div className="space-y-2">
+                <div className="space-y-2 md:space-y-1.5">
                   {/* Top Row: Shop Sign Name + Type + Status */}
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -473,7 +473,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
 
                   {/* GPS Box */}
                   <div
-                    className={`p-2 rounded-xl border flex items-center justify-between gap-2 ${
+                    className={`p-2 md:px-2 md:py-1.5 rounded-xl border flex items-center justify-between gap-2 ${
                       isDarkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-indigo-50/60 border-indigo-200/80'
                     }`}
                   >
@@ -512,7 +512,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                           subtitle: `المشتري: ${rec.buyerFullName} • المندوب: ${rec.delegateName}`,
                         })
                       }
-                      className="group relative rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 aspect-square bg-slate-100 dark:bg-slate-800 cursor-pointer"
+                      className="group relative rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 aspect-square md:aspect-auto md:h-20 bg-slate-100 dark:bg-slate-800 cursor-pointer"
                     >
                       <img src={rec.exteriorSignImage} alt="اللوحة الخارجية" className="w-full h-full object-cover" />
                       <span className="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-black py-0.5 text-center">
@@ -530,7 +530,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                             subtitle: `المحل: ${rec.shopSignName} • المندوب: ${rec.delegateName}`,
                           })
                         }
-                        className="group relative rounded-xl overflow-hidden border border-amber-400/60 aspect-square bg-slate-100 dark:bg-slate-800 cursor-pointer"
+                        className="group relative rounded-xl overflow-hidden border border-amber-400/60 aspect-square md:aspect-auto md:h-20 bg-slate-100 dark:bg-slate-800 cursor-pointer"
                       >
                         <img src={rec.idCardFrontImage} alt="وجه الهوية" className="w-full h-full object-cover" />
                         <span className="absolute bottom-0 inset-x-0 bg-amber-900/80 text-white text-[9px] font-black py-0.5 text-center">
@@ -549,7 +549,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                             subtitle: `المحل: ${rec.shopSignName} • المندوب: ${rec.delegateName}`,
                           })
                         }
-                        className="group relative rounded-xl overflow-hidden border border-amber-400/60 aspect-square bg-slate-100 dark:bg-slate-800 cursor-pointer"
+                        className="group relative rounded-xl overflow-hidden border border-amber-400/60 aspect-square md:aspect-auto md:h-20 bg-slate-100 dark:bg-slate-800 cursor-pointer"
                       >
                         <img src={rec.idCardBackImage} alt="ظهر الهوية" className="w-full h-full object-cover" />
                         <span className="absolute bottom-0 inset-x-0 bg-amber-900/80 text-white text-[9px] font-black py-0.5 text-center">
@@ -561,7 +561,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                 </div>
 
                 {/* Footer Timestamp, PDF Button & Admin Controls */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="pt-2 md:pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-2 md:space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span dir="ltr" className="text-[10px] text-slate-500 dark:text-slate-400 font-mono font-bold">
                       {formatEnglishDateTime(rec.createdAt || rec.timestamp, rec.dateString)}

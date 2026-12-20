@@ -10,7 +10,7 @@ import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, Chec
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
 import { SaladinFleetMap } from './SaladinFleetMap';
-import { EndOfDayRouteReport } from './EndOfDayRouteReport';
+import { AdminUnifiedRoutesSection, UnifiedRouteItem } from './AdminUnifiedRoutesSection';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
 import { NewCustomerDefinitionsSection } from './NewCustomerDefinitionsSection';
 import { ProteinProductRequestModal } from './ProteinProductRequestModal';
@@ -974,11 +974,8 @@ export const RoutesScreen: React.FC = () => {
   // Live Fleet Map state
   const [showFleetMap, setShowFleetMap] = useState<boolean>(true);
 
-  // Excel Manager section: shop location table, inline editing, and location-only Excel upload
+  // Unified routes & shop locations table state (inline GPS editing & location filtering)
   const [excelLocFilter, setExcelLocFilter] = useState<'all' | 'mapped' | 'unmapped'>('all');
-  const [excelDelegateFilter, setExcelDelegateFilter] = useState<string>('');
-  const [excelSearch, setExcelSearch] = useState<string>('');
-  const [excelDisplayLimit, setExcelDisplayLimit] = useState<number>(30);
   const [isUploadingLocationsExcel, setIsUploadingLocationsExcel] = useState<boolean>(false);
   const [editingLocationRouteId, setEditingLocationRouteId] = useState<string | null>(null);
   const [editingLocationInput, setEditingLocationInput] = useState<string>('');
@@ -3582,6 +3579,183 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
   const duplicateLocationsCount = duplicateCoordPeersMap.size;
 
+  // Lookup duplicate coordinate peers by route/customer code/docId for the unified table
+  const duplicatePeersLookup = useMemo(() => {
+    const byDocId = new Map<string, ShopLocationRecord[]>();
+    const byCode = new Map<string, ShopLocationRecord[]>();
+    const byRouteId = new Map<string, ShopLocationRecord[]>();
+    mergedSavedShopLocations.forEach((rec) => {
+      const peers = duplicateCoordPeersMap.get(rec.id);
+      if (!peers || peers.length === 0) return;
+      if (rec.id) byDocId.set(rec.id, peers);
+      if (isRealCustomerCode(rec.customerCode)) {
+        const c = normalizeLocationCode(rec.customerCode);
+        if (c && !byCode.has(c)) byCode.set(c, peers);
+      }
+      const rId = String(rec.routeId || '').trim();
+      if (rId && !byRouteId.has(rId)) byRouteId.set(rId, peers);
+    });
+    return { byDocId, byCode, byRouteId };
+  }, [mergedSavedShopLocations, duplicateCoordPeersMap]);
+
+  const getDuplicatePeersForRoute = React.useCallback(
+    (r: RouteItem, savedLoc?: ShopLocationRecord): ShopLocationRecord[] => {
+      if (savedLoc?.id && duplicatePeersLookup.byDocId.has(savedLoc.id)) {
+        return duplicatePeersLookup.byDocId.get(savedLoc.id) || [];
+      }
+      if (isRealCustomerCode(r.customerCode)) {
+        const c = normalizeLocationCode(r.customerCode);
+        if (c && duplicatePeersLookup.byCode.has(c)) {
+          return duplicatePeersLookup.byCode.get(c) || [];
+        }
+      }
+      if (r.id && duplicatePeersLookup.byRouteId.has(r.id)) {
+        return duplicatePeersLookup.byRouteId.get(r.id) || [];
+      }
+      return [];
+    },
+    [duplicatePeersLookup]
+  );
+
+  // Unified list for Admin & Data Entry: merges `finalRoutes` with any standalone saved locations not linked to an active route
+  const unifiedBaseRoutes = useMemo<UnifiedRouteItem[]>(() => {
+    if (!isAdminOrDataEntryViewer) return finalRoutes;
+
+    const existingRouteIds = new Set<string>();
+    const existingCodes = new Set<string>();
+    enrichedRoutes.forEach((r) => {
+      if (r.id) existingRouteIds.add(String(r.id).trim());
+      if (isRealCustomerCode(r.customerCode)) {
+        const c = normalizeLocationCode(r.customerCode);
+        if (c) existingCodes.add(c);
+      }
+    });
+
+    const rawQuery = searchQuery.trim();
+    const searchTerms = normalizeArabic(rawQuery).split(' ').filter(Boolean);
+
+    const standaloneRows: UnifiedRouteItem[] = [];
+    mergedSavedShopLocations.forEach((rec) => {
+      const rId = String(rec.routeId || '').trim();
+      const cCode = isRealCustomerCode(rec.customerCode) ? normalizeLocationCode(rec.customerCode) : '';
+      if ((rId && existingRouteIds.has(rId)) || (cCode && existingCodes.has(cCode))) {
+        return;
+      }
+
+      const synthetic: UnifiedRouteItem = {
+        id: rec.routeId || rec.id,
+        customerCode: rec.customerCode || '',
+        customerName: rec.customerName || 'محل غير مسمى',
+        customerAddress: rec.customerAddress || '',
+        customerType: rec.customerType === 'جملة' ? 'جملة' : 'مفرد',
+        path: rec.path || 'غير مصنف',
+        delegateName: rec.delegateName || rec.savedBy || '',
+        delegateCode: rec.delegateCode || rec.savedByCode || '',
+        latitude: rec.latitude,
+        longitude: rec.longitude,
+        shopLocation: rec.shopLocation || formatShopLocationString(rec.latitude, rec.longitude),
+        repLocationSaved: true,
+        _standaloneSavedLoc: rec,
+      };
+
+      // Apply active Admin filters cleanly
+      if (routeFilterType === 'جملة' && synthetic.customerType !== 'جملة') return;
+      if (routeFilterType === 'مفرد' && synthetic.customerType === 'جملة') return;
+      if (routeFilterDay && !normalizeArabic(synthetic.path).includes(normalizeArabic(routeFilterDay))) return;
+      if (routeFilterDelegate) {
+        const filterNorm = normalizeArabic(routeFilterDelegate);
+        const delNorm = normalizeArabic(synthetic.delegateName);
+        const codeNorm = normalizeArabic(synthetic.delegateCode);
+        if (
+          !delNorm.includes(filterNorm) &&
+          !filterNorm.includes(delNorm) &&
+          codeNorm !== filterNorm
+        ) {
+          return;
+        }
+      }
+      if (searchTerms.length > 0) {
+        const hay = [
+          normalizeArabic(synthetic.customerName),
+          normalizeArabic(synthetic.customerCode),
+          normalizeArabic(synthetic.customerAddress),
+          normalizeArabic(synthetic.path),
+          normalizeArabic(synthetic.delegateName),
+          normalizeArabic(synthetic.customerType),
+        ].join(' ');
+        if (!searchTerms.every((t) => hay.includes(t))) return;
+      }
+
+      standaloneRows.push(synthetic);
+    });
+
+    return standaloneRows.length > 0 ? [...finalRoutes, ...standaloneRows] : finalRoutes;
+  }, [
+    isAdminOrDataEntryViewer,
+    finalRoutes,
+    enrichedRoutes,
+    mergedSavedShopLocations,
+    searchQuery,
+    routeFilterType,
+    routeFilterDay,
+    routeFilterDelegate,
+  ]);
+
+  const unifiedStats = useMemo(() => {
+    let mapped = 0;
+    let duplicates = 0;
+    unifiedBaseRoutes.forEach((r) => {
+      const savedLoc = r._standaloneSavedLoc || getSavedLocationForRoute(r);
+      const lat = parseCoordinate(r.latitude) ?? parseCoordinate(savedLoc?.latitude);
+      const lng = parseCoordinate(r.longitude) ?? parseCoordinate(savedLoc?.longitude);
+      if (lat !== null && lng !== null) mapped += 1;
+      if (getDuplicatePeersForRoute(r, savedLoc).length > 0) duplicates += 1;
+    });
+    return {
+      total: unifiedBaseRoutes.length,
+      mapped,
+      unmapped: Math.max(0, unifiedBaseRoutes.length - mapped),
+      duplicates,
+    };
+  }, [unifiedBaseRoutes, getDuplicatePeersForRoute]);
+
+  const unifiedFilteredRoutes = useMemo(() => {
+    return unifiedBaseRoutes.filter((r) => {
+      const savedLoc = r._standaloneSavedLoc || getSavedLocationForRoute(r);
+      const lat = parseCoordinate(r.latitude) ?? parseCoordinate(savedLoc?.latitude);
+      const lng = parseCoordinate(r.longitude) ?? parseCoordinate(savedLoc?.longitude);
+      const hasLoc = lat !== null && lng !== null;
+
+      if (excelLocFilter === 'mapped' && !hasLoc) return false;
+      if (excelLocFilter === 'unmapped' && hasLoc) return false;
+      if (showDuplicateShopLocationsOnly && getDuplicatePeersForRoute(r, savedLoc).length === 0) {
+        return false;
+      }
+      return true;
+    });
+  }, [unifiedBaseRoutes, excelLocFilter, showDuplicateShopLocationsOnly, getDuplicatePeersForRoute]);
+
+  const groupedUnifiedRoutesByDay = useMemo(() => {
+    const listToDisplay = searchQuery.trim()
+      ? unifiedFilteredRoutes
+      : unifiedFilteredRoutes.slice(0, displayLimit);
+    const groups: Record<string, UnifiedRouteItem[]> = {};
+    for (const r of listToDisplay) {
+      const day = getEffectiveRouteDay(r) || 'غير مصنف';
+      if (!groups[day]) groups[day] = [];
+      groups[day].push(r);
+    }
+    const dayOrder = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الاربعاء', 'الخميس'];
+    return Object.entries(groups).sort((a, b) => {
+      const ia = dayOrder.findIndex((d) => normalizeArabic(a[0]).includes(normalizeArabic(d)));
+      const ib = dayOrder.findIndex((d) => normalizeArabic(b[0]).includes(normalizeArabic(d)));
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a[0].localeCompare(b[0], 'ar');
+    });
+  }, [unifiedFilteredRoutes, searchQuery, displayLimit]);
+
   const visibleShopLocations = useMemo(() => {
     let list = mergedSavedShopLocations;
     if (!isPrivilegedShopLocsViewer) {
@@ -4588,23 +4762,62 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
   };
 
   const handleExportShopLocationsExcel = async () => {
-    if (visibleShopLocations.length === 0) return;
     try {
       const XLSX = await import('xlsx');
-      const rows = visibleShopLocations.map((rec, idx) => ({
-        'ت': idx + 1,
-        'كود الزبون': rec.customerCode || '',
-        'اسم المحل / الزبون': rec.customerName || '',
-        'النوع': rec.customerType || '',
-        'المسار': rec.path || '',
-        'العنوان': rec.customerAddress || '',
-        'المندوب': rec.delegateName || rec.savedBy || '',
-        'موقع المحل': rec.shopLocation || formatShopLocationString(rec.latitude, rec.longitude),
-        'خط العرض': rec.latitude,
-        'خط الطول': rec.longitude,
-        'دقة GPS (متر)': rec.accuracyMeters ?? '',
-        'تاريخ الحفظ': formatEnglishDateTime(rec.savedAt, rec.dateString),
-      }));
+      let rows: Array<Record<string, unknown>> = [];
+
+      if (isAdminOrDataEntryViewer) {
+        const mappedList = unifiedFilteredRoutes
+          .map((r) => {
+            const savedLoc = r._standaloneSavedLoc || getSavedLocationForRoute(r);
+            const lat = parseCoordinate(r.latitude) ?? parseCoordinate(savedLoc?.latitude);
+            const lng = parseCoordinate(r.longitude) ?? parseCoordinate(savedLoc?.longitude);
+            if (lat === null || lng === null) return null;
+            return { r, savedLoc, lat, lng };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+
+        if (mappedList.length === 0) {
+          addToast({
+            title: 'تنبيه',
+            message: 'لا توجد محلات محددة الموقع ضمن التصفية الحالية للتصدير.',
+            type: 'info',
+          });
+          return;
+        }
+
+        rows = mappedList.map(({ r, savedLoc, lat, lng }, idx) => ({
+          'ت': idx + 1,
+          'كود الزبون': r.customerCode || '',
+          'اسم المحل / الزبون': r.customerName || '',
+          'النوع': r.customerType || '',
+          'المسار': getEffectiveRouteDay(r) || r.path || '',
+          'العنوان': r.customerAddress || '',
+          'المندوب': r.delegateName || savedLoc?.savedBy || '',
+          'موقع المحل': r.shopLocation || savedLoc?.shopLocation || formatShopLocationString(lat, lng),
+          'خط العرض': lat,
+          'خط الطول': lng,
+          'دقة GPS (متر)': savedLoc?.accuracyMeters ?? '',
+          'تاريخ الحفظ': savedLoc ? formatEnglishDateTime(savedLoc.savedAt || savedLoc.timestamp, savedLoc.dateString) : '',
+        }));
+      } else {
+        if (visibleShopLocations.length === 0) return;
+        rows = visibleShopLocations.map((rec, idx) => ({
+          'ت': idx + 1,
+          'كود الزبون': rec.customerCode || '',
+          'اسم المحل / الزبون': rec.customerName || '',
+          'النوع': rec.customerType || '',
+          'المسار': rec.path || '',
+          'العنوان': rec.customerAddress || '',
+          'المندوب': rec.delegateName || rec.savedBy || '',
+          'موقع المحل': rec.shopLocation || formatShopLocationString(rec.latitude, rec.longitude),
+          'خط العرض': rec.latitude,
+          'خط الطول': rec.longitude,
+          'دقة GPS (متر)': rec.accuracyMeters ?? '',
+          'تاريخ الحفظ': formatEnglishDateTime(rec.savedAt, rec.dateString),
+        }));
+      }
+
       const ws = XLSX.utils.json_to_sheet(rows);
       ws['!views'] = [{ rightToLeft: true }];
       ws['!cols'] = [
@@ -4624,6 +4837,11 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'مواقع_المحلات');
       XLSX.writeFile(wb, `مواقع_المحلات_المسجلة_${new Date().toISOString().split('T')[0]}.xlsx`);
+      addToast({
+        title: 'تم التصدير بنجاح ✓',
+        message: `تم تصدير (${rows.length}) موقع محل بنجاح.`,
+        type: 'success',
+      });
     } catch (err) {
       console.error('Error exporting shop locations:', err);
     }
@@ -4982,7 +5200,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     try {
       const XLSX = await import('xlsx');
       
-      const exportList = filteredRoutes;
+      const exportList = isAdminOrDataEntryViewer ? unifiedFilteredRoutes : filteredRoutes;
       if (exportList.length === 0) {
         addToast({
           message: 'لا توجد مسارات مطابقة للتنزيل بناءً على التصفية الحالية.',
@@ -5480,49 +5698,53 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
       {/* Per-Delegate Today Breakdown (Admin / Data Entry View) */}
       {(currentUser?.isAdmin || isDataEntry) && delegateTodayBreakdown.length > 0 && (
-        <div className={`p-4 rounded-2xl border shadow-sm space-y-3 ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}>
-          <h4 className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-200 flex items-center justify-between">
+        <div className={`p-2.5 sm:p-4 rounded-2xl border shadow-sm space-y-2 ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}>
+          <h4 className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2">
             <span>إحصائيات المناديب اليوم ({currentDay})</span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 shrink-0 tabular-nums">
               {delegateTodayBreakdown.length} مندوب نشط
             </span>
           </h4>
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
-            <table className="w-full text-right text-[11px] sm:text-xs whitespace-nowrap">
+            <table className="w-full table-fixed sm:table-auto text-right text-[10.5px] sm:text-xs">
               <thead className={`font-black ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
                 <tr>
-                  <th className="px-3 py-2 border-b dark:border-slate-700">اسم المندوب</th>
-                  <th className="px-3 py-2 border-b dark:border-slate-700 text-center">زبائن اليوم</th>
-                  <th className="px-3 py-2 border-b dark:border-slate-700 text-center">فواتير اليوم</th>
-                  <th className="px-3 py-2 border-b dark:border-slate-700 text-center">المتبقي اليوم</th>
+                  <th className="w-[43%] sm:w-auto px-2 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700">اسم المندوب</th>
+                  <th className="w-[19%] sm:w-auto px-1 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700 text-center">زبائن اليوم</th>
+                  <th className="w-[19%] sm:w-auto px-1 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700 text-center">فواتير اليوم</th>
+                  <th className="w-[19%] sm:w-auto px-1 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700 text-center">المتبقي</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isDarkMode ? 'divide-slate-700 bg-slate-800/60 text-slate-200' : 'divide-slate-200 bg-white text-slate-800'}`}>
                 {delegateTodayBreakdown.map((d, idx) => (
                   <tr key={`del-breakdown-${idx}`} className={`hover:${isDarkMode ? 'bg-slate-800' : 'bg-slate-50'} transition-colors`}>
-                    <td className="px-3 py-2 font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                      <span>{d.name}</span>
+                    <td className="px-2 sm:px-3 py-1.5 font-black text-slate-900 dark:text-white">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span className="truncate">{d.name}</span>
+                      </div>
                     </td>
-                    <td className="px-3 py-2 font-black text-center font-mono">{d.scheduledToday}</td>
-                    <td className="px-3 py-2 font-black text-center font-mono text-emerald-600 dark:text-emerald-400">{d.invoicesToday}</td>
-                    <td className="px-3 py-2 font-black text-center font-mono text-amber-600 dark:text-amber-400">{d.remainingToday}</td>
+                    <td className="px-1 sm:px-3 py-1.5 font-black text-center font-mono tabular-nums">{d.scheduledToday}</td>
+                    <td className="px-1 sm:px-3 py-1.5 font-black text-center font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{d.invoicesToday}</td>
+                    <td className="px-1 sm:px-3 py-1.5 font-black text-center font-mono tabular-nums text-amber-600 dark:text-amber-400">{d.remainingToday}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot className={`font-black border-t-2 ${isDarkMode ? 'border-slate-700 bg-slate-900/90 text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-900'}`}>
                 <tr>
-                  <td className="px-3 py-2.5 font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                    <span>المجموع ({delegateTodayBreakdown.length} مندوب)</span>
+                  <td className="px-2 sm:px-3 py-2 font-black text-slate-900 dark:text-white">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+                      <span className="truncate">المجموع ({delegateTodayBreakdown.length})</span>
+                    </div>
                   </td>
-                  <td className="px-3 py-2.5 font-black text-center font-mono text-xs sm:text-sm text-slate-900 dark:text-white">
+                  <td className="px-1 sm:px-3 py-2 font-black text-center font-mono tabular-nums text-[11px] sm:text-sm text-slate-900 dark:text-white">
                     {delegateTodayBreakdown.reduce((sum, d) => sum + (d.scheduledToday || 0), 0)}
                   </td>
-                  <td className="px-3 py-2.5 font-black text-center font-mono text-xs sm:text-sm text-emerald-600 dark:text-emerald-400">
+                  <td className="px-1 sm:px-3 py-2 font-black text-center font-mono tabular-nums text-[11px] sm:text-sm text-emerald-600 dark:text-emerald-400">
                     {delegateTodayBreakdown.reduce((sum, d) => sum + (d.invoicesToday || 0), 0)}
                   </td>
-                  <td className="px-3 py-2.5 font-black text-center font-mono text-xs sm:text-sm text-amber-600 dark:text-amber-400">
+                  <td className="px-1 sm:px-3 py-2 font-black text-center font-mono tabular-nums text-[11px] sm:text-sm text-amber-600 dark:text-amber-400">
                     {delegateTodayBreakdown.reduce((sum, d) => sum + (d.remainingToday || 0), 0)}
                   </td>
                 </tr>
@@ -5532,8 +5754,93 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         </div>
       )}
       
-      {/* Search and Option Pill Filters */}
-      <div className={`p-3 sm:p-4 rounded-2xl border space-y-3 shadow-xs ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200'}`}>
+      {isAdminOrDataEntryViewer ? (
+        <AdminUnifiedRoutesSection
+          isDarkMode={isDarkMode}
+          isStrictAdmin={isStrictAdmin}
+          isAdminUser={isAdminUser}
+          isDataEntry={isDataEntry}
+          routesLoaded={routesLoaded}
+          unifiedFilteredRoutes={unifiedFilteredRoutes}
+          groupedUnifiedRoutesByDay={groupedUnifiedRoutesByDay}
+          unifiedStats={unifiedStats}
+          duplicateLocationsCount={duplicateLocationsCount}
+          displayLimit={displayLimit}
+          onLoadMore={() => setDisplayLimit((l) => l + 30)}
+          onShowAll={() => setDisplayLimit(unifiedFilteredRoutes.length)}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          routeFilterType={routeFilterType}
+          setRouteFilterType={setRouteFilterType}
+          customerTypeCounts={customerTypeCounts}
+          routeFilterDay={routeFilterDay}
+          setRouteFilterDay={setRouteFilterDay}
+          dayCounts={dayCounts}
+          routeFilterDelegate={routeFilterDelegate}
+          setRouteFilterDelegate={setRouteFilterDelegate}
+          allAvailableDelegates={allAvailableDelegates}
+          delegateCounts={delegateCounts}
+          excelLocFilter={excelLocFilter}
+          setExcelLocFilter={setExcelLocFilter}
+          showDuplicateShopLocationsOnly={showDuplicateShopLocationsOnly}
+          setShowDuplicateShopLocationsOnly={setShowDuplicateShopLocationsOnly}
+          selectedRowId={selectedRowId}
+          togglingExemptRouteId={togglingExemptRouteId}
+          editingLocationRouteId={editingLocationRouteId}
+          editingLocationInput={editingLocationInput}
+          isSavingInlineLocation={isSavingInlineLocation}
+          confirmDeleteLocationRouteId={confirmDeleteLocationRouteId}
+          deletingLocationRouteId={deletingLocationRouteId}
+          copiedCoordKey={copiedCoordKey}
+          isUploadingLocationsExcel={isUploadingLocationsExcel}
+          customerNotesCountMap={customerNotesCountMap}
+          getCustomerSalesSummary={getCustomerSalesSummary}
+          isRouteUnsuccessfulToday={isRouteUnsuccessfulToday}
+          getCustomerDebtBlockStatus={getCustomerDebtBlockStatus}
+          getCustomerPhone={getCustomerPhone}
+          getSavedLocationForRoute={getSavedLocationForRoute}
+          getDuplicatePeersForRoute={getDuplicatePeersForRoute}
+          onRowClick={handleRowClick}
+          onOrderClick={handleOrderClick}
+          onOpenShiftModal={handleOpenShiftModal}
+          onRevertRouteShift={handleRevertRouteShift}
+          onToggleLocationExemption={handleToggleLocationExemption}
+          onDownloadFilteredRoutes={handleDownloadFilteredRoutes}
+          onExportShopLocationsExcel={handleExportShopLocationsExcel}
+          onDownloadRoutesTemplate={handleDownloadRoutesTemplate}
+          onUploadShopLocationsExcel={handleUploadShopLocationsExcel}
+          onUploadRoutes={handleUploadRoutes}
+          onCopyCoords={handleCopyCoords}
+          onStartInlineEdit={(routeId, currentLoc) => {
+            setConfirmDeleteLocationRouteId(null);
+            setEditingLocationRouteId(routeId);
+            setEditingLocationInput(currentLoc);
+          }}
+          onChangeInlineInput={setEditingLocationInput}
+          onCancelInlineEdit={() => {
+            setEditingLocationRouteId(null);
+            setEditingLocationInput('');
+          }}
+          onSaveInlineLocation={handleSaveInlineLocation}
+          onOpenLocationModal={(r, savedLoc) => handleProceedToShopLocation(r, savedLoc)}
+          onRequestDeleteLocation={(routeId) => setConfirmDeleteLocationRouteId(routeId)}
+          onCancelDeleteLocation={() => setConfirmDeleteLocationRouteId(null)}
+          onConfirmDeleteLocation={async (r, savedLoc) => {
+            if (r._standaloneSavedLoc) {
+              await handleDeleteSavedShopLocation(r._standaloneSavedLoc);
+              setConfirmDeleteLocationRouteId(null);
+            } else if (savedLoc && !r.id) {
+              await handleDeleteSavedShopLocation(savedLoc);
+              setConfirmDeleteLocationRouteId(null);
+            } else {
+              await handleDeleteInlineLocation(r);
+            }
+          }}
+        />
+      ) : (
+        <>
+          {/* Delegate Search and Option Pill Filters */}
+          <div className={`p-3 sm:p-4 rounded-2xl border space-y-3 shadow-xs ${isDarkMode ? 'bg-slate-800/90 border-slate-700' : 'bg-white border-slate-200'}`}>
         {/* Search Input */}
         <div className="relative">
           <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400 pointer-events-none" />
@@ -6303,27 +6610,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           عرض المزيد
         </button>
       )}
-
-
-
-      {/* End-of-Day Route Visit Summary & Hourly Chart Report (Admin & Data Entry only - hidden from delegates) */}
-      {(currentUser?.isAdmin || isDataEntry) && (
-        <EndOfDayRouteReport
-          routes={routes}
-          salesEntries={allSalesEntries}
-          customerNotes={customerNotes}
-          manualVisits={manualVisits}
-          currentDay={currentDay}
-          delegateName={currentUser?.name || currentUser?.delegateName}
-          delegateCode={currentUser?.delegateCode || effectiveDelegateCode}
-          username={currentUser?.username}
-          isPrivilegedUser={Boolean(currentUser?.isAdmin || isDataEntry)}
-          selectedDelegateFilter={routeFilterDelegate}
-          selectedDayFilter={routeFilterDay}
-          isCompletedToday={isCompleted}
-          isDarkMode={isDarkMode}
-        />
+        </>
       )}
+
+
 
       {/* Debts Table rendered first */}
       <div className="mt-8">
@@ -7380,484 +7670,15 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         )}
       </div>
 
-      {/* Admin Only: Download & Upload Routes Section with Shop Details & Locations */}
-      {isStrictAdmin && (() => {
-        const excelDelegateMap = new Map<string, { name: string; count: number }>();
-        filteredRoutes.forEach((r) => {
-          const rawName = String(r.delegateName || '').trim();
-          const normName = normalizeArabic(rawName);
-          if (!rawName || !normName || isHiddenDelegateForFilter(rawName)) return;
-          const existing = excelDelegateMap.get(normName);
-          if (existing) {
-            existing.count += 1;
-          } else {
-            excelDelegateMap.set(normName, { name: rawName, count: 1 });
-          }
-        });
-        const excelDelegateOptions = Array.from(excelDelegateMap.values()).sort(
-          (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ar')
-        );
-
-        const selectedExcelDelNorm = normalizeArabic(excelDelegateFilter);
-        const excelDelegateFilteredRoutes = selectedExcelDelNorm
-          ? filteredRoutes.filter((r) => {
-              const rDelNorm = normalizeArabic(r.delegateName);
-              return (
-                rDelNorm === selectedExcelDelNorm ||
-                rDelNorm.includes(selectedExcelDelNorm) ||
-                selectedExcelDelNorm.includes(rDelNorm)
-              );
-            })
-          : filteredRoutes;
-
-        const mappedExcelRoutes = excelDelegateFilteredRoutes.filter(
-          (r) => parseCoordinate(r.latitude) !== null && parseCoordinate(r.longitude) !== null
-        );
-        const mappedShopsCount = mappedExcelRoutes.length;
-        const uniqueMappedShopsCount = new Set(
-          mappedExcelRoutes.map((r) => {
-            const c = normalizeLocationCode(r.customerCode);
-            return c && !/^cust-\d+$/i.test(c) ? `code:${c}` : `route:${r.id}`;
-          })
-        ).size;
-        const unmappedShopsCount = excelDelegateFilteredRoutes.length - mappedShopsCount;
-
-        const excelTableRoutes = excelDelegateFilteredRoutes.filter((r) => {
-          const hasLoc = parseCoordinate(r.latitude) !== null && parseCoordinate(r.longitude) !== null;
-          if (excelLocFilter === 'mapped' && !hasLoc) return false;
-          if (excelLocFilter === 'unmapped' && hasLoc) return false;
-
-          if (excelSearch.trim()) {
-            const q = normalizeArabic(excelSearch);
-            const hay = [
-              normalizeArabic(r.customerCode),
-              normalizeArabic(r.customerName),
-              normalizeArabic(r.customerAddress),
-              normalizeArabic(r.delegateName),
-              normalizeArabic(getEffectiveRouteDay(r)),
-            ].join(' ');
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
-
-        const visibleExcelRoutes = excelTableRoutes.slice(0, excelDisplayLimit);
-
-        return (
-          <div
-            className={`mt-6 p-3.5 sm:p-5 rounded-2xl border shadow-sm space-y-4 overflow-hidden ${
-              isDarkMode
-                ? 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-emerald-800/60 text-white'
-                : 'bg-gradient-to-br from-emerald-50/80 via-white to-slate-50 border-emerald-200 text-slate-900'
-            }`}
-          >
-            {/* Header & Excel Buttons */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-md shadow-emerald-600/30 shrink-0">
-                  <FileSpreadsheet className="w-5 h-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm sm:text-base font-black flex items-center gap-2 flex-wrap leading-snug">
-                    <span>إدارة ملفات المسارات (Excel) ومواقع المحلات</span>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white shadow-xs shrink-0">
-                      للأدمن فقط
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold leading-relaxed break-words mt-0.5">
-                    المسارات المفلترة: {excelDelegateFilter || routeFilterDelegate || 'كل المندوبين'} • {routeFilterDay || 'كل الأيام'} ({excelDelegateFilteredRoutes.length} صف مسار | محدد الموقع: {mappedShopsCount}{uniqueMappedShopsCount !== mappedShopsCount ? ` (${uniqueMappedShopsCount} محل فريد)` : ''} • بدون موقع: {unmappedShopsCount})
-                  </p>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto min-w-0">
-                <button
-                  type="button"
-                  onClick={handleDownloadFilteredRoutes}
-                  className="px-2.5 sm:px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white rounded-xl shadow-md shadow-emerald-600/20 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black text-center leading-tight min-w-0"
-                  title={`تحميل المسارات مع عمود موقع المحل (${filteredRoutes.length} زبون)`}
-                >
-                  <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  <span>تصدير Excel</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadRoutesTemplate}
-                  className="px-2.5 sm:px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-slate-600 rounded-xl shadow-xs transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black text-center leading-tight min-w-0"
-                  title="تحميل نموذج إكسل شامل عمود موقع المحل"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  <span>نموذج Excel</span>
-                </button>
-
-                <label
-                  className={`px-2.5 sm:px-3 py-2 bg-sky-600 hover:bg-sky-500 active:scale-95 text-white rounded-xl shadow-md shadow-sky-600/20 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black text-center leading-tight min-w-0 ${
-                    isUploadingLocationsExcel ? 'opacity-60 pointer-events-none' : ''
-                  }`}
-                  title="رفع ملف إكسل لتحديث عمود (موقع المحل) للزبائن الحاليين فقط دون استبدال المسارات"
-                >
-                  <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  <span>{isUploadingLocationsExcel ? 'جاري التحديث...' : 'رفع مواقع المحلات فقط'}</span>
-                  <input
-                    type="file"
-                    accept=".xlsx, .xls"
-                    onChange={handleUploadShopLocationsExcel}
-                    className="hidden"
-                  />
-                </label>
-
-                <label
-                  className="px-2.5 sm:px-3 py-2 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 rounded-xl shadow-md shadow-amber-500/20 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black text-center leading-tight min-w-0"
-                  title="رفع واستبدال المسارات كاملة من ملف إكسل (يدعم عمود موقع المحل)"
-                >
-                  <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  <span>رفع مسارات كاملة</span>
-                  <input
-                    type="file"
-                    accept=".xlsx, .xls"
-                    onChange={handleUploadRoutes}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Guide Note for 'موقع المحل' Excel Column */}
-            <div
-              className={`p-2.5 rounded-xl border text-[11px] font-bold flex items-start sm:items-center gap-2 min-w-0 ${
-                isDarkMode
-                  ? 'bg-slate-800/70 border-slate-700 text-slate-300'
-                  : 'bg-white border-emerald-200 text-slate-700'
-              }`}
-            >
-              <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
-              <span className="min-w-0 break-words leading-relaxed">
-                يحتوي ملف التصدير والنموذج على عمود <strong className="text-emerald-700 dark:text-emerald-300 font-black">«موقع المحل»</strong> (يدعم الإحداثيات مثل <span className="font-mono" dir="ltr">34.615800, 43.678600</span> أو أي رابط خرائط كوكل مثل <span className="font-mono break-all" dir="ltr">https://maps.app.goo.gl/...</span> أو عمودي <span className="font-black">خط العرض / خط الطول</span>).
-              </span>
-            </div>
-
-            {/* Filter & Search inside Excel Manager */}
-            <div className="space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {[
-                    { id: 'all' as const, label: `الكل (${excelDelegateFilteredRoutes.length})` },
-                    { id: 'mapped' as const, label: `محدد الموقع 📍 (${mappedShopsCount})` },
-                    { id: 'unmapped' as const, label: `بدون موقع (${unmappedShopsCount})` },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setExcelLocFilter(opt.id);
-                        setExcelDisplayLimit(30);
-                      }}
-                      className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all cursor-pointer ${
-                        excelLocFilter === opt.id
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                          : isDarkMode
-                          ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={excelSearch}
-                    onChange={(e) => {
-                      setExcelSearch(e.target.value);
-                      setExcelDisplayLimit(30);
-                    }}
-                    placeholder="بحث سريع داخل جدول المواقع..."
-                    className={`w-full pr-8 pl-3 py-1.5 rounded-xl border text-xs font-bold ${
-                      isDarkMode
-                        ? 'bg-slate-900 border-slate-700 text-white'
-                        : 'bg-white border-slate-300 text-slate-900'
-                    }`}
-                  />
-                </div>
-              </div>
-
-              {/* Delegate Filter inside Excel Manager (تحت فلتر الكل ومحدد الموقع) */}
-              {excelDelegateOptions.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-200/70 dark:border-slate-700/70">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-black text-slate-600 dark:text-slate-300 ml-1 shrink-0">
-                    <User className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                    <span>المندوب:</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExcelDelegateFilter('');
-                      setExcelDisplayLimit(30);
-                    }}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-black border transition-all cursor-pointer whitespace-nowrap ${
-                      !excelDelegateFilter
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                        : isDarkMode
-                        ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    كل المندوبين ({filteredRoutes.length})
-                  </button>
-                  {excelDelegateOptions.map((del) => {
-                    const isSelected = normalizeArabic(excelDelegateFilter) === normalizeArabic(del.name);
-                    return (
-                      <button
-                        key={del.name}
-                        type="button"
-                        onClick={() => {
-                          setExcelDelegateFilter(isSelected ? '' : del.name);
-                          setExcelDisplayLimit(30);
-                        }}
-                        className={`px-2.5 py-1 rounded-xl text-[11px] font-black border transition-all cursor-pointer whitespace-nowrap ${
-                          isSelected
-                            ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                            : isDarkMode
-                            ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {del.name} ({del.count})
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Shop Information & Location Table (أمام كل محل) */}
-            <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
-              <table className="w-full text-[11px] sm:text-xs text-right">
-                <thead
-                  className={`sticky top-0 z-10 font-black ${
-                    isDarkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'
-                  }`}
-                >
-                  <tr>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 whitespace-nowrap">#</th>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 whitespace-nowrap">كود الزبون</th>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 min-w-[140px]">اسم المحل والهاتف</th>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 min-w-[120px]">العنوان</th>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 whitespace-nowrap">المسار / النوع</th>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 whitespace-nowrap">المندوب</th>
-                    <th className="px-2.5 py-2.5 border-b dark:border-slate-700 min-w-[210px]">موقع المحل (GPS)</th>
-                  </tr>
-                </thead>
-                <tbody
-                  className={`divide-y ${
-                    isDarkMode ? 'divide-slate-800 bg-slate-900 text-slate-200' : 'divide-slate-200 bg-white text-slate-800'
-                  }`}
-                >
-                  {visibleExcelRoutes.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="text-center py-6 text-slate-500 font-bold">
-                        لا توجد محلات مطابقة للعرض الحالي.
-                      </td>
-                    </tr>
-                  ) : (
-                    visibleExcelRoutes.map((r, idx) => {
-                      const phone = getCustomerPhone(r);
-                      const locString = r.shopLocation || formatShopLocationString(r.latitude, r.longitude);
-                      const isEditing = editingLocationRouteId === r.id;
-
-                      return (
-                        <tr
-                          key={r.id || `${r.customerCode}_${idx}`}
-                          className={`transition-colors ${
-                            isDarkMode ? 'hover:bg-slate-800/70' : 'hover:bg-emerald-50/40'
-                          }`}
-                        >
-                          <td className="px-2.5 py-2 font-mono text-[10px] text-slate-500">{idx + 1}</td>
-                          <td className="px-2.5 py-2 font-mono font-bold whitespace-nowrap">{r.customerCode}</td>
-                          <td className="px-2.5 py-2">
-                            <div className="font-black text-slate-900 dark:text-white">{r.customerName}</div>
-                            {phone && (
-                              <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400" dir="ltr">
-                                {phone}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-2.5 py-2 text-slate-600 dark:text-slate-300 min-w-[180px] max-w-[320px] whitespace-normal break-words leading-relaxed" title={r.customerAddress}>
-                            {r.customerAddress || '-'}
-                          </td>
-                          <td className="px-2.5 py-2 whitespace-nowrap">
-                            <span className="font-bold">{getEffectiveRouteDay(r)}</span>
-                            <span className="mx-1 text-slate-400">•</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold">
-                              {r.customerType}
-                            </span>
-                          </td>
-                          <td className="px-2.5 py-2 whitespace-nowrap font-bold">{r.delegateName || '-'}</td>
-                          <td className="px-2.5 py-2">
-                            {isEditing ? (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="text"
-                                  dir="ltr"
-                                  value={editingLocationInput}
-                                  onChange={(e) => setEditingLocationInput(e.target.value)}
-                                  placeholder="إحداثيات أو رابط خرائط"
-                                  className={`w-36 px-2 py-1 rounded-lg border text-[11px] font-mono ${
-                                    isDarkMode
-                                      ? 'bg-slate-800 border-emerald-500 text-white'
-                                      : 'bg-white border-emerald-500 text-slate-900'
-                                  }`}
-                                />
-                                <button
-                                  type="button"
-                                  disabled={isSavingInlineLocation}
-                                  onClick={() => handleSaveInlineLocation(r)}
-                                  className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer disabled:opacity-50"
-                                  title="حفظ الموقع"
-                                >
-                                  <Save className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingLocationRouteId(null);
-                                    setEditingLocationInput('');
-                                  }}
-                                  className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                                  title="إلغاء"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ) : confirmDeleteLocationRouteId === r.id ? (
-                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                                  حذف الموقع؟
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={deletingLocationRouteId === r.id}
-                                  onClick={() => handleDeleteInlineLocation(r)}
-                                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-[10px] font-black cursor-pointer inline-flex items-center gap-1"
-                                  title="تأكيد حذف موقع المحل"
-                                >
-                                  {deletingLocationRouteId === r.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <Trash2 className="w-3 h-3" />
-                                  )}
-                                  <span>تأكيد</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={deletingLocationRouteId === r.id}
-                                  onClick={() => setConfirmDeleteLocationRouteId(null)}
-                                  className="px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer"
-                                >
-                                  إلغاء
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-between gap-1.5">
-                                {locString ? (
-                                  <div className="inline-flex items-center gap-1 min-w-0">
-                                    <span
-                                      dir="ltr"
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-black select-all"
-                                      title="إحداثيات موقع المحل"
-                                    >
-                                      <MapPin className="w-3 h-3 shrink-0" />
-                                      <span>{locString}</span>
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyCoords(`route_${r.id}`, locString)}
-                                      className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
-                                      title="نسخ الإحداثيات"
-                                    >
-                                      {copiedCoordKey === `route_${r.id}` ? (
-                                        <Check className="w-3 h-3 text-emerald-600" />
-                                      ) : (
-                                        <Copy className="w-3 h-3" />
-                                      )}
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[10px] font-bold">
-                                    غير محدد
-                                  </span>
-                                )}
-
-                                <div className="flex items-center gap-0.5 shrink-0">
-                                  {(locString || r.repLocationSaved) && isStrictAdmin && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteLocationRouteId(r.id)}
-                                      className="p-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-500 hover:text-rose-700 dark:text-rose-400 cursor-pointer shrink-0 transition-colors"
-                                      title="حذف موقع المحل وإتاحة إضافته للمندوب من جديد"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setConfirmDeleteLocationRouteId(null);
-                                      setEditingLocationRouteId(r.id);
-                                      setEditingLocationInput(locString);
-                                    }}
-                                    className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 cursor-pointer shrink-0"
-                                    title="إضافة أو تعديل موقع المحل يدوياً"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {excelTableRoutes.length > excelDisplayLimit && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setExcelDisplayLimit((prev) => prev + 40)}
-                  className="flex-1 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-black text-xs transition-colors cursor-pointer"
-                >
-                  عرض المزيد ({excelTableRoutes.length - excelDisplayLimit} محل متبقي)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExcelDisplayLimit(excelTableRoutes.length)}
-                  className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-black text-xs transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  عرض الكل ({excelTableRoutes.length})
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })()}
-
-      {/* New Section at the Bottom of Routes Page: Representative Saved Shop Locations (موقع المحل) */}
-      <div
-        className={`mt-6 p-4 sm:p-5 rounded-2xl border shadow-md space-y-4 ${
-          isDarkMode
-            ? 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-teal-800/60'
-            : 'bg-gradient-to-br from-teal-50/80 via-white to-slate-50 border-teal-200'
-        }`}
-      >
+      {/* Representative-only Saved Shop Locations (Admin & Data Entry now have this merged in AdminUnifiedRoutesSection above) */}
+      {!isAdminOrDataEntryViewer && (
+        <div
+          className={`mt-6 p-4 sm:p-5 rounded-2xl border shadow-md space-y-4 ${
+            isDarkMode
+              ? 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 border-teal-800/60'
+              : 'bg-gradient-to-br from-teal-50/80 via-white to-slate-50 border-teal-200'
+          }`}
+        >
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-teal-100 dark:border-slate-700/80">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/30 shrink-0">
@@ -8390,7 +8211,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             </div>
           </>
         )}
-      </div>
+        </div>
+      )}
 
       {/* New Section at End of Routes Page: New Customer Definition Requests (تعريف جديد) */}
       <NewCustomerDefinitionsSection
