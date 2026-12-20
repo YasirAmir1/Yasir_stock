@@ -247,11 +247,11 @@ const MainAppContent: React.FC = () => {
     penalties: { label: 'التقييم', icon: Award },
     products: { label: 'المنتجات', icon: Package },
     returns: { label: 'المرتجعات', icon: RotateCcw },
+    qc: { label: 'تعويضات', icon: AlertTriangle },
     forecast: { label: 'فوركاست', icon: TrendingUp },
     additional_target: { label: 'الاضافي', icon: Target },
     item_tracking: { label: 'الصلصات', icon: Layers },
     old_invoices: { label: 'الارشفة', icon: History },
-    qc: { label: 'تعويضات', icon: AlertTriangle },
     admin: { label: 'الإدارة', icon: Shield },
   };
 
@@ -1177,6 +1177,29 @@ const MainAppContent: React.FC = () => {
             </button>
           )}
 
+          {/* QC / COMPENSATIONS TAB (تعويضات) - DIRECTLY ADJACENT TO RETURNS */}
+          {!isSauceUser && (
+            <button
+              onClick={() => {
+                setShowQuickAdd(false);
+                handleTabChange('qc');
+              }}
+              onMouseEnter={() => prefetchModule(() => import('./components/QCScreen'))}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[60px] ${
+                activeTab === 'qc'
+                  ? isDarkMode
+                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
+                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
+                  : isDarkMode
+                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
+              }`}
+            >
+              <AlertTriangle className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'qc' ? 'text-amber-500' : ''}`} />
+              <span>تعويضات</span>
+            </button>
+          )}
+
           {/* FORECAST TAB (فوركاست) - STRICTLY ADMIN ONLY */}
           {isStrictAdmin && (
             <button
@@ -1257,29 +1280,6 @@ const MainAppContent: React.FC = () => {
             >
               <History className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'old_invoices' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
               <span>الارشفة</span>
-            </button>
-          )}
-
-          {/* QC TAB (QC) */}
-          {!isSauceUser && (
-            <button
-              onClick={() => {
-                setShowQuickAdd(false);
-                handleTabChange('qc');
-              }}
-              onMouseEnter={() => prefetchModule(() => import('./components/QCScreen'))}
-              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[60px] ${
-                activeTab === 'qc'
-                  ? isDarkMode
-                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
-                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
-                  : isDarkMode
-                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
-              }`}
-            >
-              <AlertTriangle className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'qc' ? 'text-amber-500' : ''}`} />
-              <span>تعويضات</span>
             </button>
           )}
 

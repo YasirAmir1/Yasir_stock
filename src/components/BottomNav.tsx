@@ -44,11 +44,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         { id: 'penalties', label: 'التقييم', icon: Award },
         { id: 'products', label: 'المنتجات', icon: Package },
         { id: 'returns', label: 'المرتجعات', icon: RotateCcw },
+        { id: 'qc', label: 'تعويضات', icon: AlertTriangle },
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'forecast', label: 'فوركاست', icon: TrendingUp }] : []),
         ...(isStrictAdmin ? [{ id: 'additional_target', label: 'الاضافي', icon: Target }] : []),
         ...(canAccessItemTracking ? [{ id: 'item_tracking', label: 'الأصناف', icon: Layers }] : []),
         ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
-        { id: 'qc', label: 'تعويضات', icon: AlertTriangle },
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'admin', label: 'الإدارة', icon: Shield }] : []),
       ];
 

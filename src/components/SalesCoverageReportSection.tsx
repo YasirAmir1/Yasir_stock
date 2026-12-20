@@ -13,11 +13,24 @@ import {
   ChevronRight,
   ArrowRight,
   Loader2,
-  Archive
+  Archive,
+  RefreshCw
 } from 'lucide-react';
 import { db } from '../lib/firebase';
-import { collection, query, where, limit } from 'firebase/firestore';
-import { safeOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
+import {
+  collection,
+  query,
+  where,
+  orderBy,
+  startAfter,
+  limit,
+  getDocs,
+  type DocumentData,
+  type Query,
+  type QueryDocumentSnapshot,
+  type QuerySnapshot,
+} from 'firebase/firestore';
+import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, withTimeout } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
 
 interface SalesCoverageReportSectionProps {
@@ -65,6 +78,11 @@ const normalizeDateStr = (dateVal: any): string => {
 
 const ARABIC_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+const ARCHIVE_PAGE_SIZE = 1500;
+const ARCHIVE_MAX_PAGES = 30;
+const ARCHIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const monthArchiveCache = new Map<string, { entries: any[]; fetchedAt: number }>();
+
 export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProps> = React.memo(({
   delegateNamesList,
   salesPool = [],
@@ -91,15 +109,13 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
   // State for archived invoices loaded from Firestore 'sales_entries_archive'
   const [archivedEntries, setArchivedEntries] = useState<any[]>([]);
   const [isArchiveLoading, setIsArchiveLoading] = useState<boolean>(true);
+  const [archiveRefreshNonce, setArchiveRefreshNonce] = useState<number>(0);
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
   // Access control:
   // "واعرضه فقط للادمن ومدخل البيانات ولكل مندوب اعرض له جدوله"
   const isPermittedViewer = Boolean(isAdmin || isDataEntry || currentUser?.role === 'delegate' || currentUser?.delegateName || currentUser?.name);
-  if (!isPermittedViewer) {
-    return null;
-  }
 
   // Effective today string (Baghdad time fallback if not provided)
   const effectiveToday = useMemo(() => {
@@ -107,75 +123,146 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date());
   }, [todayDateString]);
 
-  // Real-time listener for old archived invoices from `sales_entries_archive` for the current month
-  // "اعرض مبيعات اليومية لكل مندوب من المندوبين في الايام الماضية من الشهر الحالي من الفواتير القديمة المؤرشفة لكل مندوب ومن يوم 1-12 بالشهر الحالي"
+  const currentMonth = effectiveToday.substring(0, 7); // e.g. "2026-12"
+
+  // Cursor-paginated fetcher for archived invoices in `sales_entries_archive` across the entire current month
+  // Prevents the 2,500-doc cutoff that caused mid-month days (e.g. 7-17) to be skipped.
   useEffect(() => {
+    if (!isPermittedViewer) {
+      setIsArchiveLoading(false);
+      return;
+    }
+
     let isCancelled = false;
-    const currentMonth = effectiveToday.substring(0, 7); // e.g. "2026-12"
     const monthStart = `${currentMonth}-01`;
     const monthEnd = `${currentMonth}-31`;
+    const forceRefresh = archiveRefreshNonce > 0;
+
+    if (!forceRefresh) {
+      const cached = monthArchiveCache.get(currentMonth);
+      if (cached && Date.now() - cached.fetchedAt < ARCHIVE_CACHE_TTL_MS) {
+        setArchivedEntries(cached.entries);
+        setIsArchiveLoading(false);
+        return;
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const cached = monthArchiveCache.get(currentMonth);
+      if (cached) setArchivedEntries(cached.entries);
+      setIsArchiveLoading(false);
+      return;
+    }
+
+    if (isGlobalQuotaExceeded()) {
+      const cached = monthArchiveCache.get(currentMonth);
+      if (cached) setArchivedEntries(cached.entries);
+      setIsArchiveLoading(false);
+      return;
+    }
 
     setIsArchiveLoading(true);
-    const safetyTimer = setTimeout(() => {
-      if (!isCancelled) setIsArchiveLoading(false);
-    }, 12000);
 
-    // Query sales_entries_archive for the entire month (bounded safety limit)
-    const qArchive = query(
-      collection(db, 'sales_entries_archive'),
-      where('dateString', '>=', monthStart),
-      where('dateString', '<=', monthEnd),
-      limit(2500)
-    );
+    const fetchAllMonthArchivePages = async () => {
+      const colRef = collection(db, 'sales_entries_archive');
+      const accumulatedMap = new Map<string, any>();
+      let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+      let pageCount = 0;
 
-    const unsubArchive = safeOnSnapshot(
-      qArchive,
-      (snapshot: any) => {
-        if (isCancelled) return;
-        clearTimeout(safetyTimer);
-        const list: any[] = [];
-        snapshot.forEach((d: any) => {
-          const raw = d.data();
-          if (!raw) return;
-          const dStr = normalizeDateStr(raw?.dateString || raw?.date || (raw?.timestamp ? String(raw.timestamp).split('T')[0] : ''));
-          // Project only required fields to reduce memory and avoid holding unused invoice blobs
-          list.push({
-            id: raw?.id || d.id,
-            dateString: dStr,
-            delegateName: raw?.delegateName,
-            delegateCode: raw?.delegateCode,
-            repName: raw?.repName,
-            delegate: raw?.delegate,
-            productName: raw?.productName,
-            quantity: raw?.quantity,
-            qty: raw?.qty,
-            pieceWeight: raw?.pieceWeight,
-            pieceWeightKg: raw?.pieceWeightKg,
-            totalWeight: raw?.totalWeight,
-            totalWeightKg: raw?.totalWeightKg,
-            weight: raw?.weight,
-            weightKg: raw?.weightKg,
-            timestamp: raw?.timestamp,
-            status: raw?.status,
+      try {
+        while (!isCancelled && pageCount < ARCHIVE_MAX_PAGES) {
+          pageCount += 1;
+          const qPage: Query<DocumentData> = cursor
+            ? query(
+                colRef,
+                where('dateString', '>=', monthStart),
+                where('dateString', '<=', monthEnd),
+                orderBy('dateString', 'desc'),
+                startAfter(cursor),
+                limit(ARCHIVE_PAGE_SIZE)
+              )
+            : query(
+                colRef,
+                where('dateString', '>=', monthStart),
+                where('dateString', '<=', monthEnd),
+                orderBy('dateString', 'desc'),
+                limit(ARCHIVE_PAGE_SIZE)
+              );
+
+          const snap: QuerySnapshot<DocumentData> = await withTimeout(
+            getDocs(qPage),
+            15000,
+            'sales_entries_archive_coverage_page'
+          );
+          if (isCancelled) return;
+
+          if (snap.empty) {
+            break;
+          }
+
+          snap.forEach((d: QueryDocumentSnapshot<DocumentData>) => {
+            const raw = d.data();
+            if (!raw) return;
+            const entryId = raw?.id || d.id;
+            const dStr = normalizeDateStr(raw?.dateString || raw?.date || (raw?.timestamp ? String(raw.timestamp).split('T')[0] : ''));
+            // Project only required fields to reduce memory and avoid holding unused invoice blobs
+            accumulatedMap.set(entryId, {
+              id: entryId,
+              dateString: dStr,
+              delegateName: raw?.delegateName,
+              delegateCode: raw?.delegateCode,
+              repName: raw?.repName,
+              delegate: raw?.delegate,
+              productName: raw?.productName,
+              quantity: raw?.quantity,
+              qty: raw?.qty,
+              pieceWeight: raw?.pieceWeight,
+              pieceWeightKg: raw?.pieceWeightKg,
+              totalWeight: raw?.totalWeight,
+              totalWeightKg: raw?.totalWeightKg,
+              weight: raw?.weight,
+              weightKg: raw?.weightKg,
+              timestamp: raw?.timestamp,
+              status: raw?.status,
+            });
           });
-        });
-        setArchivedEntries(list);
-        setIsArchiveLoading(false);
-      },
-      (err: any) => {
-        clearTimeout(safetyTimer);
-        logFirestoreErrorGracefully(err, 'sales_entries_archive_coverage');
-        setIsArchiveLoading(false);
-      },
-      'sales_entries_archive_coverage'
-    );
+
+          // Update progressively after each page so days appear as they stream in
+          const currentList = Array.from(accumulatedMap.values());
+          setArchivedEntries(currentList);
+
+          if (snap.docs.length < ARCHIVE_PAGE_SIZE) {
+            break;
+          }
+          cursor = snap.docs[snap.docs.length - 1];
+        }
+
+        if (!isCancelled) {
+          const finalList = Array.from(accumulatedMap.values());
+          monthArchiveCache.set(currentMonth, { entries: finalList, fetchedAt: Date.now() });
+          setArchivedEntries(finalList);
+        }
+      } catch (err: any) {
+        if (!isCancelled) {
+          logFirestoreErrorGracefully(err, 'sales_entries_archive_coverage');
+          if (accumulatedMap.size > 0) {
+            const partialList = Array.from(accumulatedMap.values());
+            setArchivedEntries(partialList);
+          }
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsArchiveLoading(false);
+        }
+      }
+    };
+
+    fetchAllMonthArchivePages();
 
     return () => {
       isCancelled = true;
-      clearTimeout(safetyTimer);
-      if (unsubArchive) unsubArchive();
     };
-  }, [effectiveToday]);
+  }, [currentMonth, isPermittedViewer, archiveRefreshNonce]);
 
   // 1. Determine which delegates to display:
   // Admin & DataEntry see all delegates (or filtered by activeDelegate if in specific delegate view).
@@ -500,6 +587,10 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     }
   };
 
+  if (!isPermittedViewer) {
+    return null;
+  }
+
   return (
     <div
       className={`mt-6 p-3 sm:p-5 rounded-2xl border shadow-md space-y-4 ${
@@ -525,18 +616,27 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
               <span className="px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-800 tabular-nums">
                 أيام العمل بالشهر: {workingDaysInMonth} يوم
               </span>
-              {/* Archive Load Status Badge */}
+              {/* Archive Load Status Badge + Manual Refresh */}
               {isArchiveLoading ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                   <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                  <span>مزامنة الأرشيف...</span>
+                  <span>جاري جلب الأرشيف ({archivedEntries.length})...</span>
                 </span>
-              ) : archivedEntries.length > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 tabular-nums">
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    monthArchiveCache.delete(currentMonth);
+                    setArchiveRefreshNonce((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 tabular-nums transition-colors"
+                  title="إعادة تحميل كامل أرشيف الشهر"
+                >
                   <Archive className="w-2.5 h-2.5" />
                   <span>{archivedEntries.length} فاتورة مؤرشفة</span>
-                </span>
-              ) : null}
+                  <RefreshCw className="w-2.5 h-2.5 opacity-75" />
+                </button>
+              )}
               <span className="px-1.5 py-0.5 rounded-md text-[9px] sm:text-[9.5px] font-black bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200 border border-teal-300 dark:border-teal-800">
                 ترتيب: من الأقل إلى الأعلى بمعدل المبيعات ↑
               </span>
