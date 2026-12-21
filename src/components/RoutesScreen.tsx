@@ -6,7 +6,7 @@ import { collection, query, where, orderBy, limit, updateDoc, doc, writeBatch, g
 import { safeOnSnapshot, sharedOnSnapshot } from '../lib/firestoreUtils';
 import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest, ExpiredProductRequest } from '../types';
 import { parseArabicDigits } from '../utils/numberUtils';
-import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
+import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, ArrowRight, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
 import { SaladinFleetMap } from './SaladinFleetMap';
@@ -217,6 +217,9 @@ export const RoutesScreen: React.FC = () => {
   const [actionModalNote, setActionModalNote] = useState<CustomerInfoNote | null>(null);
   const [actionDetailsInput, setActionDetailsInput] = useState<string>('');
   const [isSubmittingAdminAction, setIsSubmittingAdminAction] = useState<boolean>(false);
+  const [notesDownloadModalStep, setNotesDownloadModalStep] = useState<'status' | 'delegate' | null>(null);
+  const [notesDownloadStatus, setNotesDownloadStatus] = useState<'pending' | 'action_taken' | 'all'>('all');
+  const [isExportingDelegateNotes, setIsExportingDelegateNotes] = useState<boolean>(false);
 
   // Representative one-time Shop Location state & Firestore listener
   const [savedShopLocations, setSavedShopLocations] = useState<ShopLocationRecord[]>([]);
@@ -3949,6 +3952,118 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     addToast({ title: 'نجاح', message: 'تم تحميل ملف الملاحظات بنجاح', type: 'success' });
   };
 
+  const notesFilteredByDownloadStatus = useMemo(() => {
+    if (notesDownloadStatus === 'pending') {
+      return customerNotes.filter((n) => !n.adminActionTaken);
+    }
+    if (notesDownloadStatus === 'action_taken') {
+      return customerNotes.filter((n) => Boolean(n.adminActionTaken));
+    }
+    return customerNotes;
+  }, [customerNotes, notesDownloadStatus]);
+
+  const notesDownloadDelegateOptions = useMemo(() => {
+    return notesDelegateOptions
+      .map((del) => ({
+        name: del.name,
+        count: notesFilteredByDownloadStatus.filter((n) => noteMatchesDelegate(n, del.name)).length,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ar'));
+  }, [notesDelegateOptions, notesFilteredByDownloadStatus, noteMatchesDelegate]);
+
+  const handleDownloadDelegateNotesExcel = async (selectedDelegate: string | 'ALL') => {
+    if (!isStrictAdmin || isExportingDelegateNotes) return;
+
+    const filteredNotes =
+      selectedDelegate === 'ALL'
+        ? notesFilteredByDownloadStatus
+        : notesFilteredByDownloadStatus.filter((n) => noteMatchesDelegate(n, selectedDelegate));
+
+    if (filteredNotes.length === 0) {
+      addToast({
+        title: 'تنبيه',
+        message: 'لا توجد ملاحظات مطابقة للتصنيف والمندوب المحددين',
+        type: 'info',
+      });
+      return;
+    }
+
+    setIsExportingDelegateNotes(true);
+    try {
+      const XLSX = await import('xlsx');
+      const sortedNotes = [...filteredNotes].sort((a, b) => {
+        const aDone = a.adminActionTaken ? 1 : 0;
+        const bDone = b.adminActionTaken ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        const aTs = Number(a.timestamp) || (a.createdAt ? new Date(a.createdAt).getTime() : 0) || 0;
+        const bTs = Number(b.timestamp) || (b.createdAt ? new Date(b.createdAt).getTime() : 0) || 0;
+        return bTs - aTs;
+      });
+
+      const rows = sortedNotes.map((note, idx) => ({
+        'ت': idx + 1,
+        'التاريخ': formatEnglishDateTime(note.createdAt || note.timestamp, note.dateString || '-'),
+        'المندوب': note.delegateName || '',
+        'اسم الزبون': note.customerName || '',
+        'كود الزبون': note.customerCode || '',
+        'ملاحظة المندوب': note.selectedOption || '',
+        'تفاصيل الملاحظة': note.notes || '',
+        'العنوان': note.customerAddress || '',
+        'حالة الإجراء': note.adminActionTaken ? 'تم اتخاذ اجراء' : 'بأنتظار اجراء',
+        'تفاصيل إجراء الإدارة': note.adminActionDetails || '',
+        'تم الإجراء بواسطة': note.adminActionBy || '',
+        'تاريخ الإجراء': note.adminActionAt ? formatEnglishDateTime(note.adminActionAt, '') : '',
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet['!cols'] = [
+        { wch: 6 },  // ت
+        { wch: 20 }, // التاريخ
+        { wch: 18 }, // المندوب
+        { wch: 26 }, // اسم الزبون
+        { wch: 14 }, // كود الزبون
+        { wch: 22 }, // ملاحظة المندوب
+        { wch: 36 }, // تفاصيل الملاحظة
+        { wch: 28 }, // العنوان
+        { wch: 16 }, // حالة الإجراء
+        { wch: 32 }, // تفاصيل إجراء الإدارة
+        { wch: 16 }, // تم الإجراء بواسطة
+        { wch: 20 }, // تاريخ الإجراء
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'الملاحظات');
+
+      const statusSlug =
+        notesDownloadStatus === 'pending'
+          ? 'بانتظار_اجراء'
+          : notesDownloadStatus === 'action_taken'
+          ? 'تم_اتخاذ_اجراء'
+          : 'الكل';
+      const delegateSlug =
+        selectedDelegate === 'ALL' ? 'جميع_المندوبين' : selectedDelegate.trim().replace(/\s+/g, '_');
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      XLSX.writeFile(workbook, `ملاحظات_${delegateSlug}_${statusSlug}_${todayStr}.xlsx`);
+      setNotesDownloadModalStep(null);
+
+      addToast({
+        title: 'تم التحميل بنجاح',
+        message: `تم تحميل ${sortedNotes.length} ملاحظة (${selectedDelegate === 'ALL' ? 'جميع المندوبين' : selectedDelegate})`,
+        type: 'success',
+      });
+    } catch (err) {
+      console.error('Error exporting delegate notes:', err);
+      addToast({
+        title: 'خطأ',
+        message: 'تعذر تحميل ملف الملاحظات، يرجى المحاولة مرة أخرى',
+        type: 'info',
+      });
+    } finally {
+      setIsExportingDelegateNotes(false);
+    }
+  };
+
   const handleOpenAdminActionModal = (note: CustomerInfoNote) => {
     if (!isStrictAdmin) return;
     setActionModalNote(note);
@@ -7140,7 +7255,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       }`}>
         {/* Compact Header Bar: Title, Badge, Download CSV & Search */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1.5 pb-2 border-b border-blue-100 dark:border-slate-800">
-          <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap">
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="p-1 rounded-lg bg-blue-600 text-white shadow-xs shrink-0">
                 <FileText className="w-3.5 h-3.5" />
@@ -7161,16 +7276,30 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               </div>
             </div>
 
-            {(isStrictAdmin || isDataEntry) && (
-              <button
-                onClick={handleExportNotesCSV}
-                className="flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black bg-emerald-600 text-white rounded-md hover:bg-emerald-700 shadow-2xs cursor-pointer transition-colors shrink-0"
-                title="تحميل البيانات CSV"
-              >
-                <Download className="w-2.5 h-2.5" />
-                <span>CSV</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              {isStrictAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setNotesDownloadModalStep('status')}
+                  className="flex items-center gap-1 px-2.5 py-1 text-[10px] sm:text-[11px] font-black bg-blue-600 text-white rounded-md hover:bg-blue-700 shadow-2xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  title="تحميل الملاحظات للمندوبين حسب الحالة والمندوب"
+                >
+                  <Download className="w-3 h-3 shrink-0" />
+                  <span>تحميل الملاحظات للمندوبين</span>
+                </button>
+              )}
+
+              {(isStrictAdmin || isDataEntry) && (
+                <button
+                  onClick={handleExportNotesCSV}
+                  className="flex items-center gap-1 px-2 py-1 text-[9.5px] font-black bg-emerald-600 text-white rounded-md hover:bg-emerald-700 shadow-2xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  title="تحميل البيانات CSV"
+                >
+                  <Download className="w-2.5 h-2.5 shrink-0" />
+                  <span>CSV</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Search Box */}
@@ -9435,6 +9564,200 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                 )}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Only: Two-Step Modal to Download Representative Notes */}
+      {isStrictAdmin && notesDownloadModalStep && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          onClick={() => {
+            if (!isExportingDelegateNotes) {
+              setNotesDownloadModalStep(null);
+            }
+          }}
+        >
+          <div
+            className={`w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl p-4 sm:p-5 space-y-4 my-auto ${
+              isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-blue-600 text-white shrink-0">
+                  <Download className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black truncate">
+                    {notesDownloadModalStep === 'status' ? 'تحميل الملاحظات للمندوبين' : 'اختر اسم المندوب'}
+                  </h3>
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    {notesDownloadModalStep === 'status' ? (
+                      <span>الخطوة 1 من 2 · اختر تصنيف الملاحظات</span>
+                    ) : (
+                      <>
+                        <span>الخطوة 2 من 2</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-blue-600 dark:text-blue-400">
+                          {notesDownloadStatus === 'pending'
+                            ? 'بأنتظار اجراء'
+                            : notesDownloadStatus === 'action_taken'
+                            ? 'تم اتخاذ اجراء'
+                            : 'الكل'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isExportingDelegateNotes}
+                onClick={() => setNotesDownloadModalStep(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                aria-label="إغلاق"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Step 1: Select Status */}
+            {notesDownloadModalStep === 'status' && (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotesDownloadStatus('pending');
+                    setNotesDownloadModalStep('delegate');
+                  }}
+                  className={`w-full min-h-[48px] px-4 py-3 rounded-xl border text-right flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-slate-800/80 hover:bg-amber-950/40 border-slate-700 hover:border-amber-600/60 text-white'
+                      : 'bg-white hover:bg-amber-50 border-slate-200 hover:border-amber-300 text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="text-sm font-black">بأنتظار اجراء</span>
+                  </div>
+                  <span className="text-xs font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                    {customerNotes.filter((n) => !n.adminActionTaken).length} ملاحظة
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotesDownloadStatus('action_taken');
+                    setNotesDownloadModalStep('delegate');
+                  }}
+                  className={`w-full min-h-[48px] px-4 py-3 rounded-xl border text-right flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-slate-800/80 hover:bg-emerald-950/40 border-slate-700 hover:border-emerald-600/60 text-white'
+                      : 'bg-white hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="text-sm font-black">تم اتخاذ اجراء</span>
+                  </div>
+                  <span className="text-xs font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {customerNotes.filter((n) => Boolean(n.adminActionTaken)).length} ملاحظة
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotesDownloadStatus('all');
+                    setNotesDownloadModalStep('delegate');
+                  }}
+                  className={`w-full min-h-[48px] px-4 py-3 rounded-xl border text-right flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-slate-800/80 hover:bg-blue-950/40 border-slate-700 hover:border-blue-600/60 text-white'
+                      : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <FileSpreadsheet className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="text-sm font-black">الكل</span>
+                  </div>
+                  <span className="text-xs font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300">
+                    {customerNotes.length} ملاحظة
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* Step 2: Select Delegate Name + All Delegates Option Below */}
+            {notesDownloadModalStep === 'delegate' && (
+              <div className="space-y-3">
+                <div className="max-h-[46vh] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pl-0.5">
+                  {notesDownloadDelegateOptions.map((del) => (
+                    <button
+                      key={`dl-del-${del.name}`}
+                      type="button"
+                      disabled={isExportingDelegateNotes}
+                      onClick={() => handleDownloadDelegateNotesExcel(del.name)}
+                      className={`min-h-[44px] px-3 py-2.5 rounded-xl border text-right flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                        isDarkMode
+                          ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-100'
+                          : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-900'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <User className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span className="text-xs font-black truncate">{del.name}</span>
+                      </span>
+                      <span className="text-[11px] font-mono font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                        {del.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Below Delegates List: Select All Delegates */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <button
+                    type="button"
+                    disabled={isExportingDelegateNotes}
+                    onClick={() => handleDownloadDelegateNotesExcel('ALL')}
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm flex items-center justify-between gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <span className="flex items-center gap-2">
+                      {isExportingDelegateNotes ? (
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      ) : (
+                        <Users className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>الكل</span>
+                      <span className="text-xs font-bold text-blue-100">· جميع المندوبين</span>
+                    </span>
+                    <span className="text-xs font-mono font-bold tabular-nums">
+                      {notesFilteredByDownloadStatus.length} ملاحظة
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isExportingDelegateNotes}
+                    onClick={() => setNotesDownloadModalStep('status')}
+                    className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>رجوع لاختيار الحالة</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

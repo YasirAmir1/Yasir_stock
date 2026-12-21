@@ -774,44 +774,43 @@ export const PenaltiesScreen: React.FC = () => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4 space-y-2.5 sm:space-y-4 dir-rtl">
+    <div className="max-w-7xl mx-auto px-2 sm:px-5 py-2 sm:py-4 space-y-2 sm:space-y-4 dir-rtl">
       {/* Page Header Card */}
       <div
-        className={`rounded-2xl border p-3 sm:p-5 transition-colors ${
+        className={`rounded-2xl border p-2.5 sm:p-5 transition-colors ${
           isDarkMode
             ? 'bg-slate-900 border-slate-800 text-slate-100'
             : 'bg-white border-slate-200 text-slate-900 shadow-xs'
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center sm:items-start gap-2.5 sm:gap-3">
+          <div className="flex items-center sm:items-start gap-2 sm:gap-3 min-w-0">
             <div
-              className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 border ${
+              className={`w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 border ${
                 isDarkMode
                   ? 'bg-emerald-950/70 border-emerald-500/30 text-emerald-400'
                   : 'bg-emerald-50 border-emerald-200 text-emerald-600'
               }`}
             >
-              <Award className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
+              <Award className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-xl font-black tracking-tight">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-sm sm:text-xl font-black tracking-tight leading-tight">
                   {isStrictAdmin ? 'صفحة التقييم والغرامات' : 'سجل التقييم الخاص بي'}
                 </h2>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 text-xs">·</span>
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-black border ${
+                  className={`inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-black ${
                     isStrictAdmin
-                      ? isDarkMode
-                        ? 'bg-amber-950/60 border-amber-500/30 text-amber-300'
-                        : 'bg-amber-50 border-amber-200 text-amber-800'
-                      : isDarkMode
-                      ? 'bg-emerald-950/60 border-emerald-500/30 text-emerald-300'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
                   }`}
                 >
-                  <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                  {isStrictAdmin ? 'صلاحية الإدارة' : `${loggedInRepName || currentUser?.name || 'مندوب'}`}
+                  <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span className="truncate max-w-[140px] sm:max-w-none">
+                    {isStrictAdmin ? 'صلاحية الإدارة' : `${loggedInRepName || currentUser?.name || 'مندوب'}`}
+                  </span>
                 </span>
               </div>
               <p
@@ -831,46 +830,50 @@ export const PenaltiesScreen: React.FC = () => {
           </div>
 
           {isStrictAdmin && activeSubTab === 'penalties' && (
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div className="grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleExportExcel}
                 disabled={filteredPenalties.length === 0}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap ${
                   isDarkMode
                     ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                     : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <FileSpreadsheet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>تصدير Excel</span>
               </button>
 
               <button
                 type="button"
                 onClick={openAddModal}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-black shadow-sm transition-all active:scale-95 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] sm:text-sm font-black shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-4 h-4" />
-                <span>إضافة غرامة جديدة</span>
+                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>إضافة غرامة</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* Sub-Tabs Switcher: Evaluation vs Monetary Penalties */}
-        <div className="mt-2.5 pt-2.5 sm:mt-4 sm:pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2">
+        {/* Sub-Tabs Switcher: Clean Segmented Control */}
+        <div
+          className={`mt-2 p-1 rounded-xl grid grid-cols-2 sm:inline-flex items-center gap-1 ${
+            isDarkMode ? 'bg-slate-800/80' : 'bg-slate-100'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setActiveSubTab('evaluation')}
-            className={`px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-xl border text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-[34px] sm:min-h-[38px] px-2.5 py-1 sm:px-4 sm:py-1.5 rounded-lg text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               activeSubTab === 'evaluation'
                 ? isDarkMode
-                  ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300'
-                  : 'bg-emerald-50 border-emerald-700 text-emerald-900'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-emerald-800 shadow-xs'
                 : isDarkMode
-                ? 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-slate-200'
-                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+                ? 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
@@ -880,18 +883,18 @@ export const PenaltiesScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSubTab('penalties')}
-            className={`px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-xl border text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-[34px] sm:min-h-[38px] px-2.5 py-1 sm:px-4 sm:py-1.5 rounded-lg text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap tabular-nums ${
               activeSubTab === 'penalties'
                 ? isDarkMode
-                  ? 'bg-rose-950/80 border-rose-400 text-rose-300'
-                  : 'bg-rose-50 border-rose-600 text-rose-900'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-white text-rose-700 shadow-xs'
                 : isDarkMode
-                ? 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-slate-200'
-                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+                ? 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Gavel className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-            <span className="truncate">سجل الغرامات ({formatWithCommas(scopedPenalties.length)})</span>
+            <span className="truncate">الغرامات ({formatWithCommas(scopedPenalties.length)})</span>
           </button>
         </div>
       </div>
@@ -920,146 +923,108 @@ export const PenaltiesScreen: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* Compact KPI Strip (Single-Elevation Grid on Mobile) */}
       <div
-        className={`grid gap-3 ${
-          isStrictAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'
+        className={`rounded-2xl border overflow-hidden grid gap-px ${
+          isStrictAdmin ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-3'
+        } ${
+          isDarkMode ? 'border-slate-800 bg-slate-800' : 'border-slate-200 bg-slate-200 shadow-xs'
         }`}
       >
-        <div
-          className={`rounded-2xl border p-4 ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`text-xs font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
-            >
-              {isStrictAdmin ? 'إجمالي عدد الغرامات' : 'عدد الغرامات المسجلة عليك'}
+        <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+          <div className="flex items-center justify-between gap-1">
+            <span className={`text-[10px] sm:text-xs font-bold truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {isStrictAdmin ? 'عدد الغرامات' : 'غراماتك'}
             </span>
-            <FileText className="w-4 h-4 text-slate-400" />
+            <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-black tabular-nums">
+          <div className="mt-1 sm:mt-2 text-lg sm:text-2xl font-black tabular-nums leading-tight">
             {formatWithCommas(kpiStats.totalCount)}
           </div>
-          <div
-            className={`mt-1 text-[11px] font-bold ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
+          <div className={`hidden sm:block mt-1 text-[11px] font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
             ضمن الفلترة الحالية
           </div>
         </div>
 
-        <div
-          className={`rounded-2xl border p-4 ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`text-xs font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
-            >
-              {isStrictAdmin ? 'إجمالي مبالغ الغرامات' : 'إجمالي مبلغ الغرامات'}
+        <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+          <div className="flex items-center justify-between gap-1">
+            <span className={`text-[10px] sm:text-xs font-bold truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              إجمالي المبلغ
             </span>
-            <Coins className="w-4 h-4 text-rose-500" />
+            <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-black tabular-nums text-rose-600 dark:text-rose-400">
+          <div className="mt-1 sm:mt-2 text-base sm:text-2xl font-black tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
             {formatWithCommas(kpiStats.totalAmount)}{' '}
-            <span className="text-xs font-extrabold">د.ع</span>
+            <span className="text-[9.5px] sm:text-xs font-extrabold">د.ع</span>
           </div>
-          <div
-            className={`mt-1 text-[11px] font-bold ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
+          <div className={`hidden sm:block mt-1 text-[11px] font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
             مجموع المبالغ المحتسبة
           </div>
         </div>
 
-        <div
-          className={`rounded-2xl border p-4 ${
-            isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`text-xs font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
-            >
-              غرامات الشهر الحالي
+        <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+          <div className="flex items-center justify-between gap-1">
+            <span className={`text-[10px] sm:text-xs font-bold truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              الشهر الحالي
             </span>
-            <Calendar className="w-4 h-4 text-amber-500" />
+            <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-black tabular-nums">
+          <div className="mt-1 sm:mt-2 flex items-baseline gap-1 flex-wrap leading-tight">
+            <span className="text-base sm:text-2xl font-black tabular-nums">
               {formatWithCommas(kpiStats.currentMonthAmount)}
             </span>
-            <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">د.ع</span>
+            <span className="text-[9.5px] sm:text-xs font-extrabold text-slate-500 dark:text-slate-400">د.ع</span>
           </div>
-          <div
-            className={`mt-1 text-[11px] font-bold tabular-nums ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
-            ({formatWithCommas(kpiStats.currentMonthCount)} غرامة في هذا الشهر)
+          <div className={`mt-0.5 sm:mt-1 text-[9.5px] sm:text-[11px] font-bold tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+            ({formatWithCommas(kpiStats.currentMonthCount)} غرامة)
           </div>
         </div>
 
         {isStrictAdmin && (
-          <div
-            className={`rounded-2xl border p-4 ${
-              isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`text-xs font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}
-              >
-                المندوبون المشمولون
+          <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+            <div className="flex items-center justify-between gap-1">
+              <span className={`text-[10px] sm:text-xs font-bold truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                المندوبون
               </span>
-              <Users className="w-4 h-4 text-indigo-500" />
+              <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-500 shrink-0" />
             </div>
-            <div className="mt-2 text-2xl font-black tabular-nums">
+            <div className="mt-1 sm:mt-2 text-lg sm:text-2xl font-black tabular-nums leading-tight">
               {formatWithCommas(kpiStats.uniqueDelegates)}
             </div>
-            <div
-              className={`mt-1 text-[11px] font-bold ${
-                isDarkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
+            <div className={`hidden sm:block mt-1 text-[11px] font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               مندوب مسجل عليه غرامة
             </div>
           </div>
         )}
       </div>
 
-      {/* Admin Quick Delegate Breakdown Strip */}
+      {/* Admin Quick Delegate Breakdown Strip (Zero Horizontal Scroll on Mobile) */}
       {isStrictAdmin && adminDelegateSummary.length > 0 && (
         <div
-          className={`rounded-2xl border p-3.5 ${
+          className={`rounded-2xl border p-2.5 sm:p-3.5 ${
             isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2.5">
             <span
-              className={`text-xs font-black flex items-center gap-1.5 ${
+              className={`text-[10.5px] sm:text-xs font-black flex items-center gap-1.5 ${
                 isDarkMode ? 'text-slate-300' : 'text-slate-700'
               }`}
             >
-              <Users className="w-3.5 h-3.5 text-rose-500" />
-              ملخص الغرامات حسب المندوب (اضغط للتصفية السريعة)
+              <Users className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>ملخص حسب المندوب</span>
             </span>
             {selectedDelegateFilter !== 'ALL' && (
               <button
                 type="button"
                 onClick={() => setSelectedDelegateFilter('ALL')}
-                className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                className="text-[10.5px] sm:text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
               >
-                عرض جميع المندوبين
+                عرض الكل
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5">
             {adminDelegateSummary.map((entry) => {
               const isSelected =
                 normalizeArabic(selectedDelegateFilter) === normalizeArabic(entry.delegateName);
@@ -1070,7 +1035,7 @@ export const PenaltiesScreen: React.FC = () => {
                   onClick={() =>
                     setSelectedDelegateFilter(isSelected ? 'ALL' : entry.delegateName)
                   }
-                  className={`shrink-0 px-3 py-2 rounded-xl border text-right transition-all cursor-pointer ${
+                  className={`px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-right transition-all cursor-pointer min-w-0 ${
                     isSelected
                       ? isDarkMode
                         ? 'bg-rose-950/80 border-rose-400 text-rose-200'
@@ -1080,14 +1045,13 @@ export const PenaltiesScreen: React.FC = () => {
                       : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
                   }`}
                 >
-                  <div className="text-xs font-black">{entry.delegateName}</div>
-                  <div className="text-[11px] font-bold mt-0.5 tabular-nums flex items-center gap-2">
-                    <span className="text-rose-600 dark:text-rose-400">
+                  <div className="text-[11px] sm:text-xs font-black truncate">{entry.delegateName}</div>
+                  <div className="text-[10px] sm:text-[11px] font-bold mt-0.5 tabular-nums flex items-center justify-between sm:justify-start gap-1.5">
+                    <span className="text-rose-600 dark:text-rose-400 truncate">
                       {formatWithCommas(entry.totalAmount)} د.ع
                     </span>
-                    <span className="text-slate-400">•</span>
-                    <span className={isDarkMode ? 'text-slate-400' : 'text-slate-500'}>
-                      {entry.count} غرامة
+                    <span className={isDarkMode ? 'text-slate-400 shrink-0' : 'text-slate-500 shrink-0'}>
+                      ({entry.count})
                     </span>
                   </div>
                 </button>
@@ -1097,22 +1061,22 @@ export const PenaltiesScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Filter & Search Toolbar */}
+      {/* Filter & Search Toolbar (Compact 2-Row Mobile Layout) */}
       <div
-        className={`rounded-2xl border p-3.5 ${
+        className={`rounded-2xl border p-2.5 sm:p-3.5 ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
         }`}
       >
         <div
-          className={`grid gap-2.5 ${
+          className={`grid gap-1.5 sm:gap-2.5 ${
             isStrictAdmin
-              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-              : 'grid-cols-1 sm:grid-cols-3'
+              ? 'grid-cols-2 lg:grid-cols-4'
+              : 'grid-cols-2 sm:grid-cols-3'
           }`}
         >
-          {/* Search Input */}
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          {/* Search Input (Full width on mobile) */}
+          <div className={`relative ${isStrictAdmin ? 'col-span-2 lg:col-span-1' : 'col-span-2 sm:col-span-1'}`}>
+            <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
@@ -1122,7 +1086,7 @@ export const PenaltiesScreen: React.FC = () => {
                   ? 'بحث باسم المندوب أو سبب الغرامة...'
                   : 'بحث في سبب الغرامة أو اليوم...'
               }
-              className={`w-full pr-9 pl-8 py-2.5 rounded-xl border text-xs font-bold outline-none transition-colors ${
+              className={`w-full pr-8 sm:pr-9 pl-7 py-2 sm:py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold outline-none transition-colors ${
                 isDarkMode
                   ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
                   : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white'
@@ -1132,7 +1096,7 @@ export const PenaltiesScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 title="مسح البحث"
               >
                 <X className="w-3.5 h-3.5" />
@@ -1142,12 +1106,12 @@ export const PenaltiesScreen: React.FC = () => {
 
           {/* Admin Delegate Filter */}
           {isStrictAdmin && (
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="relative col-span-2 sm:col-span-1">
+              <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <select
                 value={selectedDelegateFilter}
                 onChange={(e) => setSelectedDelegateFilter(e.target.value)}
-                className={`w-full pr-9 pl-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer transition-colors ${
+                className={`w-full pr-8 sm:pr-9 pl-2.5 py-2 sm:py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold outline-none cursor-pointer transition-colors ${
                   isDarkMode
                     ? 'bg-slate-800 border-slate-700 text-slate-100 focus:border-emerald-500'
                     : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-emerald-600 focus:bg-white'
@@ -1166,17 +1130,17 @@ export const PenaltiesScreen: React.FC = () => {
 
           {/* Month Filter */}
           <div className="relative">
-            <Filter className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Filter className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className={`w-full pr-9 pl-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer transition-colors ${
+              className={`w-full pr-8 sm:pr-9 pl-2 py-2 sm:py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold outline-none cursor-pointer transition-colors ${
                 isDarkMode
                   ? 'bg-slate-800 border-slate-700 text-slate-100 focus:border-emerald-500'
                   : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-emerald-600 focus:bg-white'
               }`}
             >
-              <option value="ALL">جميع الأشهر</option>
+              <option value="ALL">كل الأشهر</option>
               {availableMonths.map((m) => (
                 <option key={m} value={m}>
                   {getMonthNameArabic(m)}
@@ -1187,18 +1151,18 @@ export const PenaltiesScreen: React.FC = () => {
 
           {/* Sort Mode */}
           <div className="relative">
-            <ArrowUpDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ArrowUpDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as SortMode)}
-              className={`w-full pr-9 pl-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer transition-colors ${
+              className={`w-full pr-8 sm:pr-9 pl-2 py-2 sm:py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold outline-none cursor-pointer transition-colors ${
                 isDarkMode
                   ? 'bg-slate-800 border-slate-700 text-slate-100 focus:border-emerald-500'
                   : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-emerald-600 focus:bg-white'
               }`}
             >
-              <option value="newest">الأحدث أولاً</option>
-              <option value="oldest">الأقدم أولاً</option>
+              <option value="newest">الأحدث</option>
+              <option value="oldest">الأقدم</option>
               <option value="highest_amount">الأعلى مبلغاً</option>
               <option value="lowest_amount">الأقل مبلغاً</option>
             </select>
@@ -1425,116 +1389,86 @@ export const PenaltiesScreen: React.FC = () => {
               </table>
             </div>
 
-            {/* Mobile Card List View */}
+            {/* Mobile Ultra-Compact Penalty Card List View */}
             <div className="sm:hidden divide-y divide-slate-200 dark:divide-slate-800">
               {filteredPenalties.map((penalty, index) => {
                 const dayName =
                   penalty.penaltyDay || getArabicWeekdayFromDateStr(penalty.penaltyDate);
                 return (
-                  <div key={penalty.id} className="p-3.5 space-y-2.5">
-                    {/* Top Row: Day/Date + Amount */}
+                  <div key={penalty.id} className="px-3 py-2.5 space-y-1.5">
+                    {/* Top Row: Meta + Amount */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[11px] font-black text-slate-400 tabular-nums">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                          <span className="text-[10.5px] font-black text-slate-400 tabular-nums">
                             #{index + 1}
                           </span>
-                          <span className="text-sm font-black text-slate-900 dark:text-white">
+                          {isStrictAdmin && (
+                            <>
+                              <span className="font-black text-emerald-700 dark:text-emerald-400 truncate max-w-[140px]">
+                                {penalty.delegateName}
+                              </span>
+                              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                            </>
+                          )}
+                          <span className="font-black text-slate-900 dark:text-white">
                             {dayName || '—'}
                           </span>
-                          <span
-                            className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums"
-                            dir="ltr"
-                          >
-                            {formatDateDisplay(penalty.penaltyDate)}
-                          </span>
                         </div>
-                        <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>الوقت:</span>
-                          <span dir="ltr" className="tabular-nums text-slate-700 dark:text-slate-200">
-                            {formatTimeDisplay(penalty.penaltyTime)}
-                          </span>
+                        <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span dir="ltr">{formatDateDisplay(penalty.penaltyDate)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span dir="ltr">{formatTimeDisplay(penalty.penaltyTime)}</span>
                         </div>
                       </div>
 
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span
-                          className={`px-2.5 py-1 rounded-xl border text-xs font-black tabular-nums ${
-                            isDarkMode
-                              ? 'bg-rose-950/70 border-rose-500/30 text-rose-300'
-                              : 'bg-rose-50 border-rose-200 text-rose-700'
-                          }`}
-                        >
+                      <div className="text-left shrink-0 tabular-nums">
+                        <div className="text-xs font-black text-rose-600 dark:text-rose-400 leading-tight">
                           {formatWithCommas(penalty.amount)} د.ع
-                        </span>
+                        </div>
                         {(penalty.negativePoints ?? 1) > 0 && (
-                          <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 tabular-nums">
-                            خصم -{penalty.negativePoints ?? 1} سلبية
-                          </span>
+                          <div className="text-[9.5px] font-bold text-rose-500/90 dark:text-rose-400/80">
+                            -{penalty.negativePoints ?? 1} سلبية
+                          </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Delegate Badge (Admin only) */}
-                    {isStrictAdmin && (
-                      <div className="flex items-center gap-1.5 text-xs font-black text-emerald-700 dark:text-emerald-400">
-                        <User className="w-3.5 h-3.5" />
-                        <span>{penalty.delegateName}</span>
-                        {penalty.delegateCode && (
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">
-                            ({penalty.delegateCode})
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Reason Box */}
-                    <div
-                      className={`rounded-xl border p-2.5 space-y-1 ${
-                        isDarkMode
-                          ? 'bg-slate-800/60 border-slate-700/80'
-                          : 'bg-slate-50 border-slate-200/80'
-                      }`}
-                    >
-                      <div className="text-[11px] font-black text-slate-500 dark:text-slate-400">
-                        سبب الغرامة:
-                      </div>
-                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-relaxed">
-                        {penalty.reason}
-                      </p>
+                    {/* Clean Unboxed Reason */}
+                    <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                      {penalty.reason}
                       {penalty.notes && (
-                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 pt-0.5">
-                          ملاحظة: {penalty.notes}
-                        </p>
+                        <span className="font-medium text-slate-500 dark:text-slate-400">
+                          {' '}· {penalty.notes}
+                        </span>
                       )}
-                    </div>
+                    </p>
 
-                    {/* Admin Actions */}
+                    {/* Compact Admin Actions */}
                     {isStrictAdmin && (
-                      <div className="flex items-center gap-2 pt-0.5">
+                      <div className="flex items-center gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => openEditModal(penalty)}
-                          className={`flex-1 py-2 px-3 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                          className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer ${
                             isDarkMode
                               ? 'bg-slate-800 border-slate-700 text-amber-300'
                               : 'bg-amber-50 border-amber-200 text-amber-800'
                           }`}
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <Pencil className="w-3 h-3" />
                           <span>تعديل</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeletePenalty(penalty)}
-                          className={`flex-1 py-2 px-3 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                          className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer ${
                             isDarkMode
                               ? 'bg-rose-950/60 border-rose-500/30 text-rose-300'
                               : 'bg-rose-50 border-rose-200 text-rose-700'
                           }`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3 h-3" />
                           <span>حذف</span>
                         </button>
                       </div>
@@ -1555,7 +1489,7 @@ export const PenaltiesScreen: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 ${
+            className={`w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 ${
               isDarkMode
                 ? 'bg-slate-900 border-slate-700 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-900'
@@ -1563,19 +1497,19 @@ export const PenaltiesScreen: React.FC = () => {
           >
             {/* Modal Header */}
             <div
-              className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${
+              className={`px-3.5 py-3 sm:px-5 sm:py-4 border-b flex items-center justify-between gap-2 shrink-0 ${
                 isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50'
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center">
+              <div className="flex items-center gap-2 sm:gap-2.5">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
                   <Gavel className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-black">
                     {editingPenalty ? 'تعديل بيانات الغرامة' : 'تسجيل غرامة جديدة'}
                   </h3>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <p className="text-[10.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">
                     ستظهر تفاصيل الغرامة في حساب المندوب المحدد فقط
                   </p>
                 </div>
@@ -1583,7 +1517,7 @@ export const PenaltiesScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 title="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -1591,7 +1525,7 @@ export const PenaltiesScreen: React.FC = () => {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSavePenalty} className="p-5 space-y-4">
+            <form onSubmit={handleSavePenalty} className="p-3.5 sm:p-5 overflow-y-auto space-y-2.5 sm:space-y-4">
               {formError && (
                 <div className="rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 px-3.5 py-2.5 text-xs font-bold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />

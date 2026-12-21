@@ -449,7 +449,7 @@ export const sendBestDelegateTodayNotification = async (
       goodPoints: winner.rawGoodPoints || 0,
       netBadPoints: winner.netBadPoints || 0,
       message,
-      sentBy: options?.sentBy || 'النظام التلقائي',
+      sentBy: options?.sentBy || 'الأدمن',
       createdAt: now,
     });
     await setDoc(doc(db, ALERTS_LOG_COLLECTION, logId), logEntry, { merge: true });
@@ -482,6 +482,9 @@ export const runEndOfDayCheckForCurrentUser = async (params: {
   forceReport?: boolean;
   forceBest?: boolean;
 }): Promise<{ reportSent: boolean; bestSent: boolean; bestDelegateName?: string }> => {
+  if (!params.isAdmin) {
+    return { reportSent: false, bestSent: false };
+  }
   const baghdadToday = getBaghdadDateStr();
   const extras = await loadRuntimeEvaluationExtras(baghdadToday);
 

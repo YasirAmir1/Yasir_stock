@@ -20,6 +20,8 @@ import {
   Barcode,
   AlertCircle,
   Ban,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { db } from '../lib/firebase';
@@ -89,6 +91,7 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
+  const [expandedCompensatedIds, setExpandedCompensatedIds] = useState<Record<string, boolean>>({});
 
   // Clear optimistic status overrides once Firestore live snapshot reflects the updated status
   useEffect(() => {
@@ -291,6 +294,14 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
     // Reflect immediately in UI & clear any prior error for this card
     setUpdatingTarget({ id: rec.id, status: nextStatus });
     setOptimisticStatuses((prev) => ({ ...prev, [rec.id]: nextStatus }));
+    if (nextStatus === 'compensated') {
+      setExpandedCompensatedIds((prev) => {
+        if (!prev[rec.id]) return prev;
+        const copy = { ...prev };
+        delete copy[rec.id];
+        return copy;
+      });
+    }
     setStatusErrors((prev) => {
       if (!prev[rec.id]) return prev;
       const copy = { ...prev };
@@ -537,7 +548,7 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
             : 'لم تقم بإرسال أي طلبات تعويض بروتين بعد. يمكنك الإرسال عبر زر «تعويض بروتين» أعلى الصفحة.'}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-3.5 items-start">
           {pagedRequests.map((rec) => {
             const effectiveStatus: ProteinProductRequestStatus =
               optimisticStatuses[rec.id] || rec.status || 'pending';
@@ -546,11 +557,19 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
             const isCompensated = effectiveStatus === 'compensated';
             const isNotCompensated = effectiveStatus === 'not_compensated';
             const isRejected = effectiveStatus === 'rejected';
+            const isCollapsed = isCompensated && !expandedCompensatedIds[rec.id];
             const isUpdating = updatingTarget?.id === rec.id;
             const updatingStatus = isUpdating ? updatingTarget?.status : null;
             const statusError = statusErrors[rec.id];
             const isRejectingThis = rejectingId === rec.id;
             const isConfirmingDel = confirmDeleteId === rec.id;
+
+            const toggleCompensatedExpand = () => {
+              setExpandedCompensatedIds((prev) => ({
+                ...prev,
+                [rec.id]: !prev[rec.id],
+              }));
+            };
 
             const accentBarClass = isCompensated
               ? 'bg-emerald-500'
@@ -590,6 +609,93 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                 {/* Top Status Accent Strip */}
                 <div className={`h-1 w-full ${accentBarClass}`} />
 
+                {isCollapsed ? (
+                  <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleCompensatedExpand}
+                      className="flex items-center gap-2 min-w-0 flex-1 text-right cursor-pointer group"
+                      title="اضغط لفتح تفاصيل البطاقة"
+                    >
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0 ${
+                          isDarkMode
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {isAdminViewer ? getInitials(rec.delegateName) : <CheckCircle2 className="w-3.5 h-3.5" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[11.5px] sm:text-xs font-black text-slate-900 dark:text-white truncate">
+                            {rec.productName}
+                          </span>
+                          {rec.pieceCount && rec.pieceCount > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded text-[9.5px] font-black bg-emerald-600 text-white shrink-0 tabular-nums">
+                              {rec.pieceCount} ق
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                          {rec.shopName && <span className="truncate">{rec.shopName}</span>}
+                          {rec.delegateName && (
+                            <>
+                              <span className="opacity-50">•</span>
+                              <span className="truncate">{rec.delegateName}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black border whitespace-nowrap bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/70 dark:text-emerald-200 dark:border-emerald-600">
+                        تم تعويضه
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={toggleCompensatedExpand}
+                        className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-800 dark:text-emerald-200 text-[10px] font-black cursor-pointer transition-colors"
+                        title="فتح البطاقة"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        <span>فتح</span>
+                      </button>
+
+                      {isAdminViewer && (
+                        isConfirmingDel ? (
+                          <div className="flex items-center gap-1 bg-rose-500/15 p-0.5 rounded-lg border border-rose-500/30">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRequest(rec)}
+                              className="px-1.5 py-0.5 bg-rose-600 text-white rounded text-[9px] font-black cursor-pointer"
+                            >
+                              حذف
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-1.5 py-0.5 bg-slate-500 text-white rounded text-[9px] font-bold cursor-pointer"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(rec.id || null)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                            title="حذف الطلب"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                ) : (
                 <div className="p-2.5 sm:p-3.5 space-y-2 sm:space-y-2.5 flex-1 flex flex-col">
                   {/* Top Metadata Bar: Delegate & Status */}
                   <div className="flex items-center justify-between gap-1.5">
@@ -639,6 +745,18 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                           ? 'تم رفض الطلب'
                           : 'قيد المراجعة'}
                       </span>
+
+                      {isCompensated && (
+                        <button
+                          type="button"
+                          onClick={toggleCompensatedExpand}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-800 dark:text-emerald-200 text-[9.5px] font-black cursor-pointer transition-colors"
+                          title="طي البطاقة"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                          <span>طي</span>
+                        </button>
+                      )}
 
                       {isAdminViewer && (
                         isConfirmingDel ? (
@@ -946,6 +1064,7 @@ export const ProteinProductRequestsSection: React.FC<ProteinProductRequestsSecti
                     </div>
                   )}
                 </div>
+                )}
               </div>
             );
           })}

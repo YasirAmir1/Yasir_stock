@@ -30,7 +30,7 @@ import {
   type QueryDocumentSnapshot,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, withTimeout } from '../lib/firestoreUtils';
+import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, isOfflineOrNetworkError, isQuotaExceededError, withTimeout } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
 
 interface SalesCoverageReportSectionProps {
@@ -78,8 +78,10 @@ const normalizeDateStr = (dateVal: any): string => {
 
 const ARABIC_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-const ARCHIVE_PAGE_SIZE = 1500;
-const ARCHIVE_MAX_PAGES = 30;
+const ARCHIVE_PAGE_SIZE = 300;
+const ARCHIVE_MAX_PAGES = 100;
+const ARCHIVE_PAGE_TIMEOUT_MS = 25000;
+const ARCHIVE_MAX_RETRIES = 2;
 const ARCHIVE_CACHE_TTL_MS = 5 * 60 * 1000;
 const monthArchiveCache = new Map<string, { entries: any[]; fetchedAt: number }>();
 
@@ -109,6 +111,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
   // State for archived invoices loaded from Firestore 'sales_entries_archive'
   const [archivedEntries, setArchivedEntries] = useState<any[]>([]);
   const [isArchiveLoading, setIsArchiveLoading] = useState<boolean>(true);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [archiveRefreshNonce, setArchiveRefreshNonce] = useState<number>(0);
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
@@ -125,8 +128,19 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
 
   const currentMonth = effectiveToday.substring(0, 7); // e.g. "2026-12"
 
-  // Cursor-paginated fetcher for archived invoices in `sales_entries_archive` across the entire current month
-  // Prevents the 2,500-doc cutoff that caused mid-month days (e.g. 7-17) to be skipped.
+  // Scope archive query to the single delegate when viewed by a regular delegate (matches composite index delegateName + dateString)
+  const scopedDelegateName = useMemo(() => {
+    if (isAdmin || isDataEntry) return '';
+    const myName = (currentUser?.name || currentUser?.delegateName || '').trim();
+    if (!myName) return '';
+    const matched = delegateNamesList.find(d => normalizeStr(d) === normalizeStr(myName));
+    return matched || myName;
+  }, [isAdmin, isDataEntry, currentUser, delegateNamesList]);
+
+  const archiveCacheKey = `${currentMonth}::${scopedDelegateName || 'ALL'}`;
+
+  // Cursor-paginated fetcher for archived invoices in `sales_entries_archive` across the entire current month.
+  // Uses smaller pages (300 docs, adaptive halving on timeout) to stay well within long-polling limits.
   useEffect(() => {
     if (!isPermittedViewer) {
       setIsArchiveLoading(false);
@@ -139,64 +153,129 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     const forceRefresh = archiveRefreshNonce > 0;
 
     if (!forceRefresh) {
-      const cached = monthArchiveCache.get(currentMonth);
+      const cached = monthArchiveCache.get(archiveCacheKey);
       if (cached && Date.now() - cached.fetchedAt < ARCHIVE_CACHE_TTL_MS) {
         setArchivedEntries(cached.entries);
+        setArchiveError(null);
         setIsArchiveLoading(false);
         return;
       }
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const cached = monthArchiveCache.get(currentMonth);
+      const cached = monthArchiveCache.get(archiveCacheKey);
       if (cached) setArchivedEntries(cached.entries);
+      setArchiveError('لا يوجد اتصال بالإنترنت — يتم عرض البيانات المحفوظة');
       setIsArchiveLoading(false);
       return;
     }
 
     if (isGlobalQuotaExceeded()) {
-      const cached = monthArchiveCache.get(currentMonth);
+      const cached = monthArchiveCache.get(archiveCacheKey);
       if (cached) setArchivedEntries(cached.entries);
+      setArchiveError(null);
       setIsArchiveLoading(false);
       return;
     }
 
     setIsArchiveLoading(true);
+    setArchiveError(null);
+
+    const buildArchivePageQuery = (
+      colRef: ReturnType<typeof collection>,
+      cursor: QueryDocumentSnapshot<DocumentData> | null,
+      pageSize: number
+    ): Query<DocumentData> => {
+      if (scopedDelegateName) {
+        return cursor
+          ? query(
+              colRef,
+              where('delegateName', '==', scopedDelegateName),
+              where('dateString', '>=', monthStart),
+              where('dateString', '<=', monthEnd),
+              orderBy('dateString', 'asc'),
+              startAfter(cursor),
+              limit(pageSize)
+            )
+          : query(
+              colRef,
+              where('delegateName', '==', scopedDelegateName),
+              where('dateString', '>=', monthStart),
+              where('dateString', '<=', monthEnd),
+              orderBy('dateString', 'asc'),
+              limit(pageSize)
+            );
+      }
+      return cursor
+        ? query(
+            colRef,
+            where('dateString', '>=', monthStart),
+            where('dateString', '<=', monthEnd),
+            orderBy('dateString', 'desc'),
+            startAfter(cursor),
+            limit(pageSize)
+          )
+        : query(
+            colRef,
+            where('dateString', '>=', monthStart),
+            where('dateString', '<=', monthEnd),
+            orderBy('dateString', 'desc'),
+            limit(pageSize)
+          );
+    };
+
+    const fetchPageWithRetry = async (
+      colRef: ReturnType<typeof collection>,
+      cursor: QueryDocumentSnapshot<DocumentData> | null,
+      initialSize: number
+    ): Promise<{ snap: QuerySnapshot<DocumentData>; usedSize: number }> => {
+      let currentSize = initialSize;
+      for (let attempt = 0; attempt <= ARCHIVE_MAX_RETRIES; attempt++) {
+        try {
+          const qPage = buildArchivePageQuery(colRef, cursor, currentSize);
+          const snap: QuerySnapshot<DocumentData> = await withTimeout(
+            getDocs(qPage),
+            ARCHIVE_PAGE_TIMEOUT_MS,
+            'sales_entries_archive_coverage_page'
+          );
+          return { snap, usedSize: currentSize };
+        } catch (err: any) {
+          const isTimeout =
+            err?.code === 'deadline-exceeded' ||
+            String(err?.message || '').toLowerCase().includes('timed out');
+          const isRetryable = isTimeout || isOfflineOrNetworkError(err);
+
+          if (!isRetryable || isQuotaExceededError(err) || attempt === ARCHIVE_MAX_RETRIES || isCancelled) {
+            throw err;
+          }
+
+          // Reduce page size on timeout so slower long-polling connections succeed cleanly
+          if (isTimeout) {
+            currentSize = Math.max(75, Math.floor(currentSize / 2));
+          }
+          await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+      throw new Error('sales_entries_archive_coverage_page retries exhausted');
+    };
 
     const fetchAllMonthArchivePages = async () => {
       const colRef = collection(db, 'sales_entries_archive');
       const accumulatedMap = new Map<string, any>();
       let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
       let pageCount = 0;
+      let currentPageSize = ARCHIVE_PAGE_SIZE;
+      let completedCleanly = false;
 
       try {
         while (!isCancelled && pageCount < ARCHIVE_MAX_PAGES) {
           pageCount += 1;
-          const qPage: Query<DocumentData> = cursor
-            ? query(
-                colRef,
-                where('dateString', '>=', monthStart),
-                where('dateString', '<=', monthEnd),
-                orderBy('dateString', 'desc'),
-                startAfter(cursor),
-                limit(ARCHIVE_PAGE_SIZE)
-              )
-            : query(
-                colRef,
-                where('dateString', '>=', monthStart),
-                where('dateString', '<=', monthEnd),
-                orderBy('dateString', 'desc'),
-                limit(ARCHIVE_PAGE_SIZE)
-              );
-
-          const snap: QuerySnapshot<DocumentData> = await withTimeout(
-            getDocs(qPage),
-            15000,
-            'sales_entries_archive_coverage_page'
-          );
+          const { snap, usedSize } = await fetchPageWithRetry(colRef, cursor, currentPageSize);
           if (isCancelled) return;
+          currentPageSize = usedSize;
 
           if (snap.empty) {
+            completedCleanly = true;
             break;
           }
 
@@ -231,7 +310,8 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
           const currentList = Array.from(accumulatedMap.values());
           setArchivedEntries(currentList);
 
-          if (snap.docs.length < ARCHIVE_PAGE_SIZE) {
+          if (snap.docs.length < usedSize) {
+            completedCleanly = true;
             break;
           }
           cursor = snap.docs[snap.docs.length - 1];
@@ -239,12 +319,24 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
 
         if (!isCancelled) {
           const finalList = Array.from(accumulatedMap.values());
-          monthArchiveCache.set(currentMonth, { entries: finalList, fetchedAt: Date.now() });
+          if (completedCleanly || pageCount >= ARCHIVE_MAX_PAGES) {
+            monthArchiveCache.set(archiveCacheKey, { entries: finalList, fetchedAt: Date.now() });
+          }
           setArchivedEntries(finalList);
+          setArchiveError(null);
         }
       } catch (err: any) {
         if (!isCancelled) {
-          logFirestoreErrorGracefully(err, 'sales_entries_archive_coverage');
+          const isTimeout =
+            err?.code === 'deadline-exceeded' ||
+            String(err?.message || '').toLowerCase().includes('timed out');
+          if (isTimeout) {
+            console.warn('[Firestore Timeout] sales_entries_archive_coverage timed out after retries; showing loaded entries.');
+            setArchiveError('اتصال بطيء — اضغط لإكمال التحميل');
+          } else {
+            logFirestoreErrorGracefully(err, 'sales_entries_archive_coverage');
+            setArchiveError(isQuotaExceededError(err) ? 'تم بلوغ حد القراءة اليومي' : 'تعذر اكتمال التحميل — إعادة المحاولة');
+          }
           if (accumulatedMap.size > 0) {
             const partialList = Array.from(accumulatedMap.values());
             setArchivedEntries(partialList);
@@ -262,7 +354,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     return () => {
       isCancelled = true;
     };
-  }, [currentMonth, isPermittedViewer, archiveRefreshNonce]);
+  }, [currentMonth, scopedDelegateName, archiveCacheKey, isPermittedViewer, archiveRefreshNonce]);
 
   // 1. Determine which delegates to display:
   // Admin & DataEntry see all delegates (or filtered by activeDelegate if in specific delegate view).
@@ -622,11 +714,24 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
                   <Loader2 className="w-2.5 h-2.5 animate-spin" />
                   <span>جاري جلب الأرشيف ({archivedEntries.length})...</span>
                 </span>
+              ) : archiveError ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    monthArchiveCache.delete(archiveCacheKey);
+                    setArchiveRefreshNonce((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950 dark:hover:bg-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 tabular-nums transition-colors"
+                  title={archiveError}
+                >
+                  <RefreshCw className="w-2.5 h-2.5" />
+                  <span>{archivedEntries.length} فاتورة ({archiveError})</span>
+                </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    monthArchiveCache.delete(currentMonth);
+                    monthArchiveCache.delete(archiveCacheKey);
                     setArchiveRefreshNonce((n) => n + 1);
                   }}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 tabular-nums transition-colors"

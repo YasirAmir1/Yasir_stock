@@ -112,6 +112,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
   const [selectedYear, setSelectedYear] = useState<string>(baghdadToday.slice(0, 4));
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [showRulesMobile, setShowRulesMobile] = useState<boolean>(false);
+  const [showBestMessageMobile, setShowBestMessageMobile] = useState<boolean>(false);
 
   // Firestore synced: Returns & Returns Config
   const [returnsList, setReturnsList] = useState<MonthlyDelegateReturn[]>(() => {
@@ -1050,56 +1051,82 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
   const myEvaluation = !isStrictAdmin ? evaluations[0] || null : null;
 
   return (
-    <div className="space-y-2.5 sm:space-y-4">
+    <div className="space-y-2 sm:space-y-4">
       {/* Top Official Best Performer Recognition Banner (Visible to ALL Delegates & Admin) */}
       {(bestLiveDelegate || publishedBestRecognition) && (
         <div
-          className={`rounded-2xl border border-r-4 border-r-amber-500 px-3 py-2.5 sm:px-4 sm:py-3.5 transition-colors ${
+          className={`rounded-2xl border px-2.5 py-2 sm:px-4 sm:py-3.5 transition-colors ${
             isDarkMode
-              ? 'bg-slate-900 border-slate-800 text-slate-100'
-              : 'bg-white border-slate-200 text-slate-900 shadow-xs'
+              ? 'bg-amber-950/20 border-amber-500/30 text-slate-100'
+              : 'bg-amber-50/70 border-amber-200/90 text-slate-900 shadow-xs'
           }`}
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Trophy className="w-4 h-4 sm:w-5 sm:h-5" />
+            <div className="flex items-start gap-2 sm:gap-3 min-w-0">
+              <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                <Trophy className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
               </div>
-              <div className="min-w-0 space-y-0.5 sm:space-y-1">
-                <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] sm:text-[11px] font-black text-amber-600 dark:text-amber-400">
-                  <span>تهنئة لوحة التميز</span>
-                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                  <span className="font-bold text-slate-500 dark:text-slate-400">
-                    {isStrictAdmin && bestLiveDelegate
-                      ? bestLiveDelegate.periodLabel
-                      : publishedBestRecognition?.periodLabel || periodMeta.periodLabel}
-                  </span>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black text-amber-700 dark:text-amber-400">
+                    <span>أفضل مندوب</span>
+                    <span aria-hidden="true" className="text-amber-400/60">·</span>
+                    <span className="font-bold text-slate-500 dark:text-slate-400">
+                      {isStrictAdmin && bestLiveDelegate
+                        ? bestLiveDelegate.periodLabel
+                        : publishedBestRecognition?.periodLabel || periodMeta.periodLabel}
+                    </span>
+                  </div>
+                  {isStrictAdmin && bestLiveDelegate && (
+                    <button
+                      type="button"
+                      disabled={isSendingAlert === 'best'}
+                      onClick={() => handleSendBestRecognition(bestLiveDelegate)}
+                      className="sm:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10px] font-black cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>{isSendingAlert === 'best' ? 'إرسال...' : 'تهنئة'}</span>
+                    </button>
+                  )}
                 </div>
-                <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
-                  نبارك للمندوب{' '}
-                  <span className="text-amber-600 dark:text-amber-400">
+
+                <p className="text-[11.5px] sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
+                  <span className="text-amber-700 dark:text-amber-400">
                     {isStrictAdmin && bestLiveDelegate
                       ? bestLiveDelegate.delegateName
                       : publishedBestRecognition?.delegateName}
                   </span>{' '}
-                  تصدّره التقييم بنسبة{' '}
                   <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">
                     {isStrictAdmin && bestLiveDelegate
                       ? `${bestLiveDelegate.evaluationScore}%`
                       : `${publishedBestRecognition?.evaluationScore || 0}%`}
                   </span>
                   {isStrictAdmin && bestLiveDelegate && (
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-[10.5px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
                       {' '}
                       · {formatWithCommas(bestLiveDelegate.totalCartons)} كارتون · +
                       {bestLiveDelegate.rawGoodPoints} مكافأة
                     </span>
                   )}
                 </p>
+
                 {publishedBestRecognition && !isStrictAdmin && (
-                  <p className="text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                    {publishedBestRecognition.message}
-                  </p>
+                  <div>
+                    <p
+                      className={`text-[10.5px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 whitespace-pre-line leading-snug ${
+                        showBestMessageMobile ? '' : 'line-clamp-2 sm:line-clamp-none'
+                      }`}
+                    >
+                      {publishedBestRecognition.message}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowBestMessageMobile((prev) => !prev)}
+                      className="sm:hidden mt-0.5 text-[10px] font-black text-amber-700 dark:text-amber-400 cursor-pointer"
+                    >
+                      {showBestMessageMobile ? 'إخفاء التفاصيل' : 'عرض الرسالة كاملة'}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -1109,7 +1136,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                 type="button"
                 disabled={isSendingAlert === 'best'}
                 onClick={() => handleSendBestRecognition(bestLiveDelegate)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] sm:text-xs font-black transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60 self-end sm:self-center"
+                className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>
@@ -1124,27 +1151,27 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
       {/* Delegate Personal 5+ Bad Points Alert Banner (Strictly Visible to That Delegate) */}
       {!isStrictAdmin && myEvaluation && myEvaluation.needsImprovementAlert && (
         <div
-          className={`rounded-2xl border border-r-4 border-r-rose-600 overflow-hidden ${
+          className={`rounded-2xl border overflow-hidden ${
             isDarkMode
-              ? 'bg-slate-900 border-rose-500/35 text-slate-100'
-              : 'bg-white border-rose-200 text-slate-900 shadow-xs'
+              ? 'bg-rose-950/20 border-rose-500/35 text-slate-100'
+              : 'bg-rose-50/70 border-rose-200 text-slate-900 shadow-xs'
           }`}
         >
-          <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+          <div className="px-2.5 py-2 sm:px-4 sm:py-3 flex items-center justify-between gap-2">
+            <div className="flex items-start gap-2 sm:gap-3 min-w-0">
+              <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5" />
               </div>
               <div className="min-w-0 space-y-0.5">
-                <h3 className="text-xs sm:text-sm font-black text-rose-700 dark:text-rose-400">
-                  تنبيه التزام: لديك {myEvaluation.netBadPoints} نقاط سلبية متبقية
+                <h3 className="text-[11.5px] sm:text-sm font-black text-rose-700 dark:text-rose-400 leading-tight">
+                  تنبيه: {myEvaluation.netBadPoints} نقاط سلبية متبقية
                 </h3>
-                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                  من أصل {myEvaluation.rawBadPoints} مسجلة · محذوفة {myEvaluation.cancelledBadPoints} · تبقّت{' '}
+                <p className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums leading-snug">
+                  من {myEvaluation.rawBadPoints} · مسح {myEvaluation.cancelledBadPoints} · باقي{' '}
                   <strong className="text-indigo-600 dark:text-indigo-400">
                     {myEvaluation.goodPointsNeededForNextCancel}
                   </strong>{' '}
-                  نقطة مكافأة للمسح القادم
+                  مكافأة للمسح
                 </p>
               </div>
             </div>
@@ -1152,14 +1179,14 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
             <button
               type="button"
               onClick={() => setDetailRow(myEvaluation)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center ${
+              className={`inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl border text-[10px] sm:text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0 ${
                 isDarkMode
                   ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                  : 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100'
+                  : 'bg-white border-rose-200 text-rose-800 hover:bg-rose-100'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
-              <span>عرض السجل ({myEvaluation.badReasons.length})</span>
+              <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <span>السجل ({myEvaluation.badReasons.length})</span>
             </button>
           </div>
 
@@ -1196,23 +1223,27 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
         </div>
       )}
 
-      {/* Period & Filter Controls */}
+      {/* Period & Filter Controls (Single-Row Mobile Segmented Tabs) */}
       <div
-        className={`rounded-2xl border p-2.5 sm:p-4 space-y-2 sm:space-y-3 ${
+        className={`rounded-2xl border p-2 sm:p-4 space-y-2 sm:space-y-3 ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
         }`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3">
-          {/* Separated Tables Scope Switcher (Clean Multi-Button Wrap on Mobile - Zero Scrollbar) */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Separated Tables Scope Switcher — Single-Row 5-Column Grid on Mobile (Zero Scroll, Zero Wrap) */}
+          <div
+            className={`grid grid-cols-5 sm:inline-flex items-center gap-0.5 sm:gap-1 p-0.5 sm:p-1 rounded-xl ${
+              isDarkMode ? 'bg-slate-800/80' : 'bg-slate-100'
+            }`}
+          >
             {(
               [
-                { id: 'all_split', label: 'الكل (شهري · أسبوعي · يومي)' },
-                { id: 'monthly', label: 'الشهري' },
-                { id: 'weekly', label: 'الأسبوعي' },
-                { id: 'daily', label: 'اليومي' },
-                { id: 'yearly', label: 'السنوي' },
-              ] as Array<{ id: 'all_split' | EvaluationPeriodType; label: string }>
+                { id: 'all_split', label: 'الكل (شهري · أسبوعي · يومي)', shortLabel: 'الكل' },
+                { id: 'monthly', label: 'الشهري', shortLabel: 'شهري' },
+                { id: 'weekly', label: 'الأسبوعي', shortLabel: 'أسبوعي' },
+                { id: 'daily', label: 'اليومي', shortLabel: 'يومي' },
+                { id: 'yearly', label: 'السنوي', shortLabel: 'سنوي' },
+              ] as Array<{ id: 'all_split' | EvaluationPeriodType; label: string; shortLabel: string }>
             ).map((tab) => {
               const active = viewScope === tab.id;
               return (
@@ -1220,34 +1251,38 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                   key={tab.id}
                   type="button"
                   onClick={() => setViewScope(tab.id)}
-                  className={`px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[34px] px-1 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10.5px] sm:text-xs font-black transition-all cursor-pointer whitespace-nowrap text-center ${
                     active
                       ? isDarkMode
-                        ? 'bg-emerald-950 border-emerald-400 text-emerald-300'
-                        : 'bg-emerald-50 border-emerald-700 text-emerald-900'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white text-emerald-800 shadow-xs'
                       : isDarkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+                      ? 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {tab.label}
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Admin Toolbar Buttons */}
+          {/* Admin Toolbar Buttons — Balanced 2-Column Row on Mobile */}
           {isStrictAdmin && (
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <div className="grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 disabled={isSendingAlert === 'eod_all'}
                 onClick={handleSendEndOfDayReportsAndBest}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] sm:text-xs font-black shadow-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10.5px] sm:text-xs font-black shadow-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 title="إرسال التقرير اليومي والتقييم لكل مندوب + إشعار أفضل مندوب اليوم للجميع"
               >
-                <Send className="w-3.5 h-3.5" />
-                <span>
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">
+                  {isSendingAlert === 'eod_all' ? 'إرسال...' : 'تقارير اليوم'}
+                </span>
+                <span className="hidden sm:inline">
                   {isSendingAlert === 'eod_all'
                     ? 'جاري الإرسال...'
                     : 'إرسال تقارير اليوم وأفضل مندوب'}
@@ -1266,10 +1301,11 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                   });
                   setShowAddPointModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-black shadow-xs cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] sm:text-xs font-black shadow-xs cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>إضافة نقطة مكافأة / سلبية</span>
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">إضافة نقطة</span>
+                <span className="hidden sm:inline">إضافة نقطة مكافأة / سلبية</span>
               </button>
             </div>
           )}
@@ -1277,9 +1313,9 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
 
         {/* Admin Search + Alert Shortcuts */}
         {isStrictAdmin && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
             <div className="relative flex-1 max-w-sm">
-              <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
@@ -1293,44 +1329,36 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
               />
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              {worstLiveDelegate && (
-                <button
-                  type="button"
-                  disabled={
-                    isSendingAlert === `worst_warning_${worstLiveDelegate.delegateName}`
-                  }
-                  onClick={() =>
-                    handleSendBadPointsAlert(worstLiveDelegate, 'worst_warning')
-                  }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-black cursor-pointer transition-colors ${
-                    isDarkMode
-                      ? 'bg-amber-950/60 border-amber-500/40 text-amber-300 hover:bg-amber-900/60'
-                      : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
-                  }`}
-                >
-                  <BellRing className="w-3.5 h-3.5" />
-                  <span>
-                    تنبيه أقل تقييم ({worstLiveDelegate.delegateName})
-                  </span>
-                </button>
-              )}
+            {(worstLiveDelegate || delegatesNeeding5BadAlert.length > 0) && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {worstLiveDelegate && (
+                  <button
+                    type="button"
+                    disabled={
+                      isSendingAlert === `worst_warning_${worstLiveDelegate.delegateName}`
+                    }
+                    onClick={() =>
+                      handleSendBadPointsAlert(worstLiveDelegate, 'worst_warning')
+                    }
+                    className={`inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border text-[10px] sm:text-xs font-black cursor-pointer transition-colors whitespace-nowrap ${
+                      isDarkMode
+                        ? 'bg-amber-950/60 border-amber-500/40 text-amber-300 hover:bg-amber-900/60'
+                        : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                    }`}
+                  >
+                    <BellRing className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <span>تنبيه الأقل ({worstLiveDelegate.delegateName})</span>
+                  </button>
+                )}
 
-              {delegatesNeeding5BadAlert.length > 0 && (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-black ${
-                    isDarkMode
-                      ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                      : 'bg-rose-50 border-rose-300 text-rose-800'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>
-                    {delegatesNeeding5BadAlert.length} مندوب وصلوا إلى 5+ نقاط سلبية
+                {delegatesNeeding5BadAlert.length > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black text-rose-600 dark:text-rose-400 tabular-nums whitespace-nowrap">
+                    <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <span>{delegatesNeeding5BadAlert.length} بـ 5+ سلبية</span>
                   </span>
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1365,41 +1393,41 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
               isDarkMode ? 'border-slate-800 bg-slate-800' : 'border-slate-200 bg-slate-200 shadow-xs'
             }`}
           >
-            <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
-              <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
+            <div className={`p-2 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+              <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
                 تقييمك العام
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-lg sm:text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
+              <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1">
+                <span className="text-lg sm:text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400 leading-tight">
                   {myEvaluation.evaluationScore}%
                 </span>
-                <span className="text-[11px] sm:text-xs font-black text-emerald-700 dark:text-emerald-300">
+                <span className="text-[10px] sm:text-xs font-black text-emerald-700 dark:text-emerald-300 truncate">
                   · {myEvaluation.gradeLabel}
                 </span>
               </div>
             </div>
 
-            <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
-              <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
+            <div className={`p-2 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+              <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
                 نقاط المكافأة
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
-                <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
+              <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1 tabular-nums">
+                <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-tight">
                   +{myEvaluation.rawGoodPoints}
                 </span>
-                <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span className="text-[9.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
                   حوافز: {formatWithCommas(myEvaluation.rewardPoints)}
                 </span>
               </div>
             </div>
 
-            <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
-              <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
+            <div className={`p-2 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+              <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
                 النقاط السلبية
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+              <div className="mt-0.5 sm:mt-1 flex items-baseline gap-1 tabular-nums">
                 <span
-                  className={`text-lg sm:text-2xl font-black ${
+                  className={`text-lg sm:text-2xl font-black leading-tight ${
                     myEvaluation.netBadPoints >= 5
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-slate-800 dark:text-slate-100'
@@ -1407,18 +1435,18 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                 >
                   {myEvaluation.netBadPoints}
                 </span>
-                <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span className="text-[9.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
                   من {myEvaluation.rawBadPoints}
                   {myEvaluation.cancelledBadPoints > 0 ? ` · مسح ${myEvaluation.cancelledBadPoints}` : ''}
                 </span>
               </div>
             </div>
 
-            <div className={`p-2.5 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
-              <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
+            <div className={`p-2 sm:p-4 ${isDarkMode ? 'bg-slate-900' : 'bg-white'}`}>
+              <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
                 المسار والراجع ({myEvaluation.returnInvoicesCount})
               </span>
-              <div className="mt-1 text-xs sm:text-sm font-black tabular-nums">
+              <div className="mt-0.5 sm:mt-1 text-[11px] sm:text-sm font-black tabular-nums leading-tight">
                 <span
                   className={
                     myEvaluation.isReturnsOverLimit
@@ -1429,7 +1457,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                   {formatWithCommas(myEvaluation.actualReturnKg)}/{formatWithCommas(myEvaluation.allowedReturnKg)} كغم
                 </span>
               </div>
-              <div className="text-[10.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+              <div className="text-[9.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums truncate">
                 مسار: {myEvaluation.dailyRouteTotalShops > 0 ? `${myEvaluation.dailyRouteCoveragePct}%` : '—'} ي · {myEvaluation.monthlyRouteTotalShops > 0 ? `${myEvaluation.monthlyRouteCoveragePct}%` : '—'} ش
               </div>
             </div>
@@ -1437,7 +1465,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
 
           {/* Compact Bad-Point Erasure Radar & Focus Box */}
           <div
-            className={`rounded-2xl border p-2.5 sm:p-4 space-y-1.5 sm:space-y-2 ${
+            className={`rounded-2xl border p-2 sm:p-4 space-y-1 sm:space-y-2 ${
               myEvaluation.netBadPoints > 0
                 ? isDarkMode
                   ? 'bg-gradient-to-l from-indigo-950/70 via-slate-900 to-emerald-950/40 border-indigo-500/40 text-slate-100'
@@ -1448,13 +1476,13 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
             }`}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                  <Target className="w-4 h-4 sm:w-5 sm:h-5" />
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="w-6 h-6 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                  <Target className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs sm:text-sm font-black leading-snug">
-                    رادار مسح النقاط السلبية بنقاط المكافأة
+                  <h4 className="text-[11px] sm:text-sm font-black leading-snug">
+                    رادار مسح النقاط السلبية
                   </h4>
                   <p className="hidden sm:block text-[11px] font-bold text-slate-600 dark:text-slate-300">
                     كل 5 نقاط مكافأة تمسح 1 نقطة سلبية تلقائياً • وكل 10 نقاط مكافأة تمسح 3 نقاط سلبية!
@@ -1628,44 +1656,59 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
           return (
             <div
               key={section.periodKind}
-              className={`rounded-2xl border border-r-4 ${section.accentBorder} overflow-hidden ${
+              className={`rounded-2xl border overflow-hidden ${
                 isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
               }`}
             >
-              {/* Separated Table Header */}
+              {/* Separated Table Header — Single-Line Compact Mobile Bar */}
               <div
-                className={`px-3 py-2 sm:px-4 sm:py-3 border-b flex items-center justify-between gap-2 flex-wrap ${
+                className={`px-2.5 py-2 sm:px-4 sm:py-3 border-b flex items-center justify-between gap-1.5 sm:gap-2 ${
                   isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50/70'
                 }`}
               >
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                    {section.title}
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      section.periodKind === 'monthly'
+                        ? 'bg-emerald-500'
+                        : section.periodKind === 'weekly'
+                        ? 'bg-indigo-500'
+                        : section.periodKind === 'daily'
+                        ? 'bg-sky-500'
+                        : 'bg-amber-500'
+                    }`}
+                  />
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                    <span className="sm:hidden">{section.title.replace('جدول ', '')}</span>
+                    <span className="hidden sm:inline">{section.title}</span>
                   </h3>
-                  <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span className="text-[10.5px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
                     ({rows.length})
                   </span>
-                  <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-                  <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span className="hidden sm:inline text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                  <span className="hidden sm:inline text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums truncate">
                     {section.meta.periodLabel}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {section.picker}
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                  <div className="max-w-[122px] sm:max-w-none [&>input]:w-full [&>input]:px-1.5 [&>input]:py-1 [&>input]:text-[10.5px] sm:[&>input]:px-2.5 sm:[&>input]:py-1.5 sm:[&>input]:text-xs [&>select]:px-1.5 [&>select]:py-1 [&>select]:text-[10.5px] sm:[&>select]:px-2.5 sm:[&>select]:py-1.5 sm:[&>select]:text-xs">
+                    {section.picker}
+                  </div>
                   {isStrictAdmin && (
                     <button
                       type="button"
                       onClick={() => handleExportExcel(rows, `${section.periodKind}_${section.meta.periodKey}`)}
                       disabled={rows.length === 0}
-                      className={`inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-black cursor-pointer disabled:opacity-40 ${
+                      title="تصدير Excel"
+                      className={`inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-black cursor-pointer disabled:opacity-40 shrink-0 ${
                         isDarkMode
                           ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>تصدير</span>
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span className="hidden sm:inline">تصدير</span>
                     </button>
                   )}
                 </div>
@@ -2063,7 +2106,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                     </table>
                   </div>
 
-                  {/* Mobile & Tablet Ultra-Compact Row View (Minimal Vertical Height) */}
+                  {/* Mobile & Tablet Ultra-Compact Scannable Row View (Zero Horizontal Scroll) */}
                   <div className="lg:hidden divide-y divide-slate-200/80 dark:divide-slate-800">
                     {rows.map((row, idx) => {
                       const isBest =
@@ -2078,6 +2121,12 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                           : row.evaluationScore >= 65
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-rose-600 dark:text-rose-400';
+                      const barColor =
+                        row.evaluationScore >= 80
+                          ? 'bg-emerald-500'
+                          : row.evaluationScore >= 65
+                          ? 'bg-amber-500'
+                          : 'bg-rose-500';
                       const primaryWeightPct = isDaily || isWeekly ? row.dailyPct : row.monthlyPct;
                       const routePct = isDaily
                         ? row.dailyRouteCoveragePct
@@ -2089,7 +2138,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                       return (
                         <div
                           key={`${section.periodKind}_m_${row.delegateName}`}
-                          className={`px-3 py-2 sm:px-4 sm:py-2.5 space-y-1.5 ${
+                          className={`px-2.5 py-2 space-y-1.5 ${
                             isBest
                               ? isDarkMode
                                 ? 'bg-amber-950/15'
@@ -2101,11 +2150,11 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                               : ''
                           }`}
                         >
-                          {/* Row 1: Rank + Delegate Name + Inline Status + Score */}
+                          {/* Row 1: Rank + Name + Status (right) | Score + Bar + Grade (left) */}
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <span
-                                className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] font-black shrink-0 tabular-nums ${
+                                className={`inline-flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-black shrink-0 tabular-nums ${
                                   isBest
                                     ? 'bg-amber-500 text-slate-950'
                                     : isDarkMode
@@ -2115,86 +2164,124 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                               >
                                 {isBest ? <Trophy className="w-3 h-3" /> : idx + 1}
                               </span>
-                              <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                                <span className="text-[13px] font-black text-slate-900 dark:text-white leading-tight">
-                                  {row.delegateName}
-                                </span>
-                                <span
-                                  className={`text-[10.5px] font-bold ${
-                                    isDaily
-                                      ? row.todaySalesEnded
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-sky-600 dark:text-sky-400'
-                                      : 'text-slate-500 dark:text-slate-400'
-                                  }`}
-                                >
-                                  ·{' '}
-                                  {isDaily
+                              <button
+                                type="button"
+                                onClick={() => setDetailRow(row)}
+                                className="text-[12.5px] font-black text-slate-900 dark:text-white leading-tight truncate cursor-pointer text-right"
+                              >
+                                {row.delegateName}
+                              </button>
+                              <span
+                                className={`text-[10px] font-bold shrink-0 whitespace-nowrap ${
+                                  isBest
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : row.needsImprovementAlert
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : isDaily
                                     ? row.todaySalesEnded
-                                      ? 'مكتمل'
-                                      : 'قيد العمل'
-                                    : `${row.activeDaysCount} ي`}
-                                </span>
-                                {isBest && (
-                                  <span className="text-[10.5px] text-amber-600 dark:text-amber-400 font-black">
-                                    · الأفضل
-                                  </span>
-                                )}
-                                {isWorst && (
-                                  <span className="text-[10.5px] text-rose-600 dark:text-rose-400 font-black">
-                                    · الأقل
-                                  </span>
-                                )}
-                                {row.needsImprovementAlert && (
-                                  <span className="text-[10.5px] text-rose-600 dark:text-rose-400 font-black">
-                                    · تنبيه 5+
-                                  </span>
-                                )}
-                              </div>
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-sky-600 dark:text-sky-400'
+                                    : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                ·{' '}
+                                {isBest
+                                  ? 'الأفضل'
+                                  : row.needsImprovementAlert
+                                  ? 'تنبيه 5+'
+                                  : isWorst
+                                  ? 'الأقل'
+                                  : isDaily
+                                  ? row.todaySalesEnded
+                                    ? 'مكتمل'
+                                    : 'قيد العمل'
+                                  : `${row.activeDaysCount} ي`}
+                              </span>
                             </div>
 
-                            <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
-                              <span className={`text-base font-black leading-none ${scoreColor}`}>
+                            <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                              <div className="hidden xs:block w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${barColor}`}
+                                  style={{ width: `${row.evaluationScore}%` }}
+                                />
+                              </div>
+                              <span className={`text-sm font-black leading-none ${scoreColor}`}>
                                 {row.evaluationScore}%
                               </span>
-                              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">
                                 {row.gradeLabel}
                               </span>
                             </div>
                           </div>
 
-                          {/* Row 2: Compact Single-Line Metrics Summary */}
-                          <div className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 flex-wrap tabular-nums leading-tight">
-                            <span>وزن {primaryWeightPct}%</span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span>{formatWithCommas(row.totalCartons)} كرتون</span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span>مسار {routeTotal > 0 ? `${routePct}%` : '—'}</span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span
-                              className={
-                                row.isReturnsOverLimit ? 'text-rose-600 dark:text-rose-400 font-black' : ''
-                              }
-                            >
-                              راجع {formatWithCommas(row.actualReturnKg)}/{formatWithCommas(row.allowedReturnKg)} كغم
-                            </span>
+                          {/* Row 2: Aligned 4-Column Mini Metrics Strip */}
+                          <div
+                            className={`grid grid-cols-4 gap-px rounded-lg overflow-hidden text-center tabular-nums border ${
+                              isDarkMode
+                                ? 'border-slate-800 bg-slate-800'
+                                : 'border-slate-200/90 bg-slate-200/80'
+                            }`}
+                          >
+                            <div className={`py-1 px-1 ${isDarkMode ? 'bg-slate-900' : 'bg-slate-50/70'}`}>
+                              <div className="text-[8.5px] font-bold text-slate-400 leading-none">الوزن</div>
+                              <div
+                                className={`text-[10.5px] font-black leading-tight mt-0.5 ${
+                                  primaryWeightPct > 80
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : primaryWeightPct < 70 && primaryWeightPct > 0
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-slate-800 dark:text-slate-100'
+                                }`}
+                              >
+                                {primaryWeightPct}%
+                              </div>
+                            </div>
+                            <div className={`py-1 px-1 ${isDarkMode ? 'bg-slate-900' : 'bg-slate-50/70'}`}>
+                              <div className="text-[8.5px] font-bold text-slate-400 leading-none">الكراتين</div>
+                              <div className="text-[10.5px] font-black text-slate-800 dark:text-slate-100 leading-tight mt-0.5 truncate">
+                                {formatWithCommas(row.totalCartons)}
+                              </div>
+                            </div>
+                            <div className={`py-1 px-1 ${isDarkMode ? 'bg-slate-900' : 'bg-slate-50/70'}`}>
+                              <div className="text-[8.5px] font-bold text-slate-400 leading-none">المسار</div>
+                              <div
+                                className={`text-[10.5px] font-black leading-tight mt-0.5 ${
+                                  routeTotal === 0
+                                    ? 'text-slate-400'
+                                    : routePct >= 80
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : routePct <= 50
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-slate-800 dark:text-slate-100'
+                                }`}
+                              >
+                                {routeTotal > 0 ? `${routePct}%` : '—'}
+                              </div>
+                            </div>
+                            <div className={`py-1 px-1 ${isDarkMode ? 'bg-slate-900' : 'bg-slate-50/70'}`}>
+                              <div className="text-[8.5px] font-bold text-slate-400 leading-none">الراجع</div>
+                              <div
+                                className={`text-[10px] font-black leading-tight mt-0.5 truncate ${
+                                  row.isReturnsOverLimit
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-emerald-600 dark:text-emerald-400'
+                                }`}
+                              >
+                                {formatWithCommas(row.actualReturnKg)}/{formatWithCommas(row.allowedReturnKg)}
+                              </div>
+                            </div>
                           </div>
 
-                          {/* Row 3: Inline Points Strip + Compact Action Buttons */}
-                          <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                            <div
-                              className={`flex-1 min-w-0 rounded-lg border px-2 py-1 flex items-center justify-between flex-wrap gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[10.5px] font-black tabular-nums ${
-                                isDarkMode
-                                  ? 'border-slate-800 bg-slate-950/60'
-                                  : 'border-slate-200 bg-slate-50/80'
-                              }`}
-                            >
+                          {/* Row 3: Compact Points Line + Crisp Action Buttons */}
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 text-[10px] font-black tabular-nums min-w-0 flex-wrap">
                               <span className="text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                                +{row.rawGoodPoints} مكافأة
+                                +{row.rawGoodPoints}
                               </span>
                               <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                               <span className="text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                                -{row.rawBadPoints} سلبية
+                                -{row.rawBadPoints}
                               </span>
                               <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                               <span className="text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
@@ -2216,13 +2303,13 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                               <button
                                 type="button"
                                 onClick={() => setDetailRow(row)}
-                                className={`px-2 py-1.5 rounded-lg border text-[10.5px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[30px] ${
+                                className={`px-2 py-1 rounded-lg border text-[10px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[28px] ${
                                   isDarkMode
                                     ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                                     : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                                 }`}
                               >
-                                <Eye className="w-3 h-3" />
+                                <Eye className="w-3 h-3 shrink-0" />
                                 <span>التفاصيل</span>
                               </button>
 
@@ -2232,10 +2319,10 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                                   onClick={() =>
                                     handleSendBadPointsAlert(row, 'bad_points_5_alert')
                                   }
-                                  className="px-2 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[30px]"
+                                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-h-[28px]"
                                   title="إرسال إشعار النقاط السلبية الـ 5+ للمندوب"
                                 >
-                                  <Send className="w-3 h-3" />
+                                  <Send className="w-3 h-3 shrink-0" />
                                   <span>تنبيه</span>
                                 </button>
                               )}
@@ -2252,9 +2339,9 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
         })}
       </div>
 
-      {/* Rules Reference Card - Collapsible on Mobile to Minimize Vertical Height */}
+      {/* Rules Reference Card + Comprehensive Guide — BOTH Collapsible on Mobile to Cut Vertical Height */}
       <div
-        className={`rounded-2xl border p-3 sm:p-4 text-xs space-y-2.5 sm:space-y-3 ${
+        className={`rounded-2xl border p-2.5 sm:p-4 text-xs ${
           isDarkMode
             ? 'bg-slate-900 border-slate-800 text-slate-300'
             : 'bg-white border-slate-200 text-slate-700 shadow-xs'
@@ -2263,162 +2350,161 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
         <button
           type="button"
           onClick={() => setShowRulesMobile((prev) => !prev)}
-          className="w-full flex items-center justify-between gap-2 text-right cursor-pointer lg:cursor-default"
+          className="w-full flex items-center justify-between gap-2 text-right cursor-pointer lg:cursor-default min-h-[32px]"
         >
-          <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-2">
+          <span className="font-black text-[11.5px] sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5 sm:gap-2 min-w-0">
             <Award className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>ضوابط التقييم ونظام إلغاء النقاط السلبية</span>
+            <span className="truncate">ضوابط التقييم ودليل المندوب</span>
           </span>
-          <span className="lg:hidden inline-flex items-center gap-1 text-[11px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+          <span className="lg:hidden inline-flex items-center gap-1 text-[10.5px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
             <span>{showRulesMobile ? 'إخفاء' : 'عرض'}</span>
             {showRulesMobile ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </span>
         </button>
-        <div
-          className={`${
-            showRulesMobile ? 'grid' : 'hidden lg:grid'
-          } sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5 font-bold text-[11px] leading-relaxed`}
-        >
-          <div
-            className={`p-3 rounded-xl border space-y-1 ${
-              isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-sky-500" />
-              <span>1. الالتزام بالدوام (8:00 ص – 4:30 م)</span>
-            </div>
-            <p>
-              • التبكير بإدخال الفواتير قبل 8:00 ص: <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 نقطة مكافأة</span>.<br />
-              • التأخير بعد الساعة 9:00 ص: <span className="text-rose-600 dark:text-rose-400 font-black">-1 نقطة سلبية</span>.
-            </p>
-          </div>
 
-          <div
-            className={`p-3 rounded-xl border space-y-1 ${
-              isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Scale className="w-3.5 h-3.5 text-emerald-500" />
-              <span>2. تحقيق الأهداف (يومي وشهري)</span>
-            </div>
-            <p>
-              • إنجاز أكثر من 80% من الوزن: <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 مكافأة يومي / +2 شهري</span>.<br />
-              • النزول عن 70% من الوزن: <span className="text-rose-600 dark:text-rose-400 font-black">-1 سلبية يومي / -2 شهري</span>.
-            </p>
-          </div>
-
-          <div
-            className={`p-3 rounded-xl border space-y-1 ${
-              isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Target className="w-3.5 h-3.5 text-indigo-500" />
-              <span>3. تغطية المسار (أخذ فاتورة للزبون)</span>
-            </div>
-            <p>
-              • تغطية 80% فأكثر: <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 مكافأة يومي / +5 مكافأة شهري</span>.<br />
-              • تغطية 50% أو أقل: <span className="text-rose-600 dark:text-rose-400 font-black">-1 سلبية يومي / -5 سلبية شهري</span>.
-            </p>
-          </div>
-
-          <div
-            className={`p-3 rounded-xl border space-y-1 ${
-              isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Package className="w-3.5 h-3.5 text-amber-500" />
-              <span>4. الكراتين والراجع والغرامات</span>
-            </div>
-            <p>
-              • تجاوز <strong>400 كارتون يومياً</strong> يمنح <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 مكافأة</span>، وتجاوز <strong>1,000 كارتون شهرياً</strong> يمنح <span className="text-emerald-600 dark:text-emerald-400 font-black">+2 مكافأة</span>.<br />
-              • تجاوز الراجع أو تسجيل <strong>غرامة جديدة</strong> يخصم <span className="text-rose-600 dark:text-rose-400 font-black">نقاطاً سلبية تلقائياً</span> (افتراضياً -1 سلبية أو حسب المحدد للغرامة) مع توضيح سبب الخصم في تفاصيل التقييم.
-            </p>
-          </div>
-
-          <div
-            className={`p-3 rounded-xl border space-y-1 ${
-              isDarkMode ? 'bg-indigo-950/35 border-indigo-500/30' : 'bg-indigo-50/70 border-indigo-200'
-            }`}
-          >
-            <div className="font-black text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>5. إلغاء النقاط السلبية بنقاط المكافأة</span>
-            </div>
-            <p>
-              • كل <strong>5 نقاط مكافأة</strong> تمسح <strong>1 نقطة سلبية</strong> تلقائياً.<br />
-              • كل <strong>10 نقاط مكافأة</strong> تمسح <strong>3 نقاط سلبية</strong> تلقائياً.<br />
-              • عند بقاء 5 نقاط سلبية صافية يظهر تنبيه تحسين فوري.
-            </p>
-          </div>
-
-          <div
-            className={`p-3 rounded-xl border space-y-1 ${
-              isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <BellRing className="w-3.5 h-3.5 text-emerald-500" />
-              <span>6. احتساب اليوم وإشعارات نهاية الدوام</span>
-            </div>
-            <p>
-              • تُحتسب نقاط اليوم وتُرسل للمندوب خلاصة تقريره وتقييمه اليومي مع إشعار أفضل مندوب اليوم فور إنهاء مبيعاته أو انتهاء وقت المبيعات.
-            </p>
-          </div>
-        </div>
-
-        {/* Comprehensive Delegate Guide Card: Benefits, Penalties & 3-Month Termination Rule */}
-        <div
-          className={`mt-3 p-4 rounded-2xl border-2 space-y-3 text-xs leading-relaxed ${
-            isDarkMode
-              ? 'bg-gradient-to-br from-slate-900 via-slate-900 to-rose-950/20 border-rose-900/40 text-slate-200'
-              : 'bg-gradient-to-br from-slate-50 via-white to-rose-50/50 border-rose-200 text-slate-800'
-          }`}
-        >
-          <div className="flex items-center gap-2 font-black text-sm text-rose-700 dark:text-rose-400 border-b pb-2 border-slate-200 dark:border-slate-800">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>دليل المندوب الشامل: فوائد التقييم، محاذير الإهمال، وسياسة الـ 3 أشهر للفصل</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 font-bold text-[11px]">
+        <div className={`${showRulesMobile ? 'block' : 'hidden lg:block'} mt-2.5 space-y-2.5 sm:space-y-3`}>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5 font-bold text-[10.5px] sm:text-[11px] leading-relaxed">
             <div
-              className={`p-3 rounded-xl border space-y-1.5 ${
-                isDarkMode ? 'bg-emerald-950/25 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+              className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
+                isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
               }`}
             >
-              <div className="font-black text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 text-xs">
-                <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>فوائد ومميزات التقييم العالي والمكافآت</span>
+              <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                <span>1. الالتزام بالدوام (8:00 ص – 4:30 م)</span>
               </div>
-              <ul className="space-y-1 text-slate-700 dark:text-slate-300">
-                <li>• <strong>الحوافز والتقدير المالي:</strong> التقييم الممتاز (أعلى من 85%) يضمن لك حوافز شهرية وتكريم مستمر كأفضل مندوب.</li>
-                <li>• <strong>مسح النقاط السلبية:</strong> كل 5 نقاط مكافأة تمسح 1 نقطة سلبية، وكل 10 نقاط مكافأة تمسح 3 نقاط سلبية تلقائياً.</li>
-                <li>• <strong>الأمان الوظيفي والترقية:</strong> التزامك المستمر بالدوام وتغطية المسار وتحقيق الأهداف يعزز مكانتك وثقة الإدارة بك.</li>
-              </ul>
+              <p>
+                • التبكير بإدخال الفواتير قبل 8:00 ص: <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 نقطة مكافأة</span>.<br />
+                • التأخير بعد الساعة 9:00 ص: <span className="text-rose-600 dark:text-rose-400 font-black">-1 نقطة سلبية</span>.
+              </p>
             </div>
 
             <div
-              className={`p-3 rounded-xl border space-y-1.5 ${
-                isDarkMode ? 'bg-rose-950/30 border-rose-500/40' : 'bg-rose-50/80 border-rose-200'
+              className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
+                isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
               }`}
             >
-              <div className="font-black text-rose-800 dark:text-rose-300 flex items-center gap-1.5 text-xs">
-                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                <span>مضار الإهمال وسياسة الـ (3 أشهر مندوب سيء يتم فصله)</span>
+              <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Scale className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>2. تحقيق الأهداف (يومي وشهري)</span>
               </div>
-              <ul className="space-y-1 text-slate-700 dark:text-slate-300">
-                <li>• <strong>تراكم النقاط السلبية:</strong> الوصول إلى 5+ نقاط سلبية صافية أو تكرار التأخير وضعف التغطية يرسل إنذارات حمراء للإدارة.</li>
-                <li>• <strong>سياسة الـ 3 أشهر الحازمة:</strong> إذا استمر تقييم المندوب ضعيفاً أو سيئاً وغير ملتزم بالمعايير طوال <strong>3 أشهر متتالية</strong>، يتم اتخاذ قرار <strong>فصل المندوب نهائياً</strong> لضمان كفاءة العمل.</li>
-                <li>• <strong>الخصومات والغرامات:</strong> تكرار تجاوز الراجع أو التأخر يترتب عليه غرامات مالية وخصومات تؤثر على صافي أرباحك الشهرية.</li>
-              </ul>
+              <p>
+                • إنجاز أكثر من 80% من الوزن: <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 مكافأة يومي / +2 شهري</span>.<br />
+                • النزول عن 70% من الوزن: <span className="text-rose-600 dark:text-rose-400 font-black">-1 سلبية يومي / -2 شهري</span>.
+              </p>
+            </div>
+
+            <div
+              className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
+                isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span>3. تغطية المسار (أخذ فاتورة للزبون)</span>
+              </div>
+              <p>
+                • تغطية 80% فأكثر: <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 مكافأة يومي / +5 مكافأة شهري</span>.<br />
+                • تغطية 50% أو أقل: <span className="text-rose-600 dark:text-rose-400 font-black">-1 سلبية يومي / -5 سلبية شهري</span>.
+              </p>
+            </div>
+
+            <div
+              className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
+                isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Package className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>4. الكراتين والراجع والغرامات</span>
+              </div>
+              <p>
+                • تجاوز <strong>400 كارتون يومياً</strong> يمنح <span className="text-emerald-600 dark:text-emerald-400 font-black">+1 مكافأة</span>، وتجاوز <strong>1,000 كارتون شهرياً</strong> يمنح <span className="text-emerald-600 dark:text-emerald-400 font-black">+2 مكافأة</span>.<br />
+                • تجاوز الراجع أو تسجيل <strong>غرامة جديدة</strong> يخصم <span className="text-rose-600 dark:text-rose-400 font-black">نقاطاً سلبية تلقائياً</span> (افتراضياً -1 سلبية أو حسب المحدد للغرامة) مع توضيح سبب الخصم في تفاصيل التقييم.
+              </p>
+            </div>
+
+            <div
+              className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
+                isDarkMode ? 'bg-indigo-950/35 border-indigo-500/30' : 'bg-indigo-50/70 border-indigo-200'
+              }`}
+            >
+              <div className="font-black text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>5. إلغاء النقاط السلبية بنقاط المكافأة</span>
+              </div>
+              <p>
+                • كل <strong>5 نقاط مكافأة</strong> تمسح <strong>1 نقطة سلبية</strong> تلقائياً.<br />
+                • كل <strong>10 نقاط مكافأة</strong> تمسح <strong>3 نقاط سلبية</strong> تلقائياً.<br />
+                • عند بقاء 5 نقاط سلبية صافية يظهر تنبيه تحسين فوري.
+              </p>
+            </div>
+
+            <div
+              className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
+                isDarkMode ? 'bg-slate-800/50 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                <BellRing className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>6. احتساب اليوم وإشعارات نهاية الدوام</span>
+              </div>
+              <p>
+                • تُحتسب نقاط اليوم وتُرسل للمندوب خلاصة تقريره وتقييمه اليومي مع إشعار أفضل مندوب اليوم فور إنهاء مبيعاته أو انتهاء وقت المبيعات.
+              </p>
             </div>
           </div>
 
-          <div className="pt-1 text-[10.5px] font-bold text-slate-500 dark:text-slate-400 text-center border-t border-slate-200/80 dark:border-slate-800">
-            نظام التقييم والالتزام مصمم لمكافأة المندوبين المجتهدين وحماية بيئة العمل — حافظ على سجلك الأخضر دائماً.
+          {/* Comprehensive Delegate Guide Card: Benefits, Penalties & 3-Month Termination Rule */}
+          <div
+            className={`p-3 sm:p-4 rounded-xl border space-y-2.5 text-xs leading-relaxed ${
+              isDarkMode
+                ? 'bg-gradient-to-br from-slate-900 via-slate-900 to-rose-950/20 border-rose-900/40 text-slate-200'
+                : 'bg-gradient-to-br from-slate-50 via-white to-rose-50/50 border-rose-200 text-slate-800'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-black text-xs sm:text-sm text-rose-700 dark:text-rose-400 border-b pb-2 border-slate-200 dark:border-slate-800">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              <span>دليل المندوب الشامل: فوائد التقييم، محاذير الإهمال، وسياسة الـ 3 أشهر للفصل</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 font-bold text-[10.5px] sm:text-[11px]">
+              <div
+                className={`p-2.5 sm:p-3 rounded-xl border space-y-1.5 ${
+                  isDarkMode ? 'bg-emerald-950/25 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+                }`}
+              >
+                <div className="font-black text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 text-xs">
+                  <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>فوائد ومميزات التقييم العالي والمكافآت</span>
+                </div>
+                <ul className="space-y-1 text-slate-700 dark:text-slate-300">
+                  <li>• <strong>الحوافز والتقدير المالي:</strong> التقييم الممتاز (أعلى من 85%) يضمن لك حوافز شهرية وتكريم مستمر كأفضل مندوب.</li>
+                  <li>• <strong>مسح النقاط السلبية:</strong> كل 5 نقاط مكافأة تمسح 1 نقطة سلبية، وكل 10 نقاط مكافأة تمسح 3 نقاط سلبية تلقائياً.</li>
+                  <li>• <strong>الأمان الوظيفي والترقية:</strong> التزامك المستمر بالدوام وتغطية المسار وتحقيق الأهداف يعزز مكانتك وثقة الإدارة بك.</li>
+                </ul>
+              </div>
+
+              <div
+                className={`p-2.5 sm:p-3 rounded-xl border space-y-1.5 ${
+                  isDarkMode ? 'bg-rose-950/30 border-rose-500/40' : 'bg-rose-50/80 border-rose-200'
+                }`}
+              >
+                <div className="font-black text-rose-800 dark:text-rose-300 flex items-center gap-1.5 text-xs">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <span>مضار الإهمال وسياسة الـ (3 أشهر مندوب سيء يتم فصله)</span>
+                </div>
+                <ul className="space-y-1 text-slate-700 dark:text-slate-300">
+                  <li>• <strong>تراكم النقاط السلبية:</strong> الوصول إلى 5+ نقاط سلبية صافية أو تكرار التأخير وضعف التغطية يرسل إنذارات حمراء للإدارة.</li>
+                  <li>• <strong>سياسة الـ 3 أشهر الحازمة:</strong> إذا استمر تقييم المندوب ضعيفاً أو سيئاً وغير ملتزم بالمعايير طوال <strong>3 أشهر متتالية</strong>، يتم اتخاذ قرار <strong>فصل المندوب نهائياً</strong> لضمان كفاءة العمل.</li>
+                  <li>• <strong>الخصومات والغرامات:</strong> تكرار تجاوز الراجع أو التأخر يترتب عليه غرامات مالية وخصومات تؤثر على صافي أرباحك الشهرية.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="pt-1 text-[10.5px] font-bold text-slate-500 dark:text-slate-400 text-center border-t border-slate-200/80 dark:border-slate-800">
+              نظام التقييم والالتزام مصمم لمكافأة المندوبين المجتهدين وحماية بيئة العمل — حافظ على سجلك الأخضر دائماً.
+            </div>
           </div>
         </div>
       </div>
@@ -2426,12 +2512,12 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
       {/* Delegate Evaluation Details Modal — Compact & Streamlined */}
       {activeDetailRow && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/55 backdrop-blur-sm"
           onClick={() => setDetailRow(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
+            className={`w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
               isDarkMode
                 ? 'bg-slate-900 border-slate-700 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-900'
@@ -2439,15 +2525,15 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
           >
             {/* Compact Header */}
             <div
-              className={`px-4 sm:px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0 ${
+              className={`px-3 sm:px-5 py-2.5 sm:py-3.5 border-b flex items-center justify-between gap-2 sm:gap-3 shrink-0 ${
                 isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50/90'
               }`}
             >
               <div className="min-w-0 space-y-0.5">
-                <h3 className="text-sm sm:text-base font-black leading-snug">
+                <h3 className="text-sm sm:text-base font-black leading-snug truncate">
                   {activeDetailRow.delegateName}
                 </h3>
-                <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-1 flex-wrap text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">
                   <span>{activeDetailRow.periodLabel}</span>
                   <span aria-hidden="true">·</span>
                   <span>{activeDetailRow.gradeLabel}</span>
@@ -2456,9 +2542,9 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 <div
-                  className={`text-xl font-black tabular-nums ${
+                  className={`text-lg sm:text-xl font-black tabular-nums ${
                     activeDetailRow.evaluationScore >= 85
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : activeDetailRow.evaluationScore >= 70
@@ -2487,7 +2573,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
             </div>
 
             {/* Slim Body */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+            <div className="p-3 sm:p-5 overflow-y-auto space-y-2.5 sm:space-y-4">
               {/* Compact Summary Strip (Points + Operational Highlights + Penalties) */}
               <div
                 className={`rounded-xl border overflow-hidden ${
@@ -2897,19 +2983,19 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
       {/* Admin: Add Manual Commitment Point Modal */}
       {isStrictAdmin && showAddPointModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/50 backdrop-blur-sm"
           onClick={() => setShowAddPointModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden ${
+            className={`w-full max-w-md max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
               isDarkMode
                 ? 'bg-slate-900 border-slate-700 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-900'
             }`}
           >
             <div
-              className={`px-5 py-4 border-b flex items-center justify-between ${
+              className={`px-3.5 py-2.5 sm:px-5 sm:py-4 border-b flex items-center justify-between shrink-0 ${
                 isDarkMode ? 'border-slate-800' : 'border-slate-200 bg-slate-50'
               }`}
             >
@@ -2923,7 +3009,7 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
               </button>
             </div>
 
-            <form onSubmit={handleSaveManualPoint} className="p-5 space-y-3.5">
+            <form onSubmit={handleSaveManualPoint} className="p-3.5 sm:p-5 overflow-y-auto space-y-2.5 sm:space-y-3.5">
               <div className="space-y-1">
                 <label className="block text-xs font-black">المندوب *</label>
                 <select

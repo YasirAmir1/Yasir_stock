@@ -18,6 +18,8 @@ import {
   User,
   X,
   XCircle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { NewCustomerDefinition } from '../types';
@@ -64,6 +66,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
   const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
   const [isExportingSinglePdf, setIsExportingSinglePdf] = useState<boolean>(false);
+  const [expandedApprovedIds, setExpandedApprovedIds] = useState<Record<string, boolean>>({});
 
   // Representative only sees requests they submitted; Admin/DataEntry sees all requests from all delegates
   const roleScopedDefinitions = useMemo(() => {
@@ -147,6 +150,14 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
       if (rejectingId === rec.id) {
         setRejectingId(null);
         setRejectionReasonInput('');
+      }
+      if (nextStatus === 'approved') {
+        setExpandedApprovedIds((prev) => {
+          if (!prev[rec.id]) return prev;
+          const copy = { ...prev };
+          delete copy[rec.id];
+          return copy;
+        });
       }
 
       // Send targeted notification directly to the submitting representative's notification panel
@@ -367,13 +378,21 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
             : 'لم تقم بإرسال أي طلبات تعريف محلات جديدة بعد. يمكنك الإرسال عبر زر «تعريف جديد» أعلى الصفحة.'}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
           {visibleDefinitions.map((rec) => {
             const isApproved = rec.status === 'approved';
             const isRejected = rec.status === 'rejected';
+            const isCollapsed = isApproved && !expandedApprovedIds[rec.id];
             const isUpdating = updatingStatusId === rec.id;
             const isRejectingThis = rejectingId === rec.id;
             const isConfirmingDel = confirmDeleteId === rec.id;
+
+            const toggleApprovedExpand = () => {
+              setExpandedApprovedIds((prev) => ({
+                ...prev,
+                [rec.id]: !prev[rec.id],
+              }));
+            };
 
             return (
               <div
@@ -392,6 +411,98 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                     : 'bg-white border-indigo-200 hover:border-indigo-400'
                 }`}
               >
+                {isCollapsed ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleApprovedExpand}
+                      className="flex items-center gap-2 min-w-0 flex-1 text-right cursor-pointer"
+                      title="اضغط لفتح تفاصيل البطاقة"
+                    >
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                          isDarkMode
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                            {rec.shopSignName}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded text-[9px] font-black border shrink-0 ${
+                              rec.customerType === 'جملة'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                                : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                            }`}
+                          >
+                            {rec.customerType}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                          <span className="truncate">{rec.buyerFullName}</span>
+                          {rec.delegateName && (
+                            <>
+                              <span className="opacity-50">•</span>
+                              <span className="truncate">{rec.delegateName}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="px-2 py-0.5 rounded-md text-[9.5px] font-black border whitespace-nowrap bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+                        تم القبول ✓
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={toggleApprovedExpand}
+                        className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-800 dark:text-emerald-200 text-[10px] font-black cursor-pointer transition-colors"
+                        title="فتح البطاقة"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        <span>فتح</span>
+                      </button>
+
+                      {isStrictAdmin && (
+                        isConfirmingDel ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDefinition(rec)}
+                              className="px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black cursor-pointer"
+                            >
+                              تأكيد
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(rec.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors rounded-lg cursor-pointer"
+                            title="حذف الطلب"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                <>
                 <div className="space-y-2 md:space-y-1.5">
                   {/* Top Row: Shop Sign Name + Type + Status */}
                   <div className="flex items-start justify-between gap-2">
@@ -416,17 +527,30 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                       >
                         {rec.customerType}
                       </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[9px] font-black border ${
-                          isApproved
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                            : isRejected
-                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
-                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                        }`}
-                      >
-                        {isApproved ? 'تم القبول ✓' : isRejected ? 'تم الرفض ✕' : 'بانتظار المراجعة'}
-                      </span>
+                      <div className="flex items-center gap-1">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[9px] font-black border ${
+                            isApproved
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                              : isRejected
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                          }`}
+                        >
+                          {isApproved ? 'تم القبول ✓' : isRejected ? 'تم الرفض ✕' : 'بانتظار المراجعة'}
+                        </span>
+                        {isApproved && (
+                          <button
+                            type="button"
+                            onClick={toggleApprovedExpand}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-800 dark:text-emerald-200 text-[9.5px] font-black cursor-pointer transition-colors"
+                            title="طي البطاقة"
+                          >
+                            <ChevronUp className="w-3 h-3" />
+                            <span>طي</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -705,6 +829,8 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                     </div>
                   )}
                 </div>
+                </>
+                )}
               </div>
             );
           })}
