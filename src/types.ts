@@ -717,3 +717,24 @@ export interface ExpiredProductRequest {
   dateString: string;
 }
 
+export type CustomerIssueStatus = 'open' | 'resolved';
+
+export interface CustomerIssue {
+  id: string;
+  customerCode: string;
+  customerName: string;
+  delegateName: string;
+  delegateCode?: string;
+  path: string;
+  customerAddress: string;
+  issueNote: string;
+  status: CustomerIssueStatus;
+  createdBy: string;
+  createdByRole: 'admin' | 'dataEntry';
+  createdAt: number;
+  dateString: string;
+  resolvedBy?: string;
+  resolvedAt?: number;
+}
+
+

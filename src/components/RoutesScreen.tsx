@@ -6,13 +6,14 @@ import { collection, query, where, orderBy, limit, updateDoc, doc, writeBatch, g
 import { safeOnSnapshot, sharedOnSnapshot } from '../lib/firestoreUtils';
 import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest, ExpiredProductRequest } from '../types';
 import { parseArabicDigits } from '../utils/numberUtils';
-import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, ArrowRight, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
+import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, ArrowRight, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, ChevronLeft, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
 import { SaladinFleetMap } from './SaladinFleetMap';
 import { AdminUnifiedRoutesSection, UnifiedRouteItem } from './AdminUnifiedRoutesSection';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
 import { NewCustomerDefinitionsSection } from './NewCustomerDefinitionsSection';
+import { CustomerIssuesSection } from './CustomerIssuesSection';
 import { ProteinProductRequestModal } from './ProteinProductRequestModal';
 import { ExpiredProductRequestModal } from './ExpiredProductRequestModal';
 import { DamagedProductsModal } from './DamagedProductsModal';
@@ -4147,6 +4148,15 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     setOtherInfoNotesInput('');
   };
 
+  const handleNoteClick = (r: RouteItem) => {
+    setSelectedRowId(r.id);
+    setEditingSavedLocationRecord(null);
+    setActionModalRoute(r);
+    setActionModalStep('other_info');
+    setSelectedOption(availableOptions[0] || CUSTOMER_INFO_OPTIONS[0]);
+    setOtherInfoNotesInput('');
+  };
+
   const handleAddCustomOption = async () => {
     const trimmed = newOptionInput.trim();
     if (!trimmed) return;
@@ -5491,27 +5501,31 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             <span>تعريف زبون جديد</span>
           </button>
 
-          {/* Expired Products (اكسباير - زبائن المفرد فقط) Button */}
-          <button
-            type="button"
-            onClick={() => setPendingCompIntroType('expired')}
-            className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
-          >
-            <CalendarX2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>تعويض اكسباير</span>
-          </button>
+          {isAdminOrDataEntryViewer && (
+            <>
+              {/* Expired Products (اكسباير - زبائن المفرد فقط) Button */}
+              <button
+                type="button"
+                onClick={() => setPendingCompIntroType('expired')}
+                className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
+              >
+                <CalendarX2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span>تعويض اكسباير</span>
+              </button>
 
-          {/* Protein Compensation (تعويض بروتين) Button */}
-          <button
-            type="button"
-            onClick={() => setPendingCompIntroType('protein')}
-            className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="إرسال طلب تعويض بروتين أو منتج جديد"
-          >
-            <PackagePlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>تعويض بروتين</span>
-          </button>
+              {/* Protein Compensation (تعويض بروتين) Button */}
+              <button
+                type="button"
+                onClick={() => setPendingCompIntroType('protein')}
+                className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[11px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title="إرسال طلب تعويض بروتين أو منتج جديد"
+              >
+                <PackagePlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span>تعويض بروتين</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -6316,15 +6330,28 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                             </button>
                           ) : null}
 
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleNoteClick(r);
+                            }}
+                            className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
+                            title="تسجيل ملاحظة للزبون"
+                          >
+                            <FileText className="w-2.5 h-2.5 shrink-0" />
+                            <span>ملاحظة</span>
+                          </button>
+
                           {!visitedBySale && (isAdminUser || !hasShopCoordinates || isRouteLocationExempt(r)) && canCreateInvoiceOnMap(r) && (
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleProceedToNewOrder(r);
+                                handleOrderClick(r);
                               }}
                               className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
-                              title="إنشاء فاتورة"
+                              title="خيارات الفاتورة والملاحظة"
                             >
                               <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
                               <span>فاتورة</span>
@@ -8355,6 +8382,19 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
       />
 
+      {/* Shared Customer Issues Section at Bottom of Routes Page (Admin & Data Entry ONLY) */}
+      {isAdminOrDataEntryViewer && (
+        <CustomerIssuesSection
+          routes={routes}
+          isAdminOrDataEntry={isAdminOrDataEntryViewer}
+          isStrictAdmin={isStrictAdmin}
+          currentUserName={currentUser?.name || currentUser?.delegateName || currentUser?.username || ''}
+          currentUserRole={isStrictAdmin ? 'admin' : 'dataEntry'}
+          isDarkMode={isDarkMode}
+          onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
+        />
+      )}
+
       {/* New Customer Definition Modal (تعريف جديد) */}
       <NewCustomerDefinitionModal
         isOpen={showNewCustomerDefModal}
@@ -8942,32 +8982,54 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
       />
 
-      {/* Choice Modal (Step 1) */}
+      {/* Choice Modal (Step 1) - Redesigned Mobile Bottom Sheet / Desktop Dialog */}
       {actionModalRoute && actionModalStep === 'choice' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/55 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={() => { setActionModalRoute(null); setActionModalStep(null); }}
           dir="rtl"
         >
           <div
-            className={`w-full max-w-sm rounded-2xl p-5 sm:p-6 shadow-2xl border text-right space-y-4 animate-in zoom-in-95 duration-200 ${
-              isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+            className={`w-full sm:max-w-[400px] rounded-t-3xl sm:rounded-2xl shadow-2xl border-t sm:border text-right overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 ${
+              isDarkMode ? 'bg-slate-900 border-slate-700/80 text-white' : 'bg-white border-slate-200 text-slate-900'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  <ShoppingBag className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-white">إجراء على المحل</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">{actionModalRoute.customerName} ({actionModalRoute.customerCode})</p>
+            {/* Mobile Drag Handle */}
+            <div className="sm:hidden pt-2.5 flex justify-center">
+              <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
+
+            {/* Clean Header */}
+            <div
+              className={`px-5 pt-3.5 pb-4 sm:py-4 border-b flex items-start justify-between gap-3 ${
+                isDarkMode ? 'border-slate-800' : 'border-slate-100'
+              }`}
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  إجراء على المحل
+                </p>
+                <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white leading-snug truncate">
+                  {actionModalRoute.customerName}
+                </h3>
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] font-bold text-slate-500 dark:text-slate-400">
+                  <span className="font-mono tabular-nums">كود {actionModalRoute.customerCode}</span>
+                  {(actionModalRoute.customerAddress || actionModalRoute.path) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="truncate max-w-[230px]">
+                        {actionModalRoute.customerAddress || actionModalRoute.path}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => { setActionModalRoute(null); setActionModalStep(null); }}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-label="إغلاق"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -9091,119 +9153,181 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                 isPrivilegedUser || !hasShopCoordinates || isWithinGeofence || isLocationExempt;
               const isGeofenceBlocked = !isWithinGeofenceOrNoCoords;
 
-              // For Admin: ALWAYS keep all options ("1- طلب جديد", "2- معلومات اخرى", "3- موقع المحل") visible in Shop Action Modal
-              // For Reps: hide "1- طلب جديد" & "3- موقع المحل" when shop already has saved/pinned map coordinates UNLESS location-exempt / temporarily shifted
+              // For Admin: ALWAYS keep all options visible in Shop Action Modal
+              // For Reps: hide Create Invoice & Shop Location when shop already has saved/pinned map coordinates UNLESS location-exempt / temporarily shifted
               const shouldShowNewOrderSectionInModal = isAdminUser || !hasShopCoordinates || isLocationExempt;
               const shouldShowCreateInvoiceButton =
                 shouldShowNewOrderSectionInModal &&
                 !isDebtLocked &&
                 (isPrivilegedUser || (!isSalesCompleted && !isSalesClosedByTime && !isGeofenceBlocked && !isNewOrderDisabled));
+              const showShopLocationButton = isStrictAdmin || !isShopLocationSavedPermanently;
+              const isEditingExistingLoc = Boolean(isShopLocationSavedPermanently);
 
               return (
-                <div className="space-y-3 pt-1">
-                  {/* Custom Extension Info Badge inside Shop Action Modal */}
+                <div className="p-4 sm:p-5 space-y-2.5">
+                  {/* Contextual Notices (calm inline hints) */}
                   {shouldShowNewOrderSectionInModal && hasActiveCustomExtension && !isSalesClosedByTime && (
-                    <div className="w-full p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-300 text-xs font-black flex items-center justify-between gap-2 shadow-xs">
-                      <div className="flex items-center gap-1.5">
+                    <div
+                      className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 ${
+                        isDarkMode ? 'bg-amber-950/45 text-amber-200' : 'bg-amber-50 text-amber-900'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
                         <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span>مفتوح وإنشاء الفواتير متاح حتى:</span>
-                      </div>
-                      <span className="font-mono text-xs bg-amber-200/80 dark:bg-amber-900 px-2 py-0.5 rounded-md border border-amber-400/50 text-amber-950 dark:text-amber-200 font-black">
-                        {customLockTimeFormatted}
+                        <span>إنشاء الفواتير متاح حتى</span>
                       </span>
+                      <span className="font-mono tabular-nums font-black">{customLockTimeFormatted}</span>
                     </div>
                   )}
 
                   {shouldShowNewOrderSectionInModal && !isPrivilegedUser && !isSalesCompleted && !isSalesClosedByTime && !isDebtLocked && (
                     isLocationExempt ? (
-                      <div className="w-full px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-300 dark:border-indigo-700/80 text-indigo-800 dark:text-indigo-200 text-[11px] font-black flex items-center gap-1.5">
-                        <Unlock className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                      <div
+                        className={`px-3.5 py-2.5 rounded-xl text-[11.5px] font-bold flex items-start gap-2 leading-snug ${
+                          isDarkMode ? 'bg-indigo-950/45 text-indigo-200' : 'bg-indigo-50 text-indigo-800'
+                        }`}
+                      >
+                        <Unlock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
                         <span>
                           {isRouteOverrideActive(resolvedModalRoute)
-                            ? 'تم تحويل مسار هذا المحل مؤقتاً — مستثنى من شرط الموقع والمسافة حتى 9:00 مساءً وإنشاء الفاتورة متاح'
-                            : 'تم استثناء هذا المحل من شرط الموقع والمسافة حتى 9:00 مساءً — إنشاء الفاتورة متاح'}
+                            ? 'تم تحويل مسار هذا المحل مؤقتاً — مستثنى من شرط الموقع حتى 9:00 مساءً.'
+                            : 'تم استثناء هذا المحل من شرط الموقع والمسافة حتى 9:00 مساءً.'}
                         </span>
                       </div>
                     ) : !hasShopCoordinates ? (
-                      <div className="w-full px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold flex items-center gap-1.5">
+                      <div
+                        className={`px-3.5 py-2 rounded-xl text-[11.5px] font-bold flex items-center gap-2 ${
+                          isDarkMode ? 'bg-slate-800/80 text-slate-300' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
                         <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        <span>لا توجد إحداثيات موقع مسجلة لهذا المحل — إنشاء الفاتورة متاح</span>
+                        <span>لا توجد إحداثيات مسجلة لهذا المحل بعد — يمكنك إنشاء الفاتورة</span>
                       </div>
                     ) : null
                   )}
 
-                  {/* Create Invoice Button - Shown always for Admin, and for Reps when shop has no location on the map */}
+                  {/* 1. إنشاء فاتورة (Primary Action) */}
                   {shouldShowCreateInvoiceButton && (
                     <button
                       type="button"
                       onClick={() => handleProceedToNewOrder(actionModalRoute)}
-                      className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white rounded-xl font-black text-sm shadow-md shadow-emerald-600/20 flex items-center justify-between transition-all cursor-pointer"
+                      className="group w-full min-h-[64px] px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.985] text-white transition-all flex items-center justify-between gap-3 cursor-pointer shadow-sm shadow-emerald-600/20"
                     >
-                      <span className="flex items-center gap-2">
-                        <ShoppingBag className="w-5 h-5" />
-                        <span>إنشاء فاتورة</span>
+                      <span className="flex items-center gap-3.5 min-w-0">
+                        <span className="w-11 h-11 rounded-xl bg-white/18 flex items-center justify-center shrink-0">
+                          <ShoppingBag className="w-5 h-5" />
+                        </span>
+                        <span className="text-right min-w-0">
+                          <span className="block text-[15px] font-black leading-tight">إنشاء فاتورة</span>
+                          <span className="block text-[11.5px] font-bold text-emerald-100 mt-0.5">
+                            بدء طلب جديد للزبون
+                          </span>
+                        </span>
                       </span>
-                      <span className="text-[11px] bg-emerald-700/60 px-2.5 py-1 rounded-lg font-bold">طلب فاتورة</span>
+                      <ChevronLeft className="w-5 h-5 text-white/80 shrink-0 transition-transform group-hover:-translate-x-0.5" />
                     </button>
                   )}
 
+                  {/* Disabled state for إنشاء فاتورة */}
                   {((shouldShowNewOrderSectionInModal && isNewOrderDisabled) || isDebtLocked) && (isDebtLocked || (!isSalesCompleted && !isSalesClosedByTime)) && (
-                    <div className="w-full p-4 bg-slate-100 dark:bg-slate-800/80 text-slate-400 rounded-xl font-bold text-xs flex flex-col gap-2 border border-slate-200 dark:border-slate-700/80">
-                      <div className="flex items-center justify-between w-full">
-                        <span className="flex items-center gap-2 font-black text-slate-500 dark:text-slate-400 text-sm">
-                          <ShoppingBag className="w-5 h-5 text-slate-400" />
-                          <span>إنشاء فاتورة</span>
+                    <div
+                      className={`w-full px-4 py-3.5 rounded-2xl border space-y-1.5 ${
+                        isDarkMode
+                          ? 'bg-slate-800/60 border-slate-700/80 text-slate-300'
+                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-3">
+                          <span className="w-10 h-10 rounded-xl bg-slate-200/80 dark:bg-slate-700/70 flex items-center justify-center text-slate-400 shrink-0">
+                            <Lock className="w-4 h-4" />
+                          </span>
+                          <span className="text-sm font-black text-slate-500 dark:text-slate-400">إنشاء فاتورة</span>
                         </span>
-                        <span className="text-[10px] bg-rose-500/15 text-rose-700 dark:text-rose-400 px-2 py-0.5 rounded-md font-black border border-rose-500/30">
-                          غير متاح
-                        </span>
+                        <span className="text-[11px] font-black text-rose-600 dark:text-rose-400">غير متاح</span>
                       </div>
-                      <div className="text-[11px] text-rose-600 dark:text-rose-400 font-bold flex flex-col gap-1 bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-lg border border-rose-200 dark:border-rose-900/50">
-                        <div className="flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5 shrink-0" />
-                          <span>{disabledReason}</span>
-                        </div>
-                        {isDebtLocked && modalDebtStatus.totalDebtAmount > 0 && (
-                          <div className="text-[10px] text-rose-700 dark:text-rose-300 pr-5">
-                            المبلغ: {formatDebtAmount(modalDebtStatus.totalDebtAmount)} د.ع • الحالة: {modalDebtStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'}
-                            {modalDebtStatus.earliestDueDate ? ` • تاريخ السداد: ${modalDebtStatus.earliestDueDate}` : ''}
-                          </div>
-                        )}
-                      </div>
+                      <p className="text-[11.5px] font-bold text-rose-600 dark:text-rose-400 leading-snug pr-[52px]">
+                        {disabledReason}
+                      </p>
+                      {isDebtLocked && modalDebtStatus.totalDebtAmount > 0 && (
+                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 pr-[52px] tabular-nums">
+                          {formatDebtAmount(modalDebtStatus.totalDebtAmount)} د.ع · {modalDebtStatus.hasDueDebt ? 'مستحق' : 'غير مستحق'}
+                          {modalDebtStatus.earliestDueDate ? ` · سداد: ${modalDebtStatus.earliestDueDate}` : ''}
+                        </p>
+                      )}
                     </div>
                   )}
 
+                  {/* 2. موقع المحل */}
+                  {showShopLocationButton && (
+                    <button
+                      type="button"
+                      onClick={() => handleProceedToShopLocation(resolvedModalRoute, savedLocForModal)}
+                      className={`group w-full min-h-[62px] px-4 py-3 rounded-2xl border transition-all active:scale-[0.985] flex items-center justify-between gap-3 cursor-pointer ${
+                        isDarkMode
+                          ? 'bg-slate-800/55 hover:bg-slate-800 border-slate-700/80 text-white'
+                          : 'bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/90 text-slate-900'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3.5 min-w-0">
+                        <span
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                            isDarkMode ? 'bg-teal-500/15 text-teal-400' : 'bg-teal-500/10 text-teal-700'
+                          }`}
+                        >
+                          <MapPin className="w-5 h-5" />
+                        </span>
+                        <span className="text-right min-w-0">
+                          <span className="block text-[15px] font-black leading-tight">موقع المحل</span>
+                          <span className="block text-[11.5px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                            {isEditingExistingLoc ? 'عرض أو تعديل إحداثيات الموقع' : 'تحديد وحفظ موقع المحل على الخريطة'}
+                          </span>
+                        </span>
+                      </span>
+                      <ChevronLeft className="w-5 h-5 text-slate-400 shrink-0 transition-transform group-hover:-translate-x-0.5" />
+                    </button>
+                  )}
+
+                  {/* 3. ملاحظات */}
                   <button
                     type="button"
                     onClick={handleProceedToOtherInfo}
-                    className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-500 active:scale-98 text-white rounded-xl font-black text-sm shadow-md shadow-blue-600/20 flex items-center justify-between transition-all cursor-pointer"
+                    className={`group w-full min-h-[62px] px-4 py-3 rounded-2xl border transition-all active:scale-[0.985] flex items-center justify-between gap-3 cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-slate-800/55 hover:bg-slate-800 border-slate-700/80 text-white'
+                        : 'bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/90 text-slate-900'
+                    }`}
                   >
-                    <span className="flex items-center gap-2">
-                      <FileText className="w-5 h-5" />
-                      <span>ملاحظات</span>
+                    <span className="flex items-center gap-3.5 min-w-0">
+                      <span
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                          isDarkMode ? 'bg-blue-500/15 text-blue-400' : 'bg-blue-500/10 text-blue-700'
+                        }`}
+                      >
+                        <FileText className="w-5 h-5" />
+                      </span>
+                      <span className="text-right min-w-0">
+                        <span className="block text-[15px] font-black leading-tight">ملاحظات</span>
+                        <span className="block text-[11.5px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                          تسجيل أو إضافة ملاحظة للزبون
+                        </span>
+                      </span>
                     </span>
-                    <span className="text-[11px] bg-blue-700/60 px-2.5 py-1 rounded-lg font-bold">تسجيل ملاحظة</span>
+                    <ChevronLeft className="w-5 h-5 text-slate-400 shrink-0 transition-transform group-hover:-translate-x-0.5" />
                   </button>
 
-                  {(() => {
-                    if (!isStrictAdmin && isShopLocationSavedPermanently) return null;
-                    const isEditingExistingLoc = Boolean(isShopLocationSavedPermanently);
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => handleProceedToShopLocation(resolvedModalRoute, savedLocForModal)}
-                        className="w-full py-3.5 px-4 bg-teal-600 hover:bg-teal-500 active:scale-98 text-white rounded-xl font-black text-sm shadow-md shadow-teal-600/20 flex items-center justify-between transition-all cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <MapPin className="w-5 h-5" />
-                          <span>3- موقع المحل</span>
-                        </span>
-                        <span className="text-[11px] bg-teal-700/60 px-2.5 py-1 rounded-lg font-bold">
-                          {isEditingExistingLoc ? 'تعديل وحفظ الموقع' : 'تحديد وحفظ الموقع'}
-                        </span>
-                      </button>
-                    );
-                  })()}
+                  {/* Mobile quick dismiss */}
+                  <button
+                    type="button"
+                    onClick={() => { setActionModalRoute(null); setActionModalStep(null); }}
+                    className={`sm:hidden w-full min-h-[44px] mt-1 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'text-slate-300 hover:bg-slate-800'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    إلغاء
+                  </button>
                 </div>
               );
             })()}

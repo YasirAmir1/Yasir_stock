@@ -517,26 +517,34 @@ export const QCScreen: React.FC = () => {
         </div>
 
         {/* Action Buttons Bar (similar to RoutesScreen) */}
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setPendingCompIntroType('expired')}
-            className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10.5px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
-          >
-            <CalendarX2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>تعويض اكسباير</span>
-          </button>
+        <div
+          className={`grid ${
+            isAdminOrDataEntryViewer ? 'grid-cols-3' : 'grid-cols-1'
+          } sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 pt-2 border-t border-slate-100 dark:border-slate-800`}
+        >
+          {isAdminOrDataEntryViewer && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPendingCompIntroType('expired')}
+                className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10.5px] sm:text-xs shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title="إرسال طلب منتجات اكسباير لدى الزبائن المفرد فقط"
+              >
+                <CalendarX2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span>تعويض اكسباير</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setPendingCompIntroType('protein')}
-            className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[10.5px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-            title="إرسال طلب تعويض بروتين أو منتج جديد"
-          >
-            <PackagePlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>تعويض بروتين</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setPendingCompIntroType('protein')}
+                className="flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-[10.5px] sm:text-xs shadow-xs shadow-teal-600/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title="إرسال طلب تعويض بروتين أو منتج جديد"
+              >
+                <PackagePlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span>تعويض بروتين</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
