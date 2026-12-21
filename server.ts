@@ -1,6 +1,9 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import path from "path";
+import crypto from "crypto";
+import dns from "dns/promises";
+import net from "net";
 import compression from "compression";
 import zlib from "zlib";
 import { createServer as createViteServer } from "vite";
@@ -9,7 +12,42 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === "production";
 
-// Enable Brotli and Gzip compression middleware in both dev and production so large TSX/JS modules transfer fast and reliably
+// Trust reverse proxy headers (Cloud Run / TLS terminator) so req.secure & req.ip are accurate
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+const SESSION_SECRET =
+  typeof process.env.SESSION_SECRET === "string" && process.env.SESSION_SECRET.trim().length >= 16
+    ? process.env.SESSION_SECRET.trim()
+    : "";
+
+const isSessionSecretConfigured = (): boolean => SESSION_SECRET.length >= 16;
+
+const SESSION_COOKIE_NAME = "tikrit_sid";
+const CSRF_COOKIE_NAME = "tikrit_csrf";
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+const RESET_TOKEN_TTL_MS = 1000 * 60 * 15; // 15 minutes
+
+// Structured server-side security event logger (never logs secrets, passwords, or raw tokens)
+const logServerSecurityEvent = (
+  event: string,
+  meta: Record<string, string | number | boolean | undefined>
+) => {
+  try {
+    console.info(
+      JSON.stringify({
+        type: "security_event",
+        event,
+        ts: new Date().toISOString(),
+        ...meta,
+      })
+    );
+  } catch {
+    // ignore logging failure
+  }
+};
+
+// Enable Brotli and Gzip compression middleware in both dev and production
 app.use(
   compression({
     level: isProduction ? 6 : 4,
@@ -28,22 +66,653 @@ app.use(
   })
 );
 
-// Ensure proper HTTP headers for CDN edge caching and Acceptance negotiation
-app.use((req, res, next) => {
+// Force HTTPS redirect in production behind proxy & apply safe security headers
+app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader("Vary", "Accept-Encoding");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "geolocation=(self), camera=(self), microphone=()");
+
+  // Safe CSP compatible with preview iframe, Vite dev preamble, Firebase, Supabase, Leaflet & Google Fonts
+  // (Intentionally omits frame-ancestors 'none' and X-Frame-Options so iframe embedding works)
+  const scriptSrc = isProduction
+    ? "'self' 'unsafe-inline'"
+    : "'self' 'unsafe-inline' 'unsafe-eval'";
+  res.setHeader(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "form-action 'self'",
+      `script-src ${scriptSrc}`,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https: wss:",
+    ].join("; ")
+  );
+
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  const host = String(req.headers["host"] || "").toLowerCase();
+  const isLocalhost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+
+  if (isProduction && !isLocalhost && req.path !== "/api/health") {
+    if (forwardedProto === "http") {
+      const safeHost = host.replace(/[^\w.:-]/g, "");
+      return res.redirect(301, `https://${safeHost}${req.originalUrl}`);
+    }
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   next();
 });
 
-app.use(cors());
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+const getRequestHost = (req: Request): string =>
+  String(req.headers["x-forwarded-host"] || req.headers.host || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
 
+const isSameOriginRequest = (req: Request): boolean => {
+  const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+  if (fetchSite === "cross-site") {
+    return false;
+  }
+
+  const reqHost = getRequestHost(req);
+  if (!reqHost) return false;
+
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.host.toLowerCase() !== reqHost) {
+        return false;
+      }
+      if (forwardedProto && parsedOrigin.protocol !== `${forwardedProto}:`) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const referer = req.headers.referer;
+  if (referer) {
+    try {
+      const parsedReferer = new URL(referer);
+      return parsedReferer.host.toLowerCase() === reqHost;
+    } catch {
+      return false;
+    }
+  }
+
+  // No Origin/Referer header (same-origin navigation or non-browser client); CSRF token still enforced on mutations
+  return true;
+};
+
+// Strictly allow same-origin requests only (never use wildcard "*")
+app.use(
+  cors((req, callback) => {
+    const baseOpts = {
+      methods: ["GET", "POST", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "X-CSRF-Token", "Authorization"],
+      maxAge: 600,
+    };
+    const origin = req.headers.origin;
+    if (origin && isSameOriginRequest(req)) {
+      return callback(null, { ...baseOpts, origin: true, credentials: true });
+    }
+    return callback(null, { ...baseOpts, origin: false });
+  })
+);
+
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+// --- Simple in-memory rate limiter for security-sensitive endpoints ---
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+const loginAttempts = new Map<string, RateBucket>();
+const mapsResolveBuckets = new Map<string, RateBucket>();
+const apiGeneralBuckets = new Map<string, RateBucket>();
+const consumedResetTokens = new Map<string, number>();
+
+const checkRateLimit = (
+  store: Map<string, RateBucket>,
+  key: string,
+  maxHits: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSec: number } => {
+  const now = Date.now();
+  const existing = store.get(key);
+  if (!existing || existing.resetAt <= now) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= maxHits) {
+    return { allowed: false, retryAfterSec: Math.ceil((existing.resetAt - now) / 1000) };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+};
+
+// Apply baseline rate limit across all /api/* endpoints (except lightweight health checks)
+app.use("/api", (req: Request, res: Response, next: NextFunction) => {
+  if (req.path === "/health") return next();
+  const clientIp = req.ip || "unknown";
+  const rl = checkRateLimit(apiGeneralBuckets, clientIp, 120, 60 * 1000);
+  if (!rl.allowed) {
+    res.setHeader("Retry-After", String(rl.retryAfterSec));
+    logServerSecurityEvent("api_rate_limited", { ip: clientIp, path: req.path });
+    return res.status(429).json({
+      success: false,
+      retryAfterSec: rl.retryAfterSec,
+      error: "تم تجاوز الحد المسموح للطلبات. يرجى الانتظار والمحاولة لاحقاً.",
+    });
+  }
+  return next();
+});
+
+// Periodically prune expired rate-limit entries and consumed reset tokens
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of loginAttempts) {
+    if (v.resetAt <= now) loginAttempts.delete(k);
+  }
+  for (const [k, v] of mapsResolveBuckets) {
+    if (v.resetAt <= now) mapsResolveBuckets.delete(k);
+  }
+  for (const [k, v] of apiGeneralBuckets) {
+    if (v.resetAt <= now) apiGeneralBuckets.delete(k);
+  }
+  for (const [jti, exp] of consumedResetTokens) {
+    if (exp <= now) consumedResetTokens.delete(jti);
+  }
+}, 5 * 60 * 1000).unref();
+
+// --- Signed HttpOnly session token helpers ---
+interface ServerSessionPayload {
+  username: string;
+  name: string;
+  role: string;
+  isAdmin: boolean;
+  delegateCode?: string;
+  iat: number;
+  exp: number;
+}
+
+const signPayload = (dataB64: string): string => {
+  if (!isSessionSecretConfigured()) {
+    throw new Error("SESSION_SECRET is not configured");
+  }
+  return crypto.createHmac("sha256", SESSION_SECRET).update(dataB64).digest("base64url");
+};
+
+const createSessionToken = (payload: ServerSessionPayload): string => {
+  const dataB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = signPayload(dataB64);
+  return `${dataB64}.${sig}`;
+};
+
+const verifySessionToken = (token: string | undefined): ServerSessionPayload | null => {
+  if (!isSessionSecretConfigured()) return null;
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [dataB64, sig] = parts;
+  if (!dataB64 || !sig) return null;
+  try {
+    const expected = signPayload(dataB64);
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const parsed = JSON.parse(Buffer.from(dataB64, "base64url").toString("utf8")) as ServerSessionPayload;
+    if (!parsed?.username || !parsed?.exp || Date.now() > parsed.exp) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const parseCookies = (cookieHeader: string | undefined): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(";")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+};
+
+const setSessionCookie = (req: Request, res: Response, token: string) => {
+  const isHttps =
+    isProduction ||
+    req.secure ||
+    String(req.headers["x-forwarded-proto"] || "").includes("https");
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    `Max-Age=${maxAgeSec}`,
+    isHttps ? "Secure; SameSite=None; Partitioned" : "SameSite=Lax",
+  ];
+  res.setHeader("Set-Cookie", attrs.join("; "));
+};
+
+const clearSessionCookie = (req: Request, res: Response) => {
+  const isHttps =
+    isProduction ||
+    req.secure ||
+    String(req.headers["x-forwarded-proto"] || "").includes("https");
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    "Path=/",
+    "HttpOnly",
+    "Max-Age=0",
+    isHttps ? "Secure; SameSite=None; Partitioned" : "SameSite=Lax",
+  ];
+  res.setHeader("Set-Cookie", attrs.join("; "));
+};
+
+const setCsrfCookie = (req: Request, res: Response, token: string) => {
+  const isHttps =
+    isProduction ||
+    req.secure ||
+    String(req.headers["x-forwarded-proto"] || "").includes("https");
+  const attrs = [
+    `${CSRF_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/",
+    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+    isHttps ? "Secure; SameSite=None; Partitioned" : "SameSite=Lax",
+  ];
+  res.append("Set-Cookie", attrs.join("; "));
+};
+
+const timingSafeStringEqual = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+};
+
+// Double-submit CSRF enforcement middleware for state-changing /api/* routes
+const requireCsrf = (req: Request, res: Response, next: NextFunction) => {
+  if (!isSameOriginRequest(req)) {
+    logServerSecurityEvent("csrf_origin_blocked", { ip: req.ip || "unknown", path: req.path });
+    return res.status(403).json({ success: false, error: "Forbidden origin" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[CSRF_COOKIE_NAME];
+  const headerToken = String(req.headers["x-csrf-token"] || "").trim();
+  if (!cookieToken || !headerToken || !timingSafeStringEqual(cookieToken, headerToken)) {
+    logServerSecurityEvent("csrf_token_invalid", { ip: req.ip || "unknown", path: req.path });
+    return res.status(403).json({ success: false, error: "Invalid or missing CSRF token" });
+  }
+  return next();
+};
+
+// --- Expiring single-use password reset token helpers (Item #17) ---
+interface ResetTokenPayload {
+  username: string;
+  jti: string;
+  purpose: "password_reset";
+  iat: number;
+  exp: number;
+}
+
+const createResetToken = (username: string): { token: string; exp: number } => {
+  const now = Date.now();
+  const payload: ResetTokenPayload = {
+    username: username.trim().toLowerCase(),
+    jti: crypto.randomBytes(16).toString("hex"),
+    purpose: "password_reset",
+    iat: now,
+    exp: now + RESET_TOKEN_TTL_MS,
+  };
+  const dataB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = signPayload(dataB64);
+  return { token: `${dataB64}.${sig}`, exp: payload.exp };
+};
+
+const verifyAndConsumeResetToken = (token: string): ResetTokenPayload | null => {
+  if (!isSessionSecretConfigured()) return null;
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [dataB64, sig] = parts;
+  if (!dataB64 || !sig) return null;
+  try {
+    const expected = signPayload(dataB64);
+    if (!timingSafeStringEqual(sig, expected)) return null;
+    const parsed = JSON.parse(
+      Buffer.from(dataB64, "base64url").toString("utf8")
+    ) as ResetTokenPayload;
+    if (
+      parsed?.purpose !== "password_reset" ||
+      !parsed?.username ||
+      !parsed?.jti ||
+      !parsed?.exp ||
+      Date.now() > parsed.exp
+    ) {
+      return null;
+    }
+    if (consumedResetTokens.has(parsed.jti)) {
+      return null;
+    }
+    consumedResetTokens.set(parsed.jti, parsed.exp);
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+// --- Health Check ---
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ status: "ok" });
 });
 
+// --- CSRF token endpoint (Item #16) ---
+app.get("/api/auth/csrf", (req: Request, res: Response) => {
+  const cookies = parseCookies(req.headers.cookie);
+  const existing = cookies[CSRF_COOKIE_NAME];
+  const token = existing && existing.length >= 32 ? existing : crypto.randomBytes(24).toString("hex");
+  if (!existing || existing.length < 32) {
+    setCsrfCookie(req, res, token);
+  }
+  res.setHeader("Cache-Control", "no-store");
+  return res.json({ csrfToken: token });
+});
+
+// --- Auth rate-limit, CSRF & signed session endpoints ---
+app.post("/api/auth/login-check", requireCsrf, (req: Request, res: Response) => {
+  const rawUser = String(req.body?.username || "").trim().toLowerCase().slice(0, 64);
+  const clientIp = req.ip || "unknown";
+  const key = `${clientIp}:${rawUser}`;
+  const result = checkRateLimit(loginAttempts, key, 10, 15 * 60 * 1000);
+  if (!result.allowed) {
+    res.setHeader("Retry-After", String(result.retryAfterSec));
+    logServerSecurityEvent("login_rate_limited", { ip: clientIp, username: rawUser });
+    return res.status(429).json({
+      allowed: false,
+      retryAfterSec: result.retryAfterSec,
+      error: "محاولات تسجيل دخول كثيرة جداً. يرجى الانتظار والمحاولة لاحقاً.",
+    });
+  }
+  return res.json({ allowed: true });
+});
+
+app.post("/api/auth/login-failed", requireCsrf, (req: Request, res: Response) => {
+  const rawUser = String(req.body?.username || "").trim().toLowerCase().slice(0, 64);
+  const clientIp = req.ip || "unknown";
+  logServerSecurityEvent("login_failed", { ip: clientIp, username: rawUser });
+  res.json({ ok: true });
+});
+
+app.post("/api/auth/session", requireCsrf, (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({
+      success: false,
+      configured: false,
+      error: "SESSION_SECRET is not configured on the server.",
+    });
+  }
+  const username = String(req.body?.username || "").trim().slice(0, 64);
+  const name = String(req.body?.name || "").trim().slice(0, 120);
+  const role = String(req.body?.role || "delegate").trim().slice(0, 32);
+  const isAdmin = Boolean(req.body?.isAdmin);
+  const delegateCode = req.body?.delegateCode
+    ? String(req.body.delegateCode).trim().slice(0, 32)
+    : undefined;
+
+  if (!username || !name) {
+    return res.status(400).json({ success: false, error: "Invalid session payload" });
+  }
+
+  // Clear failed attempt bucket on successful login
+  const clientIp = req.ip || "unknown";
+  loginAttempts.delete(`${clientIp}:${username.toLowerCase()}`);
+
+  const now = Date.now();
+  const payload: ServerSessionPayload = {
+    username,
+    name,
+    role,
+    isAdmin,
+    ...(delegateCode ? { delegateCode } : {}),
+    iat: now,
+    exp: now + SESSION_TTL_MS,
+  };
+  const token = createSessionToken(payload);
+  setSessionCookie(req, res, token);
+  // Rotate CSRF token on session establishment
+  setCsrfCookie(req, res, crypto.randomBytes(24).toString("hex"));
+  logServerSecurityEvent("session_created", {
+    ip: clientIp,
+    username: username.toLowerCase(),
+    role,
+    isAdmin,
+  });
+  return res.json({ success: true, session: payload });
+});
+
+app.get("/api/auth/session", (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.json({ authenticated: false, session: null, configured: false });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session) {
+    return res.json({ authenticated: false, session: null, configured: true });
+  }
+  return res.json({ authenticated: true, session, configured: true });
+});
+
+app.post("/api/auth/logout", requireCsrf, (req: Request, res: Response) => {
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  clearSessionCookie(req, res);
+  if (session) {
+    logServerSecurityEvent("session_closed", {
+      ip: req.ip || "unknown",
+      username: session.username.toLowerCase(),
+    });
+  }
+  return res.json({ success: true });
+});
+
+// --- Expiring single-use password reset token endpoints (Item #17) ---
+app.post("/api/auth/reset-token", requireCsrf, (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({
+      success: false,
+      error: "SESSION_SECRET is not configured on the server.",
+    });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session || !session.isAdmin) {
+    return res.status(403).json({ success: false, error: "Admin session required" });
+  }
+  const targetUsername = String(req.body?.username || "").trim().toLowerCase().slice(0, 64);
+  if (!targetUsername) {
+    return res.status(400).json({ success: false, error: "Username is required" });
+  }
+  const { token, exp } = createResetToken(targetUsername);
+  logServerSecurityEvent("reset_token_issued", {
+    ip: req.ip || "unknown",
+    actor: session.username.toLowerCase(),
+    target: targetUsername,
+  });
+  return res.json({
+    success: true,
+    token,
+    expiresAt: new Date(exp).toISOString(),
+    ttlSeconds: Math.floor(RESET_TOKEN_TTL_MS / 1000),
+  });
+});
+
+app.post("/api/auth/reset-token/verify", requireCsrf, (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({
+      success: false,
+      error: "SESSION_SECRET is not configured on the server.",
+    });
+  }
+  const token = String(req.body?.token || "").trim();
+  const verified = verifyAndConsumeResetToken(token);
+  if (!verified) {
+    logServerSecurityEvent("reset_token_invalid", { ip: req.ip || "unknown" });
+    return res.status(400).json({ success: false, error: "Invalid, expired, or already used reset token" });
+  }
+  logServerSecurityEvent("reset_token_consumed", {
+    ip: req.ip || "unknown",
+    target: verified.username,
+  });
+  return res.json({ success: true, username: verified.username });
+});
+
+// --- Server-side invoice price & discount verification endpoint (Item #19) ---
+interface VerifyPricingItem {
+  quantity: number;
+  unitPrice: number;
+}
+interface VerifyDiscountTier {
+  minAmount: number;
+  maxAmount: number;
+  discountPercent: number;
+}
+
+app.post("/api/pricing/verify", requireCsrf, (req: Request, res: Response) => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > 500) {
+    return res.status(400).json({ valid: false, error: "Invalid items array" });
+  }
+
+  let computedSubtotal = 0;
+  for (const rawItem of items as VerifyPricingItem[]) {
+    const qty = Number(rawItem?.quantity);
+    const unitPrice = Number(rawItem?.unitPrice);
+    if (!Number.isFinite(qty) || !Number.isFinite(unitPrice) || qty < 0 || unitPrice < 0 || qty > 1000000 || unitPrice > 1000000000) {
+      return res.status(400).json({ valid: false, error: "Invalid quantity or unit price" });
+    }
+    computedSubtotal += qty * unitPrice;
+  }
+
+  const discountPercent = Number(req.body?.discountPercent ?? 0);
+  if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+    return res.status(400).json({ valid: false, error: "Invalid discount percentage" });
+  }
+
+  const tiers = Array.isArray(req.body?.tiers) ? (req.body.tiers as VerifyDiscountTier[]) : null;
+  if (tiers && tiers.length > 0 && discountPercent > 0) {
+    const allowedTier = tiers.find(
+      (t) =>
+        Number.isFinite(Number(t?.minAmount)) &&
+        Number.isFinite(Number(t?.maxAmount)) &&
+        computedSubtotal >= Number(t.minAmount) &&
+        computedSubtotal <= Number(t.maxAmount)
+    );
+    const maxAllowedPct = allowedTier ? Number(allowedTier.discountPercent) : 0;
+    if (!Number.isFinite(maxAllowedPct) || discountPercent > maxAllowedPct + 0.001) {
+      logServerSecurityEvent("pricing_discount_rejected", {
+        ip: req.ip || "unknown",
+        requestedPct: discountPercent,
+        maxAllowedPct,
+      });
+      return res.status(400).json({
+        valid: false,
+        error: "Discount exceeds allowed ceiling for invoice total",
+        maxAllowedPercent: maxAllowedPct,
+      });
+    }
+  }
+
+  const computedDiscountAmount = Math.round(computedSubtotal * (discountPercent / 100));
+  const computedNetTotal = Math.round(computedSubtotal - computedDiscountAmount);
+
+  if (req.body?.claimedTotal !== undefined) {
+    const claimed = Number(req.body.claimedTotal);
+    if (!Number.isFinite(claimed) || Math.abs(claimed - computedNetTotal) > 1) {
+      logServerSecurityEvent("pricing_total_mismatch", {
+        ip: req.ip || "unknown",
+        claimed,
+        computed: computedNetTotal,
+      });
+      return res.status(400).json({
+        valid: false,
+        error: "Claimed total does not match server-calculated total",
+        subtotal: Math.round(computedSubtotal),
+        discountAmount: computedDiscountAmount,
+        netTotal: computedNetTotal,
+      });
+    }
+  }
+
+  return res.json({
+    valid: true,
+    subtotal: Math.round(computedSubtotal),
+    discountPercent,
+    discountAmount: computedDiscountAmount,
+    netTotal: computedNetTotal,
+  });
+});
+
+// --- SSRF-hardened Maps URL resolution ---
+const isPrivateOrReservedIp = (ip: string): boolean => {
+  if (!ip) return true;
+  if (net.isIPv4(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // carrier-grade NAT
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const norm = ip.toLowerCase();
+    if (norm === "::1" || norm === "::") return true;
+    if (norm.startsWith("fc") || norm.startsWith("fd")) return true; // ULA
+    if (norm.startsWith("fe80")) return true; // link-local
+    if (norm.startsWith("::ffff:")) {
+      const mapped = norm.slice(7);
+      if (net.isIPv4(mapped)) return isPrivateOrReservedIp(mapped);
+    }
+    return false;
+  }
+  return true;
+};
+
 const isAllowedMapsHost = (hostname: string): boolean => {
-  const host = hostname.toLowerCase();
+  const host = hostname.toLowerCase().replace(/\.$/, "");
   if (
     host === "maps.app.goo.gl" ||
     host === "goo.gl" ||
@@ -53,6 +722,34 @@ const isAllowedMapsHost = (hostname: string): boolean => {
     return true;
   }
   return /^(?:www\.|maps\.)?google\.[a-z.]{2,10}$/i.test(host);
+};
+
+const validateExternalMapsUrl = async (rawUrl: string): Promise<URL | null> => {
+  if (!rawUrl || rawUrl.length > 2048) return null;
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+    return null;
+  }
+  if (parsedUrl.username || parsedUrl.password) {
+    return null;
+  }
+  if (!isAllowedMapsHost(parsedUrl.hostname)) {
+    return null;
+  }
+  try {
+    const records = await dns.lookup(parsedUrl.hostname, { all: true, verbatim: true });
+    if (!records.length || records.some((r) => isPrivateOrReservedIp(r.address))) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return parsedUrl;
 };
 
 const validateLatLngPair = (
@@ -125,8 +822,11 @@ const extractCoordsFromMapsText = (
   return null;
 };
 
+const MAX_REDIRECT_HOPS = 5;
+
 const resolveSingleMapsUrl = async (
-  rawUrl: string
+  rawUrl: string,
+  clientIp?: string
 ): Promise<{
   latitude: number | null;
   longitude: number | null;
@@ -134,45 +834,72 @@ const resolveSingleMapsUrl = async (
 }> => {
   try {
     const trimmed = String(rawUrl || "").trim();
-    if (!trimmed) return { latitude: null, longitude: null };
+    if (!trimmed || trimmed.length > 2048) return { latitude: null, longitude: null };
 
     const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
     const targetStr = urlMatch ? urlMatch[0].replace(/[),.;]+$/, "") : trimmed;
-    const parsedUrl = new URL(targetStr);
-
-    if (
-      (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") ||
-      !isAllowedMapsHost(parsedUrl.hostname)
-    ) {
+    let currentUrl = await validateExternalMapsUrl(targetStr);
+    if (!currentUrl) {
+      logServerSecurityEvent("maps_url_blocked", { ip: clientIp || "unknown" });
       return { latitude: null, longitude: null };
     }
 
-    const directCoords = extractCoordsFromMapsText(parsedUrl.toString());
+    const directCoords = extractCoordsFromMapsText(currentUrl.toString());
     if (directCoords) {
-      return { ...directCoords, resolvedUrl: parsedUrl.toString() };
+      return { ...directCoords, resolvedUrl: currentUrl.toString() };
     }
 
-    const response = await fetch(parsedUrl.toString(), {
-      method: "GET",
-      redirect: "follow",
-      signal: AbortSignal.timeout(8000),
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-    });
+    let finalResponse: globalThis.Response | null = null;
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      const response = await fetch(currentUrl.toString(), {
+        method: "GET",
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+      });
 
-    const finalUrl = response.url || parsedUrl.toString();
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        if (!location) break;
+        let nextCandidate: string;
+        try {
+          nextCandidate = new URL(location, currentUrl).toString();
+        } catch {
+          return { latitude: null, longitude: null };
+        }
+        const validatedNext = await validateExternalMapsUrl(nextCandidate);
+        if (!validatedNext) {
+          logServerSecurityEvent("maps_redirect_blocked", { ip: clientIp || "unknown" });
+          return { latitude: null, longitude: null };
+        }
+        currentUrl = validatedNext;
+        const hopCoords = extractCoordsFromMapsText(currentUrl.toString());
+        if (hopCoords) {
+          return { ...hopCoords, resolvedUrl: currentUrl.toString() };
+        }
+        continue;
+      }
+
+      finalResponse = response;
+      break;
+    }
+
+    const finalUrl = currentUrl.toString();
     const urlCoords = extractCoordsFromMapsText(finalUrl);
     if (urlCoords) {
       return { ...urlCoords, resolvedUrl: finalUrl };
     }
 
-    const bodyText = (await response.text()).slice(0, 250000);
-    const bodyCoords = extractCoordsFromMapsText(bodyText);
-    if (bodyCoords) {
-      return { ...bodyCoords, resolvedUrl: finalUrl };
+    if (finalResponse) {
+      const bodyText = (await finalResponse.text()).slice(0, 250000);
+      const bodyCoords = extractCoordsFromMapsText(bodyText);
+      if (bodyCoords) {
+        return { ...bodyCoords, resolvedUrl: finalUrl };
+      }
     }
 
     return { latitude: null, longitude: null, resolvedUrl: finalUrl };
@@ -181,10 +908,30 @@ const resolveSingleMapsUrl = async (
   }
 };
 
-app.post("/api/resolve-maps-url", async (req, res) => {
+app.post("/api/resolve-maps-url", requireCsrf, async (req, res) => {
   try {
-    const rawUrl = String(req.body?.url || "");
-    const result = await resolveSingleMapsUrl(rawUrl);
+    const clientIp = req.ip || "unknown";
+    const rl = checkRateLimit(mapsResolveBuckets, `single:${clientIp}`, 60, 60 * 1000);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSec));
+      return res.status(429).json({
+        success: false,
+        latitude: null,
+        longitude: null,
+        error: "تم تجاوز الحد المسموح للطلبات. يرجى المحاولة بعد قليل.",
+      });
+    }
+
+    if (typeof req.body?.url !== "string" || req.body.url.length > 2048) {
+      return res.status(400).json({
+        success: false,
+        latitude: null,
+        longitude: null,
+        error: "الرابط غير صالح.",
+      });
+    }
+
+    const result = await resolveSingleMapsUrl(req.body.url, clientIp);
     if (result.latitude !== null && result.longitude !== null) {
       res.json({
         success: true,
@@ -207,27 +954,42 @@ app.post("/api/resolve-maps-url", async (req, res) => {
   }
 });
 
-app.post("/api/resolve-maps-urls", async (req, res) => {
+app.post("/api/resolve-maps-urls", requireCsrf, async (req, res) => {
   try {
-    const rawUrls = Array.isArray(req.body?.urls) ? req.body.urls : [];
+    const clientIp = req.ip || "unknown";
+    const rl = checkRateLimit(mapsResolveBuckets, `batch:${clientIp}`, 10, 60 * 1000);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSec));
+      return res.status(429).json({
+        success: false,
+        results: {},
+        error: "تم تجاوز الحد المسموح للطلبات. يرجى المحاولة بعد قليل.",
+      });
+    }
+
+    if (!Array.isArray(req.body?.urls)) {
+      return res.status(400).json({ success: false, results: {} });
+    }
+
     const uniqueUrls: string[] = Array.from(
       new Set(
-        rawUrls
-          .map((u: unknown) => String(u || "").trim())
-          .filter((u: string) => u.length > 0)
+        req.body.urls
+          .filter((u: unknown): u is string => typeof u === "string")
+          .map((u) => u.trim())
+          .filter((u) => u.length > 0 && u.length <= 2048)
       )
-    ).slice(0, 500);
+    ).slice(0, 100);
 
     const results: Record<
       string,
       { latitude: number | null; longitude: number | null; resolvedUrl?: string }
     > = {};
 
-    const CONCURRENCY = 10;
+    const CONCURRENCY = 6;
     for (let i = 0; i < uniqueUrls.length; i += CONCURRENCY) {
       const chunk = uniqueUrls.slice(i, i + CONCURRENCY);
       const resolvedChunk = await Promise.all(
-        chunk.map(async (u) => ({ url: u, res: await resolveSingleMapsUrl(u) }))
+        chunk.map(async (u) => ({ url: u, res: await resolveSingleMapsUrl(u, clientIp) }))
       );
       resolvedChunk.forEach(({ url, res: r }) => {
         results[url] = r;
@@ -289,8 +1051,15 @@ async function startServer() {
     });
   }
 
+  // Suppress stack traces and internal error details in client responses (Item #20)
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    logServerSecurityEvent("unhandled_server_error", { message: isProduction ? "redacted" : err.message });
+    if (res.headersSent) return;
+    res.status(500).json({ success: false, error: "Internal server error" });
+  });
+
   const httpServer = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+    console.info(`Server running on http://localhost:${PORT}`);
   });
 
   const shutdown = () => {

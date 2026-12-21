@@ -8,6 +8,9 @@ import { parseArabicDigits, parseArabicNumber, getInvoiceKey } from '../utils/nu
 import { formatEnglishDate } from '../utils/dateUtils';
 import { playSuccessChimeSound } from '../utils/audioUtils';
 import { safeSetItem, pruneDisposableLocalStorageCaches } from '../utils/safeStorage';
+import { hashPassword, isHashedPassword, verifyPasswordWithMigration } from '../utils/passwordHash';
+import { logSecurityEvent } from '../utils/auditLog';
+import { csrfHeaders } from '../utils/csrf';
 import { parseCoordinate, parseShopLocationString, formatShopLocationString, syncCustomerRowsToSupabase, markCustomerVisitedToday, resolveShopLocationInputsBatch } from '../lib/fleetTrackingService';
 import {
   UserAccount,
@@ -266,16 +269,17 @@ export const getBaghdadDateAndSeconds = (): { todayStr: string; timeStr: string;
   }
 };
 
+// Metadata defaults only — passwords are never hardcoded in client source and must live hashed in Firestore.
 export const DEFAULT_DELEGATE_ACCOUNTS_ENTITIES: DelegateAccount[] = [
-  { username: 'YASIR', password: '377377', delegateName: 'الأدمن', monthlyTargetKg: 0, isAdmin: true },
-  { username: 'najikala', password: '1111', delegateName: 'ناجي خلف', delegateCode: '60037899', phone: '07748172333', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'kldkala', password: '2222', delegateName: 'خلدون جمال', delegateCode: '60032667', phone: '07710664989', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'mohkala', password: '2222', delegateName: 'محمد جاسم', delegateCode: '60037329', phone: '07748172328', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'bkrkala', password: '3333', delegateName: 'بكر بدران', delegateCode: '60042244', phone: '07722209322', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'fslkala', password: '4444', delegateName: 'فيصل فؤاد', delegateCode: '60042245', phone: '07729268559', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'sbhkala', password: '6666', delegateName: 'محمود يوسف', delegateCode: '60040892', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
-  { username: 'rafatdata', password: '10001', delegateName: 'رأفت جمال', monthlyTargetKg: 0, isAdmin: true, role: 'dataEntry' },
-  { username: 'mohammedsauce', password: 'm12343', delegateName: 'محمد الصلصات', monthlyTargetKg: 0, isAdmin: false, role: 'sauceOnly' },
+  { username: 'YASIR', password: '', delegateName: 'الأدمن', monthlyTargetKg: 0, isAdmin: true },
+  { username: 'najikala', password: '', delegateName: 'ناجي خلف', delegateCode: '60037899', phone: '07748172333', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'kldkala', password: '', delegateName: 'خلدون جمال', delegateCode: '60032667', phone: '07710664989', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'mohkala', password: '', delegateName: 'محمد جاسم', delegateCode: '60037329', phone: '07748172328', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'bkrkala', password: '', delegateName: 'بكر بدران', delegateCode: '60042244', phone: '07722209322', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'fslkala', password: '', delegateName: 'فيصل فؤاد', delegateCode: '60042245', phone: '07729268559', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'sbhkala', password: '', delegateName: 'محمود يوسف', delegateCode: '60040892', phone: '07759228689', monthlyTargetKg: 1000, isAdmin: false },
+  { username: 'rafatdata', password: '', delegateName: 'رأفت جمال', monthlyTargetKg: 0, isAdmin: true, role: 'dataEntry' },
+  { username: 'mohammedsauce', password: '', delegateName: 'محمد الصلصات', monthlyTargetKg: 0, isAdmin: false, role: 'sauceOnly' },
 ];
 
 const DELEGATE_NAME_MAP: Record<string, string> = {
@@ -1072,36 +1076,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const unsubList: (() => void)[] = [];
     const timers: any[] = [];
 
-    // Phase 1: Immediate light account seeds / check (batched)
-    if (!isFirestoreQuotaExceeded) {
-      (async () => {
-        try {
-          const seedBatch = writeBatch(db);
-          const rafatSeed: DelegateAccount = {
-            username: 'rafatdata',
-            password: '10001',
-            delegateName: 'رأفت جمال',
-            monthlyTargetKg: 0,
-            isAdmin: true,
-            role: 'dataEntry',
-          };
-          seedBatch.set(doc(db, 'delegate_accounts', 'rafatdata'), rafatSeed, { merge: true });
-
-          const mohammedSeed: DelegateAccount = {
-            username: 'mohammedsauce',
-            password: 'm12343',
-            delegateName: 'محمد الصلصات',
-            monthlyTargetKg: 0,
-            isAdmin: false,
-            role: 'sauceOnly',
-          };
-          seedBatch.set(doc(db, 'delegate_accounts', 'mohammedsauce'), mohammedSeed, { merge: true });
-          await seedBatch.commit();
-        } catch (err) {
-          handleFirestoreError(err, 'seed_accounts');
-        }
-      })();
-    }
+    // Phase 1: Do not overwrite existing delegate account passwords on mount.
+    // Accounts and salted password hashes are managed exclusively through AdminScreen / login migration.
 
     // Phase 2 (Order 1): Load & sanitize Products (T+100ms) with non-blocking chunking
     let productsSnapshotGen = 0;
@@ -4839,7 +4815,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         });
 
-        // Merge with default accounts to guarantee accounts like rafatdata and YASIR always exist
+        // Merge metadata-only defaults for display without writing blank passwords back to Firestore
         const mergedAccs = [...accs];
         DEFAULT_DELEGATE_ACCOUNTS_ENTITIES.forEach((defAcc) => {
           const exists = mergedAccs.some(
@@ -4847,9 +4823,6 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           );
           if (!exists) {
             mergedAccs.push(defAcc);
-            // Persist missing default account to Firestore so it stays synced
-            setDoc(doc(db, 'delegate_accounts', defAcc.username.toLowerCase()), defAcc, { merge: true })
-              .catch((err) => handleFirestoreError(err, 'sync_default_account'));
           }
         });
 
@@ -5593,127 +5566,184 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ): Promise<{ success: boolean; error?: string }> => {
     const u = usernameInput.trim().toLowerCase();
     const p = parseArabicDigits(passwordInput.trim());
+    if (!u || !p) {
+      return { success: false, error: 'يرجى كتابة اسم المستخدم والرمز السري' };
+    }
 
-    // 1. Check in local delegateAccounts state (normalized Arabic digits)
-    let matched: any = delegateAccounts.find(
-      (it) =>
-        (it.username.toLowerCase() === u || it.delegateName.toLowerCase() === u) &&
-        parseArabicDigits(it.password) === p
-    );
+    // 0. Server-side brute-force rate limit check
+    try {
+      const rlRes = await fetch('/api/auth/login-check', {
+        method: 'POST',
+        headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'same-origin',
+        body: JSON.stringify({ username: u }),
+      });
+      if (rlRes.status === 429) {
+        logSecurityEvent({
+          action: 'LOGIN_RATE_LIMITED',
+          actorUsername: u,
+          outcome: 'blocked',
+        });
+        return {
+          success: false,
+          error: 'محاولات تسجيل دخول كثيرة جداً. يرجى الانتظار والمحاولة لاحقاً.',
+        };
+      }
+    } catch {
+      // Proceed if server endpoint is temporarily unreachable during offline preview
+    }
 
-    // 2. Direct Firestore check to verify live against the database
-    if (!matched) {
-      try {
-        const docRef = doc(db, 'delegate_accounts', u);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          const data = docSnap.data() as DelegateAccount;
-          if (data && parseArabicDigits(data.password) === p) {
-            matched = data;
-          }
+    let matched: DelegateAccount | null = null;
+    let matchedDocId: string | null = null;
+    let needsRehash = false;
+
+    const tryMatchAccount = async (candidate: DelegateAccount | undefined | null, docId?: string) => {
+      if (!candidate || !candidate.password) return false;
+      const check = await verifyPasswordWithMigration(p, candidate.password);
+      if (check.matches) {
+        matched = candidate;
+        matchedDocId = docId || candidate.username.toLowerCase();
+        needsRehash = check.needsRehash;
+        return true;
+      }
+      return false;
+    };
+
+    // 1. Verify against live Firestore first so password changes/revocations apply immediately
+    try {
+      const docRef = doc(db, 'delegate_accounts', u);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        await tryMatchAccount(docSnap.data() as DelegateAccount, docSnap.id);
+      } else {
+        const q = query(collection(db, 'delegate_accounts'), where('username', '==', u));
+        const querySnap = await getDocs(q);
+        if (!querySnap.empty) {
+          await tryMatchAccount(querySnap.docs[0].data() as DelegateAccount, querySnap.docs[0].id);
         } else {
-          const q = query(collection(db, 'delegate_accounts'), where('username', '==', u));
-          const querySnap = await getDocs(q);
-          if (!querySnap.empty) {
-            const data = querySnap.docs[0].data() as DelegateAccount;
-            if (data && parseArabicDigits(data.password) === p) {
-              matched = data;
+          // Allow login by Arabic display name if username doc ID differs
+          const nameSnap = await getDocs(collection(db, 'delegate_accounts'));
+          for (const d of nameSnap.docs) {
+            const data = d.data() as DelegateAccount;
+            if (
+              data?.username?.toLowerCase() === u ||
+              data?.delegateName?.toLowerCase() === u
+            ) {
+              if (await tryMatchAccount(data, d.id)) break;
             }
           }
         }
-      } catch (err) {
-        console.error('Firestore direct lookup error during login:', err);
       }
+    } catch (err) {
+      console.error('Firestore lookup error during login:', err);
     }
 
-    // 3. Fallback check in DEFAULT_DELEGATE_ACCOUNTS_ENTITIES
+    // 2. Offline/cached fallback against already-loaded accounts (no hardcoded passwords)
     if (!matched) {
-      matched = DEFAULT_DELEGATE_ACCOUNTS_ENTITIES.find(
+      const localCandidates = delegateAccounts.filter(
         (it) =>
-          (it.username.toLowerCase() === u || it.delegateName.toLowerCase() === u) &&
-          parseArabicDigits(it.password) === p
+          it.password &&
+          (it.username.toLowerCase() === u || it.delegateName.toLowerCase() === u)
       );
-    }
-
-    // 4. Explicit fallback for rafatdata / رأفت جمال (10001)
-    if (
-      !matched &&
-      (u === 'rafatdata' || u === 'رأفت' || u === 'رأفت جمال') &&
-      p === '10001'
-    ) {
-      matched = {
-        username: 'rafatdata',
-        password: '10001',
-        delegateName: 'رأفت جمال',
-        monthlyTargetKg: 0,
-        isAdmin: true,
-        role: 'dataEntry',
-      };
-      setDoc(doc(db, 'delegate_accounts', 'rafatdata'), matched, { merge: true }).catch(console.error);
-    }
-
-    // 4.5. Explicit fallback for mohammedsauce / محمد الصلصات (m12343)
-    if (
-      !matched &&
-      (u === 'mohammedsauce' || u === 'محمد الصلصات') &&
-      p === 'm12343'
-    ) {
-      matched = {
-        username: 'mohammedsauce',
-        password: 'm12343',
-        delegateName: 'محمد الصلصات',
-        monthlyTargetKg: 0,
-        isAdmin: false,
-        role: 'sauceOnly',
-      };
-      setDoc(doc(db, 'delegate_accounts', 'mohammedsauce'), matched, { merge: true }).catch(console.error);
-    }
-
-    // 5. Explicit fallback for YASIR (377377)
-    if (!matched && u === 'yasir' && p === '377377') {
-      matched = {
-        name: 'الأدمن',
-        roleName: 'مدير النظام',
-        isAdmin: true,
-        username: 'YASIR',
-        monthlyTargetKg: 0,
-      };
+      for (const candidate of localCandidates) {
+        if (await tryMatchAccount(candidate)) break;
+      }
     }
 
     if (matched) {
-      // Ensure the account is synced to Firestore
-      if (matched.username) {
-        setDoc(doc(db, 'delegate_accounts', matched.username.toLowerCase()), matched, { merge: true })
-          .catch((e) => console.error('Failed to sync account to Firestore:', e));
+      const acc = matched as DelegateAccount;
+      // Seamlessly upgrade legacy plaintext passwords to salted PBKDF2-SHA-256 hash
+      if (needsRehash && matchedDocId) {
+        try {
+          const hashed = await hashPassword(p);
+          await setDoc(doc(db, 'delegate_accounts', matchedDocId), { password: hashed }, { merge: true });
+        } catch (rehashErr) {
+          console.error('Password hash migration error:', rehashErr);
+        }
       }
 
       const isSauce =
-        matched.username?.toLowerCase() === 'mohammedsauce' ||
-        matched.role === 'sauceOnly' ||
-        matched.delegateName === 'محمد الصلصات' ||
-        matched.name === 'محمد الصلصات';
+        acc.username?.toLowerCase() === 'mohammedsauce' ||
+        acc.role === 'sauceOnly' ||
+        acc.delegateName === 'محمد الصلصات';
 
       const userAcc: UserAccount = {
-        name: matched.delegateName || matched.name,
+        name: acc.delegateName,
         roleName: isSauce
           ? 'حساب مشاهدة'
-          : matched.isAdmin
-          ? (matched.role === 'dataEntry' ? 'مدخل بيانات / مدير' : 'مدير النظام')
+          : acc.isAdmin
+          ? (acc.role === 'dataEntry' ? 'مدخل بيانات / مدير' : 'مدير النظام')
           : 'مندوب مبيعات',
-        isAdmin: isSauce ? false : !!matched.isAdmin,
-        role: isSauce ? 'sauceOnly' : matched.role,
-        username: matched.username,
-        monthlyTargetKg: isSauce ? 0 : (matched.monthlyTargetKg || 0),
-        delegateCode: isSauce ? undefined : matched.delegateCode,
+        isAdmin: isSauce ? false : !!acc.isAdmin,
+        role: isSauce ? 'sauceOnly' : (acc.role || (acc.isAdmin ? 'admin' : 'delegate')),
+        username: acc.username,
+        monthlyTargetKg: isSauce ? 0 : (acc.monthlyTargetKg || 0),
+        delegateCode: isSauce ? undefined : acc.delegateCode,
       };
+
+      // Create signed HttpOnly server session cookie
+      try {
+        await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            username: userAcc.username,
+            name: userAcc.name,
+            role: userAcc.role,
+            isAdmin: userAcc.isAdmin,
+            delegateCode: userAcc.delegateCode,
+          }),
+        });
+      } catch {
+        // non-blocking if server endpoint is offline
+      }
+
+      logSecurityEvent({
+        action: 'LOGIN_SUCCESS',
+        actorUsername: userAcc.username,
+        actorName: userAcc.name,
+        actorRole: userAcc.role,
+        outcome: 'success',
+      });
+
       loginAccount(userAcc);
       return { success: true };
     }
+
+    csrfHeaders({ 'Content-Type': 'application/json' })
+      .then((headers) =>
+        fetch('/api/auth/login-failed', {
+          method: 'POST',
+          headers,
+          credentials: 'same-origin',
+          body: JSON.stringify({ username: u }),
+        })
+      )
+      .catch(() => {});
+
+    logSecurityEvent({
+      action: 'LOGIN_FAILED',
+      actorUsername: u,
+      outcome: 'failure',
+    });
 
     return { success: false, error: 'اسم المستخدم أو الرمز السري غير صحيح' };
   };
 
   const logout = () => {
+    logSecurityEvent({
+      action: 'LOGOUT',
+      actorUsername: currentUser?.username || 'unknown',
+      actorName: currentUser?.name,
+      actorRole: currentUser?.role,
+      outcome: 'success',
+    });
+    csrfHeaders()
+      .then((headers) =>
+        fetch('/api/auth/logout', { method: 'POST', headers, credentials: 'same-origin' })
+      )
+      .catch(() => {});
     setIsLoggedIn(false);
     safeSetItem('app_is_logged_in', 'false');
     try { localStorage.removeItem('app_current_user'); } catch {}
@@ -5924,12 +5954,26 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const saveDelegateAccount = async (acc: DelegateAccount) => {
     try {
       const fixedPhone = getFixedDelegatePhone(acc.delegateName, acc.delegateCode, acc.username);
-      const toSave = {
+      const docId = acc.username.trim().toLowerCase();
+      const rawPassword = acc.password ? parseArabicDigits(acc.password.trim()) : '';
+      const toSave: Partial<DelegateAccount> = {
         ...acc,
         phone: fixedPhone || acc.phone,
       };
-      const docId = toSave.username.trim().toLowerCase();
+      if (rawPassword) {
+        toSave.password = isHashedPassword(rawPassword) ? rawPassword : await hashPassword(rawPassword);
+      } else {
+        delete toSave.password;
+      }
       await setDoc(doc(db, 'delegate_accounts', docId), toSave, { merge: true });
+      logSecurityEvent({
+        action: rawPassword ? 'ACCOUNT_PASSWORD_CHANGED' : 'ACCOUNT_UPDATED',
+        actorUsername: currentUser?.username || 'unknown',
+        actorName: currentUser?.name,
+        actorRole: currentUser?.role,
+        target: docId,
+        outcome: 'success',
+      });
       setUserMessage(`تم حفظ بيانات المندوب (${acc.delegateName}) بنجاح`);
     } catch (e) {
       console.error('Error saving account:', e);
@@ -5939,13 +5983,30 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addDelegateAccount = async (acc: DelegateAccount) => {
     try {
       const fixedPhone = getFixedDelegatePhone(acc.delegateName, acc.delegateCode, acc.username);
-      const toSave = {
+      const docId = acc.username.trim().toLowerCase();
+      const rawPassword = parseArabicDigits((acc.password || '').trim());
+      if (!rawPassword) {
+        setUserMessage('يرجى إدخال كلمة مرور صالحة للحساب الجديد.');
+        return;
+      }
+      const hashedPassword = isHashedPassword(rawPassword)
+        ? rawPassword
+        : await hashPassword(rawPassword);
+      const toSave: DelegateAccount = {
         ...acc,
+        password: hashedPassword,
         phone: fixedPhone || acc.phone,
       };
-      const docId = toSave.username.trim().toLowerCase();
       await setDoc(doc(db, 'delegate_accounts', docId), toSave);
       setDelegateAccounts(prev => [...prev, toSave]);
+      logSecurityEvent({
+        action: 'ACCOUNT_CREATED',
+        actorUsername: currentUser?.username || 'unknown',
+        actorName: currentUser?.name,
+        actorRole: currentUser?.role,
+        target: docId,
+        outcome: 'success',
+      });
       setUserMessage(`تم إضافة المندوب (${acc.delegateName}) بنجاح`);
     } catch (e) {
       console.error('Error adding account:', e);
@@ -5966,11 +6027,15 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       
       const accData = accSnap.data() as DelegateAccount;
+      const trimmedPass = parseArabicDigits((newPassword || '').trim());
+      const finalPassword = trimmedPass
+        ? (isHashedPassword(trimmedPass) ? trimmedPass : await hashPassword(trimmedPass))
+        : accData.password;
       const batch = writeBatch(db);
       
       // Update Account
       batch.delete(doc(db, 'delegate_accounts', oldDocId));
-      batch.set(doc(db, 'delegate_accounts', newDocId), { ...accData, delegateName: newName, username: newUsername, password: newPassword });
+      batch.set(doc(db, 'delegate_accounts', newDocId), { ...accData, delegateName: newName, username: newUsername, password: finalPassword });
       
       // Update Sales Entries
       const salesSnap = await getDocs(query(collection(db, 'sales_entries'), where('delegateName', '==', oldName)));
@@ -5992,6 +6057,14 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       notesSnap.forEach(d => batch.update(d.ref, { delegateName: newName }));
 
       await batch.commit();
+      logSecurityEvent({
+        action: 'ACCOUNT_IDENTITY_UPDATED',
+        actorUsername: currentUser?.username || 'unknown',
+        actorName: currentUser?.name,
+        actorRole: currentUser?.role,
+        target: `${oldDocId}->${newDocId}`,
+        outcome: 'success',
+      });
       setUserMessage(`تم تحديث بيانات المندوب إلى ${newName} بنجاح.`);
     } catch (e) {
       console.error('Error updating delegate identity:', e);
@@ -6013,11 +6086,15 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Delete old
       batch.delete(doc(db, 'delegate_accounts', username.trim().toLowerCase()));
       
-      // Create new default
+      // Create new placeholder account with a unique random hashed password (admin must set password)
       const defaultUser = 'del2-9';
+      const randomBytes = new Uint8Array(12);
+      crypto.getRandomValues(randomBytes);
+      const randomToken = Array.from(randomBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+      const hashedPlaceholder = await hashPassword(randomToken);
       batch.set(doc(db, 'delegate_accounts', defaultUser), {
         username: defaultUser,
-        password: '1234',
+        password: hashedPlaceholder,
         delegateName: 'مندوب',
         monthlyTargetKg: 1000,
         isAdmin: false
@@ -6028,7 +6105,15 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       targetsSnap.forEach(d => batch.update(d.ref, { dailyTargetWeightKg: 1 }));
 
       await batch.commit();
-      setUserMessage('تم إعادة تعيين حساب المندوب بنجاح إلى الإعدادات الأولية ✅');
+      logSecurityEvent({
+        action: 'ACCOUNT_RESET',
+        actorUsername: currentUser?.username || 'unknown',
+        actorName: currentUser?.name,
+        actorRole: currentUser?.role,
+        target: username.trim().toLowerCase(),
+        outcome: 'success',
+      });
+      setUserMessage('تم إعادة تعيين حساب المندوب بنجاح — يرجى تعيين كلمة مرور جديدة من الإدارة ✅');
     } catch (e) {
       console.error('Error resetting delegate account:', e);
       setUserMessage('حدث خطأ أثناء إعادة التعيين.');
@@ -6041,6 +6126,14 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const docId = cleanUsername.toLowerCase();
       // Delete the account document by expected docId
       await deleteDoc(doc(db, 'delegate_accounts', docId));
+      logSecurityEvent({
+        action: 'ACCOUNT_DELETED',
+        actorUsername: currentUser?.username || 'unknown',
+        actorName: currentUser?.name,
+        actorRole: currentUser?.role,
+        target: docId,
+        outcome: 'success',
+      });
 
       // Also delete any Firestore docs matching username (in case doc was stored with an auto-generated ID or different casing)
       try {

@@ -1,11 +1,34 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-// Project credentials provided in integration specification
-export const SUPABASE_URL: string =
-  (import.meta.env.VITE_SUPABASE_URL as string) || 'https://liywmqqmwpwkhdvsxsqj.supabase.co';
+const DEFAULT_SUPABASE_URL = 'https://liywmqqmwpwkhdvsxsqj.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_FochZJS67WxqCExCpN9N0Q_XAmOmu7E';
 
-export const SUPABASE_ANON_KEY: string =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || 'sb_publishable_FochZJS67WxqCExCpN9N0Q_XAmOmu7E';
+function resolveValidSupabaseUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_SUPABASE_URL;
+  const trimmed = raw.trim();
+  if (!trimmed || /^sb_secret_/i.test(trimmed)) return DEFAULT_SUPABASE_URL;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed;
+    }
+  } catch {
+    // Invalid URL format; fall back to default project URL
+  }
+  return DEFAULT_SUPABASE_URL;
+}
+
+function resolvePublicSupabaseKey(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_SUPABASE_ANON_KEY;
+  const trimmed = raw.trim();
+  if (!trimmed || /^sb_secret_/i.test(trimmed)) return DEFAULT_SUPABASE_ANON_KEY;
+  return trimmed;
+}
+
+// Project credentials provided in integration specification
+export const SUPABASE_URL: string = resolveValidSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
+
+export const SUPABASE_ANON_KEY: string = resolvePublicSupabaseKey(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 export const SUPABASE_STORAGE_BUCKET = 'sales-bucket';
 export const BUCKET_SALES = 'sales-bucket';

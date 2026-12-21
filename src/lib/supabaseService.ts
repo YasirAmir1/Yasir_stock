@@ -8,6 +8,7 @@ import {
 } from './supabaseClient';
 import * as XLSX from 'xlsx';
 import { ProductItem, DelegateAccount, SalesEntry } from '../types';
+import { validateUploadFile } from '../utils/securityUtils';
 
 // ====================================================================
 // Type Definitions for Target Supabase Tables
@@ -864,6 +865,10 @@ export async function uploadInvoiceImageToStorage(
   extraCustomerName?: string
 ): Promise<SupabaseUploadResult> {
   try {
+    const check = validateUploadFile(fileOrBlob, 'image');
+    if (!check.ok) {
+      return { success: false, error: check.error };
+    }
     const timestamp = Date.now();
     let invId = `inv_${timestamp}`;
     let custName = extraCustomerName;
@@ -885,7 +890,7 @@ export async function uploadInvoiceImageToStorage(
       .upload(filePath, fileOrBlob, {
         cacheControl: '86400',
         upsert: true,
-        contentType: fileOrBlob.type || 'image/jpeg',
+        contentType: check.contentType,
       });
 
     if (error) {
@@ -1013,6 +1018,10 @@ export async function uploadProductImageToStorage(
   oldImageUrl?: string
 ): Promise<SupabaseUploadResult> {
   try {
+    const check = validateUploadFile(fileOrBlob, 'image');
+    if (!check.ok) {
+      return { success: false, error: check.error };
+    }
     // Delete existing old image first to prevent accumulation of unused files
     await deleteProductImageFromStorage(productId, oldImageUrl);
 
@@ -1026,7 +1035,7 @@ export async function uploadProductImageToStorage(
       .upload(filePath, fileOrBlob, {
         cacheControl: '0',
         upsert: true,
-        contentType: fileOrBlob.type || 'image/jpeg',
+        contentType: check.contentType,
       });
 
     if (error) {
@@ -1070,6 +1079,10 @@ export async function uploadNewCustomerMediaToStorage(
   tag: string
 ): Promise<SupabaseUploadResult> {
   try {
+    const check = validateUploadFile(fileOrBlob, 'image');
+    if (!check.ok) {
+      return { success: false, error: check.error };
+    }
     const timestamp = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
     const cleanTag = sanitizeFileName(tag) || `shop_${timestamp}`;
@@ -1080,7 +1093,7 @@ export async function uploadNewCustomerMediaToStorage(
       .upload(filePath, fileOrBlob, {
         cacheControl: '86400',
         upsert: true,
-        contentType: fileOrBlob.type || 'image/jpeg',
+        contentType: check.contentType,
       });
 
     if (error || !data) {
@@ -1109,10 +1122,14 @@ export async function uploadReportImageToStorage(
   tag: string
 ): Promise<SupabaseUploadResult> {
   try {
+    const check = validateUploadFile(blob, 'image');
+    if (!check.ok) {
+      return { success: false, error: check.error };
+    }
     const timestamp = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
     const cleanTag = sanitizeFileName(tag) || `report_${timestamp}`;
-    const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png';
+    const ext = check.contentType === 'image/jpeg' ? 'jpg' : 'png';
     const filePath = `total-delegates-reports/${cleanTag}_${timestamp}_${rand}.${ext}`;
 
     let bucketName = BUCKET_SALES;
@@ -1121,7 +1138,7 @@ export async function uploadReportImageToStorage(
       .upload(filePath, blob, {
         cacheControl: '86400',
         upsert: true,
-        contentType: blob.type || 'image/png',
+        contentType: check.contentType,
       });
 
     if (error) {
@@ -1167,9 +1184,13 @@ export async function uploadExcelToSupabaseStorage(
   }
 ): Promise<SupabaseUploadResult> {
   try {
+    const check = validateUploadFile(file, 'excel');
+    if (!check.ok) {
+      return { success: false, error: check.error };
+    }
     const timestamp = Date.now();
     const safeName = sanitizeFileName(file.name) || `sales_${timestamp}.xlsx`;
-    const folder = metadata?.targetType || 'excel-sales';
+    const folder = sanitizeFileName(metadata?.targetType || 'excel-sales') || 'excel-sales';
     const filePath = `${folder}/${timestamp}_${safeName}`;
 
     const { data, error } = await supabase.storage
@@ -1177,7 +1198,7 @@ export async function uploadExcelToSupabaseStorage(
       .upload(filePath, file, {
         cacheControl: '3600',
         upsert: true,
-        contentType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        contentType: check.contentType,
       });
 
     if (error) {

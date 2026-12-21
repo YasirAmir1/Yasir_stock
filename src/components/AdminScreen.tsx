@@ -12,6 +12,7 @@ import { AdminSavedLocationsMap, CustomerSalesSummary } from './admin/AdminSaved
 import { formatShopLocationString } from '../lib/fleetTrackingService';
 import { showConfirm } from '../utils/dialogService';
 import { formatEnglishDateTime } from '../utils/dateUtils';
+import { logSecurityEvent } from '../utils/auditLog';
 import {
   Lock,
   Unlock,
@@ -102,6 +103,7 @@ export const AdminScreen: React.FC = () => {
     updatePowerSavingSyncConfig,
     batteryLevel,
     isBatteryCharging,
+    loginWithCredentials,
   } = useSales();
 
   const [debts, setDebts] = useState<DebtItem[]>([]);
@@ -615,11 +617,36 @@ export const AdminScreen: React.FC = () => {
   };
 
 
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!currentUser?.isAdmin);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+
+  // Confirm admin session against the signed server cookie on mount
+  useEffect(() => {
+    let active = true;
+    const checkSession = async () => {
+      if (!currentUser?.isAdmin) {
+        if (active) setIsAuthenticated(false);
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/session', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.authenticated && data?.session?.isAdmin) {
+          setIsAuthenticated(true);
+        }
+      } catch {
+        // Require explicit re-auth if server session cannot be verified
+      }
+    };
+    checkSession();
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.isAdmin, currentUser?.username]);
 
 
 
@@ -678,51 +705,88 @@ export const AdminScreen: React.FC = () => {
 
   const rafatCurrentAcc = delegateAccounts.find(d => d.username?.toLowerCase() === 'rafatdata' || d.role === 'dataEntry');
   const [rafatUsernameInput, setRafatUsernameInput] = useState(rafatCurrentAcc?.username || 'rafatdata');
-  const [rafatPasswordInput, setRafatPasswordInput] = useState(rafatCurrentAcc?.password || '10001');
+  const [rafatPasswordInput, setRafatPasswordInput] = useState('');
 
   const mohammedCurrentAcc = delegateAccounts.find(d => d.username?.toLowerCase() === 'mohammedsauce' || d.role === 'sauceOnly');
   const [mohammedUsernameInput, setMohammedUsernameInput] = useState(mohammedCurrentAcc?.username || 'mohammedsauce');
-  const [mohammedPasswordInput, setMohammedPasswordInput] = useState(mohammedCurrentAcc?.password || 'm12343');
+  const [mohammedPasswordInput, setMohammedPasswordInput] = useState('');
 
   useEffect(() => {
     if (rafatCurrentAcc) {
       setRafatUsernameInput(rafatCurrentAcc.username);
-      setRafatPasswordInput(rafatCurrentAcc.password);
+      setRafatPasswordInput('');
     }
-  }, [rafatCurrentAcc?.username, rafatCurrentAcc?.password]);
+  }, [rafatCurrentAcc?.username]);
 
   useEffect(() => {
     if (mohammedCurrentAcc) {
       setMohammedUsernameInput(mohammedCurrentAcc.username);
-      setMohammedPasswordInput(mohammedCurrentAcc.password);
+      setMohammedPasswordInput('');
     }
-  }, [mohammedCurrentAcc?.username, mohammedCurrentAcc?.password]);
+  }, [mohammedCurrentAcc?.username]);
 
   // Overall metrics
   const totalCompanySalesWeight = rawSavedEntries.reduce((sum, e) => sum + e.totalWeightKg, 0);
   const totalCompanyTargetWeight = totalAllTarget;
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const u = usernameInput.trim();
     const p = passwordInput.trim();
-
-    const matchedAccount = delegateAccounts.find(
-      (it) =>
-        (it.username.toLowerCase() === u.toLowerCase() ||
-          it.delegateName.toLowerCase() === u.toLowerCase()) &&
-        it.password === p
-    );
-
-    const isDefaultAdmin =
-      u.toLowerCase() === 'yasir' && p === '377377';
-
-    if ((matchedAccount && matchedAccount.isAdmin) || isDefaultAdmin) {
-      setIsAuthenticated(true);
-      setLoginError(null);
-    } else {
-      setLoginError('اسم المستخدم أو الرمز السري غير صحيح');
+    if (!u || !p) {
+      setLoginError('يرجى إدخال اسم المستخدم والرمز السري');
+      return;
     }
+
+    const res = await loginWithCredentials(u, p);
+    if (!res.success) {
+      logSecurityEvent({
+        action: 'ADMIN_UNLOCK_FAILED',
+        actorUsername: u.toLowerCase(),
+        outcome: 'failure',
+      });
+      setLoginError(res.error || 'اسم المستخدم أو الرمز السري غير صحيح');
+      return;
+    }
+
+    // Confirm verified account actually holds admin privileges via server session
+    try {
+      const sRes = await fetch('/api/auth/session', { credentials: 'same-origin' });
+      const sData = sRes.ok ? await sRes.json() : null;
+      if (sData?.configured === false) {
+        logSecurityEvent({
+          action: 'ADMIN_UNLOCK_FAILED',
+          actorUsername: u.toLowerCase(),
+          outcome: 'blocked',
+          details: 'server session signing secret not configured',
+        });
+        setLoginError('تعذر تفعيل جلسة المدير: لم يتم إعداد SESSION_SECRET على الخادم');
+        return;
+      }
+      if (sData?.authenticated && sData?.session?.isAdmin) {
+        logSecurityEvent({
+          action: 'ADMIN_UNLOCK_SUCCESS',
+          actorUsername: sData.session.username,
+          actorName: sData.session.name,
+          actorRole: sData.session.role,
+          outcome: 'success',
+        });
+        setIsAuthenticated(true);
+        setPasswordInput('');
+        setLoginError(null);
+        return;
+      }
+    } catch {
+      // fall through to denied
+    }
+
+    logSecurityEvent({
+      action: 'ADMIN_UNLOCK_FAILED',
+      actorUsername: u.toLowerCase(),
+      outcome: 'blocked',
+      details: 'non-admin account attempted admin unlock',
+    });
+    setLoginError('هذا الحساب لا يملك صلاحيات مدير النظام');
   };
 
   if (!isAuthenticated) {
@@ -807,7 +871,7 @@ export const AdminScreen: React.FC = () => {
   const handleStartEditAccount = (acc: { username: string; password: string; delegateName: string; isAdmin: boolean; delegateCode?: string }) => {
     setAccountDelNameInput(acc.delegateName);
     setAccountUsernameInput(acc.username);
-    setAccountPasswordInput(acc.password);
+    setAccountPasswordInput('');
     setAccountDelegateCodeInput(acc.delegateCode || '');
     setEditingAccountUsername(acc.username);
     setEditingIsAdmin(acc.isAdmin);
@@ -828,7 +892,7 @@ export const AdminScreen: React.FC = () => {
     const u = accountUsernameInput.trim();
     const p = accountPasswordInput.trim();
 
-    if (delName && u && p) {
+    if (delName && u && (p || editingAccountUsername)) {
       // If we were editing an existing account and the username changed, remove the old one first
       if (editingAccountUsername && editingAccountUsername !== u) {
         deleteDelegateAccount(editingAccountUsername);
@@ -1037,14 +1101,17 @@ export const AdminScreen: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الرمز السري</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {editingAccountUsername ? 'رمز سري جديد (اختياري)' : 'الرمز السري'}
+              </label>
               <input
-                type="text"
+                type="password"
+                autoComplete="new-password"
                 value={accountPasswordInput}
                 onChange={(e) => setAccountPasswordInput(e.target.value)}
-                placeholder="الرمز السري"
+                placeholder={editingAccountUsername ? 'اتركه فارغاً للإبقاء على الرمز الحالي' : 'الرمز السري'}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-bold text-xs focus:border-emerald-500 focus:outline-none transition-colors"
-                required
+                required={!editingAccountUsername}
               />
             </div>
           </div>
@@ -1123,7 +1190,7 @@ export const AdminScreen: React.FC = () => {
                     )}
                   </div>
                   <div className="text-slate-500 dark:text-slate-400 mt-1 font-medium">
-                    مستخدم: <strong className="text-slate-800 dark:text-slate-200 font-mono">{acc.username}</strong> | رمز: <strong className="text-slate-800 dark:text-slate-200 font-mono">{acc.password}</strong>
+                    مستخدم: <strong className="text-slate-800 dark:text-slate-200 font-mono">{acc.username}</strong> | رمز: <strong className="text-slate-800 dark:text-slate-200 font-mono">{acc.password ? '••••••••' : 'غير معيّن'}</strong>
                   </div>
                   {(() => {
                     const phone = getFixedDelegatePhone(acc.delegateName, acc.delegateCode, acc.username) || acc.phone;
@@ -1587,7 +1654,7 @@ export const AdminScreen: React.FC = () => {
               value={rafatUsernameInput} onChange={e => setRafatUsernameInput(e.target.value)}
             />
             <input 
-              type="text" placeholder="كلمة المرور" className="p-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:border-emerald-500 focus:outline-none transition-colors"
+              type="password" autoComplete="new-password" placeholder="كلمة مرور جديدة (اختياري)" className="p-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:border-emerald-500 focus:outline-none transition-colors"
               value={rafatPasswordInput} onChange={e => setRafatPasswordInput(e.target.value)}
             />
           </div>
@@ -1595,14 +1662,14 @@ export const AdminScreen: React.FC = () => {
             onClick={() => {
               const u = rafatUsernameInput.trim().toLowerCase();
               const p = rafatPasswordInput.trim();
-              if (!u || !p) {
-                alert('يرجى ملء اسم المستخدم وكلمة المرور لمدخل البيانات');
+              if (!u) {
+                alert('يرجى ملء اسم المستخدم لمدخل البيانات');
                 return;
               }
 
               const rafatAcc = delegateAccounts.find(d => d.username?.toLowerCase() === 'rafatdata' || d.role === 'dataEntry') || {
                 username: 'rafatdata',
-                password: '10001',
+                password: '',
                 delegateName: 'رأفت جمال',
                 monthlyTargetKg: 0,
                 isAdmin: true,
@@ -1623,6 +1690,7 @@ export const AdminScreen: React.FC = () => {
                 deleteDelegateAccount(rafatAcc.username);
               }
 
+              setRafatPasswordInput('');
               setSaveFeedbackMessage('تم تحديث بيانات مدخل البيانات بنجاح.');
               setTimeout(() => setSaveFeedbackMessage(null), 3000);
             }}
@@ -1634,7 +1702,7 @@ export const AdminScreen: React.FC = () => {
           
           <div className="p-3 bg-white dark:bg-slate-800/80 rounded-xl text-[11px] text-slate-600 dark:text-slate-300 space-y-1 border border-slate-200 dark:border-slate-700 shadow-xs">
               <p>اسم المستخدم: <span className="text-slate-900 dark:text-white font-black font-mono">{rafatUsernameInput}</span></p>
-              <p>كلمة المرور: <span className="text-slate-900 dark:text-white font-black font-mono">{rafatPasswordInput}</span></p>
+              <p>كلمة المرور: <span className="text-slate-900 dark:text-white font-black font-mono">•••••••• (مشفّرة)</span></p>
           </div>
         </div>
 
@@ -1647,7 +1715,7 @@ export const AdminScreen: React.FC = () => {
               value={mohammedUsernameInput} onChange={e => setMohammedUsernameInput(e.target.value)}
             />
             <input 
-              type="text" placeholder="كلمة المرور" className="p-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:border-emerald-500 focus:outline-none transition-colors"
+              type="password" autoComplete="new-password" placeholder="كلمة مرور جديدة (اختياري)" className="p-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:border-emerald-500 focus:outline-none transition-colors"
               value={mohammedPasswordInput} onChange={e => setMohammedPasswordInput(e.target.value)}
             />
           </div>
@@ -1655,14 +1723,14 @@ export const AdminScreen: React.FC = () => {
             onClick={() => {
               const u = mohammedUsernameInput.trim().toLowerCase();
               const p = mohammedPasswordInput.trim();
-              if (!u || !p) {
-                alert('يرجى ملء اسم المستخدم وكلمة المرور للمستخدم mohammedsauce');
+              if (!u) {
+                alert('يرجى ملء اسم المستخدم للمستخدم mohammedsauce');
                 return;
               }
 
               const mohammedAcc = delegateAccounts.find(d => d.username?.toLowerCase() === 'mohammedsauce' || d.role === 'sauceOnly') || {
                 username: 'mohammedsauce',
-                password: 'm12343',
+                password: '',
                 delegateName: 'محمد الصلصات',
                 monthlyTargetKg: 0,
                 isAdmin: false,
@@ -1683,6 +1751,7 @@ export const AdminScreen: React.FC = () => {
                 deleteDelegateAccount(mohammedAcc.username);
               }
 
+              setMohammedPasswordInput('');
               setSaveFeedbackMessage('تم تحديث بيانات المستخدم mohammedsauce بنجاح.');
               setTimeout(() => setSaveFeedbackMessage(null), 3000);
             }}
@@ -1692,7 +1761,7 @@ export const AdminScreen: React.FC = () => {
           </button>
           <div className="p-3 bg-white dark:bg-slate-800/80 rounded-xl text-[11px] text-slate-600 dark:text-slate-300 space-y-1 border border-slate-200 dark:border-slate-700 shadow-xs">
               <p>اسم المستخدم: <span className="text-slate-900 dark:text-white font-black font-mono">{mohammedUsernameInput}</span></p>
-              <p>كلمة المرور: <span className="text-slate-900 dark:text-white font-black font-mono">{mohammedPasswordInput}</span></p>
+              <p>كلمة المرور: <span className="text-slate-900 dark:text-white font-black font-mono">•••••••• (مشفّرة)</span></p>
               <p className="text-amber-600 dark:text-amber-400 font-bold">الصلاحيات: مخصص لصفحة المنتجات (الصلصات فقط) وصفحة الصلصات.</p>
           </div>
         </div>

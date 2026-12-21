@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useSales } from '../context/SalesContext';
 import { parseArabicDigits } from '../utils/numberUtils';
+import { evaluateSafeArithmetic } from '../utils/securityUtils';
 
 interface CalculatorModalProps {
   isOpen: boolean;
@@ -86,15 +87,14 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({ isOpen, onClos
   const handleCalculate = () => {
     try {
       const sanitized = parseArabicDigits(display).replace(/×/g, '*').replace(/÷/g, '/');
-      // eslint-disable-next-line no-eval
-      const result = eval(sanitized);
-      if (result !== undefined && !isNaN(result)) {
+      const result = evaluateSafeArithmetic(sanitized);
+      if (Number.isFinite(result)) {
         const rounded = Math.round(result * 10000) / 10000;
         setExpression(display + ' =');
         setDisplay(String(rounded));
         setIsCalculated(true);
       }
-    } catch (e) {
+    } catch {
       setExpression('خطأ في العملية');
     }
   };

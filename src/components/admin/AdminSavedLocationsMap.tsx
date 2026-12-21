@@ -46,7 +46,8 @@ const escapeHtml = (value: string): string =>
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 const createSavedLocationPinIcon = (loc: ShopLocationRecord, isSelected: boolean): L.DivIcon => {
   const isWholesale = loc.customerType === 'جملة';
@@ -378,7 +379,7 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
           ${loc.customerAddress ? `<div><strong>العنوان:</strong> ${escapeHtml(loc.customerAddress)}</div>` : ''}
           <div><strong>حُفظ بواسطة المندوب:</strong> <span style="color:#0d9488;font-weight:800;">${escapeHtml(repName)}</span></div>
           <div><strong>تاريخ الحفظ:</strong> <span dir="ltr">${escapeHtml(savedDateDisplay)}</span></div>
-          <div><strong>الإحداثيات:</strong> <span dir="ltr" style="font-family:monospace;font-weight:700;">${coordsStr}</span>${loc.accuracyMeters ? ` (±${loc.accuracyMeters}م)` : ''}</div>
+          <div><strong>الإحداثيات:</strong> <span dir="ltr" style="font-family:monospace;font-weight:700;">${escapeHtml(coordsStr)}</span>${loc.accuracyMeters ? ` (±${escapeHtml(String(loc.accuracyMeters))}م)` : ''}</div>
         </div>
         ${
           stats

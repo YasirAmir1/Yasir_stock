@@ -18,6 +18,7 @@ import html2canvas from 'html2canvas-pro';
 import { captureInvoiceToBlob, shareOrDownloadInvoice } from '../utils/invoiceCapture';
 import { printInvoiceDirectly } from '../utils/directInvoicePrint';
 import { safeSetItem } from '../utils/safeStorage';
+import { escapeHtml } from '../utils/securityUtils';
 import {
   getEffectiveEntryPriceInfo,
   getEffectiveEntryUnitPrice,
@@ -1353,7 +1354,7 @@ export const EntryScreen: React.FC = () => {
             ${idx + 1}
           </td>
           <td style="padding: 7px 4px; text-align: right; font-size: 12px; font-weight: bold; line-height: 1.25; color: #000; width: 42%;">
-            ${isGift ? '<span style="color: #b45309;">[هدية] </span>' : ''}${e.productName}${!isGift && priceInfo.discountPercent > 0 ? `<span style="color: #047857; font-size: 10px;"> (خصم ${priceInfo.discountPercent}%)</span>` : ''}
+            ${isGift ? '<span style="color: #b45309;">[هدية] </span>' : ''}${escapeHtml(e.productName)}${!isGift && priceInfo.discountPercent > 0 ? `<span style="color: #047857; font-size: 10px;"> (خصم ${escapeHtml(priceInfo.discountPercent)}%)</span>` : ''}
           </td>
           <td style="padding: 7px 2px; text-align: center; font-size: 12px; line-height: 1.2; width: 25%;">
             <div style="font-weight: 900; color: #000;">${qtyMain}</div>
@@ -1380,11 +1381,11 @@ export const EntryScreen: React.FC = () => {
           ,${formattedDate}<br/>${formattedTime}
         </div>
         <div style="text-align: right; flex: 1;">
-          <div style="font-size: 20px; font-weight: 900; color: #000;">اسم الزبون: ${actualCustomerName}</div>
+          <div style="font-size: 20px; font-weight: 900; color: #000;">اسم الزبون: ${escapeHtml(actualCustomerName)}</div>
           ${displayPhone ? `
-            <div style="font-size: 22px; font-weight: 900; font-family: monospace; direction: ltr; text-align: right; margin-top: 2px; color: #000;">${displayPhone}-</div>
+            <div style="font-size: 22px; font-weight: 900; font-family: monospace; direction: ltr; text-align: right; margin-top: 2px; color: #000;">${escapeHtml(displayPhone)}-</div>
             <div style="text-align: right; margin-top: 4px;">
-              <span style="border: 2px solid #000; border-radius: 6px; padding: 2px 10px; font-size: 14px; font-weight: 900; font-family: monospace; background: #fff; display: inline-block; direction: ltr;">${displayPhone}</span>
+              <span style="border: 2px solid #000; border-radius: 6px; padding: 2px 10px; font-size: 14px; font-weight: 900; font-family: monospace; background: #fff; display: inline-block; direction: ltr;">${escapeHtml(displayPhone)}</span>
             </div>
           ` : ''}
         </div>
@@ -1392,12 +1393,12 @@ export const EntryScreen: React.FC = () => {
 
       <div style="font-size: 13px; font-weight: bold; color: #000; line-height: 1.5; margin-bottom: 6px;">
         <div style="display: flex; justify-content: flex-end; align-items: center; gap: 4px;">
-          <span>${delegateName || 'غير محدد'}</span>
+          <span>${escapeHtml(delegateName || 'غير محدد')}</span>
           <span style="font-weight: 900;">:اسم المندوب</span>
           <span style="font-size: 11px; color: #444; font-weight: normal; margin-right: 4px;">(غير محدد)</span>
         </div>
         <div style="display: flex; justify-content: flex-end; align-items: center; gap: 4px;">
-          <span>${customerAddress || 'غير محدد'}</span>
+          <span>${escapeHtml(customerAddress || 'غير محدد')}</span>
           <span style="font-weight: 900;">:عنوان الزبون</span>
         </div>
       </div>

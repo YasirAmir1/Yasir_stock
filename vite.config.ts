@@ -4,8 +4,28 @@ import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function isValidHttpUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || /^sb_secret_/i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 // https://vitejs.dev/config/
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command }) => {
+  // Never inline a misconfigured secret key or invalid URL into the browser bundle
+  if (typeof process.env.VITE_SUPABASE_URL === 'string' && !isValidHttpUrl(process.env.VITE_SUPABASE_URL)) {
+    delete process.env.VITE_SUPABASE_URL;
+  }
+  if (typeof process.env.VITE_SUPABASE_ANON_KEY === 'string' && /^sb_secret_/i.test(process.env.VITE_SUPABASE_ANON_KEY.trim())) {
+    delete process.env.VITE_SUPABASE_ANON_KEY;
+  }
+
+  return {
   plugins: [
     react(),
     tailwindcss(),
@@ -90,6 +110,8 @@ export default defineConfig(({ command }) => ({
   },
   esbuild: {
     target: 'esnext',
+    drop: command === 'build' ? ['debugger'] : [],
+    pure: command === 'build' ? ['console.log', 'console.debug'] : [],
   },
   optimizeDeps: {
     esbuildOptions: {
@@ -118,6 +140,7 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: 'esnext',
+    sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -161,4 +184,5 @@ export default defineConfig(({ command }) => ({
       ],
     },
   },
-}));
+  };
+});

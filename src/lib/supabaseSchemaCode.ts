@@ -88,13 +88,17 @@ CREATE INDEX IF NOT EXISTS idx_invoices_created ON public.invoices(created_at DE
 -- ====================================================================
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES 
-    ('sales-bucket', 'sales-bucket', true, 52428800, NULL),
-    ('invoice-images', 'invoice-images', true, 20971520, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
-    ('product-images', 'product-images', true, 20971520, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-ON CONFLICT (id) DO UPDATE SET public = true;
+    ('sales-bucket', 'sales-bucket', true, 20971520, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'text/csv', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']),
+    ('invoice-images', 'invoice-images', true, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+    ('product-images', 'product-images', true, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+ON CONFLICT (id) DO UPDATE SET
+    public = true,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 -- ====================================================================
--- 8. Row Level Security (RLS) & Public Access Policies
+-- 8. Row Level Security (RLS) & Access Policies
+-- NOTE: Pair these policies with Supabase Auth before applying in production.
 -- ====================================================================
 ALTER TABLE public.representatives ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
@@ -104,39 +108,54 @@ ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
 
 DO $$ BEGIN
     DROP POLICY IF EXISTS "Public full access representatives" ON public.representatives;
-    CREATE POLICY "Public full access representatives" ON public.representatives FOR ALL USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS "Authenticated access representatives" ON public.representatives;
+    CREATE POLICY "Authenticated access representatives" ON public.representatives
+      FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 END $$;
 
 DO $$ BEGIN
     DROP POLICY IF EXISTS "Public full access products" ON public.products;
-    CREATE POLICY "Public full access products" ON public.products FOR ALL USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS "Authenticated access products" ON public.products;
+    CREATE POLICY "Authenticated access products" ON public.products
+      FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 END $$;
 
 DO $$ BEGIN
     DROP POLICY IF EXISTS "Public full access sales" ON public.sales;
-    CREATE POLICY "Public full access sales" ON public.sales FOR ALL USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS "Authenticated access sales" ON public.sales;
+    CREATE POLICY "Authenticated access sales" ON public.sales
+      FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 END $$;
 
 DO $$ BEGIN
     DROP POLICY IF EXISTS "Public full access sales_records" ON public.sales_records;
-    CREATE POLICY "Public full access sales_records" ON public.sales_records FOR ALL USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS "Authenticated access sales_records" ON public.sales_records;
+    CREATE POLICY "Authenticated access sales_records" ON public.sales_records
+      FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 END $$;
 
 DO $$ BEGIN
     DROP POLICY IF EXISTS "Public full access invoices" ON public.invoices;
-    CREATE POLICY "Public full access invoices" ON public.invoices FOR ALL USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS "Authenticated access invoices" ON public.invoices;
+    CREATE POLICY "Authenticated access invoices" ON public.invoices
+      FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 END $$;
 
--- Storage RLS Policies
+-- Storage RLS Policies (restrict uploads/updates to authenticated users)
 DO $$ BEGIN
     DROP POLICY IF EXISTS "Public Storage Upload Policy" ON storage.objects;
-    CREATE POLICY "Public Storage Upload Policy" ON storage.objects FOR INSERT WITH CHECK (bucket_id IN ('sales-bucket', 'invoice-images', 'product-images'));
+    DROP POLICY IF EXISTS "Authenticated Storage Upload Policy" ON storage.objects;
+    CREATE POLICY "Authenticated Storage Upload Policy" ON storage.objects
+      FOR INSERT TO authenticated WITH CHECK (bucket_id IN ('sales-bucket', 'invoice-images', 'product-images'));
 
     DROP POLICY IF EXISTS "Public Storage Select Policy" ON storage.objects;
-    CREATE POLICY "Public Storage Select Policy" ON storage.objects FOR SELECT USING (bucket_id IN ('sales-bucket', 'invoice-images', 'product-images'));
+    CREATE POLICY "Public Storage Select Policy" ON storage.objects
+      FOR SELECT USING (bucket_id IN ('sales-bucket', 'invoice-images', 'product-images'));
 
     DROP POLICY IF EXISTS "Public Storage Update Policy" ON storage.objects;
-    CREATE POLICY "Public Storage Update Policy" ON storage.objects FOR UPDATE USING (bucket_id IN ('sales-bucket', 'invoice-images', 'product-images'));
+    DROP POLICY IF EXISTS "Authenticated Storage Update Policy" ON storage.objects;
+    CREATE POLICY "Authenticated Storage Update Policy" ON storage.objects
+      FOR UPDATE TO authenticated USING (bucket_id IN ('sales-bucket', 'invoice-images', 'product-images'));
 END $$;
 
 -- ====================================================================
@@ -152,17 +171,8 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.refresh_schema_cache() TO anon, authenticated, service_role;
 
--- Execute raw SQL runner (for automated migrations if invoked from client)
-CREATE OR REPLACE FUNCTION public.exec_sql(sql text)
-RETURNS text LANGUAGE plpgsql SECURITY DEFINER AS $$
-BEGIN
-    EXECUTE sql;
-    NOTIFY pgrst, 'reload schema';
-    RETURN 'SUCCESS';
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION public.exec_sql(text) TO anon, authenticated, service_role;
+-- Remove unrestricted raw SQL execution RPC (prevent SQL injection / privilege escalation)
+DROP FUNCTION IF EXISTS public.exec_sql(text);
 
 -- 10. Customers Table (with GPS latitude/longitude & visited_today for Geofencing & Map)
 CREATE TABLE IF NOT EXISTS public.customers (

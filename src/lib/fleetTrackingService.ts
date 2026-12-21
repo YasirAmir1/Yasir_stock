@@ -3,6 +3,7 @@ import { db } from './firebase';
 import { cleanFirestoreData, logFirestoreErrorGracefully, safeOnSnapshot } from './firestoreUtils';
 import { supabase } from '../supabaseClient';
 import { RepLiveLocation, RouteItem, SalesEntry, UserAccount } from '../types';
+import { csrfHeaders } from '../utils/csrf';
 
 export type GpsTrackingStatus =
   | 'idle'
@@ -1504,7 +1505,8 @@ export const resolveShopLocationInput = async (
   try {
     const res = await fetch('/api/resolve-maps-url', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
       body: JSON.stringify({ url: urlStr }),
     });
     if (!res.ok) return { latitude: null, longitude: null };
@@ -1554,7 +1556,8 @@ export const resolveShopLocationInputsBatch = async (
   try {
     const res = await fetch('/api/resolve-maps-urls', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
       body: JSON.stringify({ urls: uniqueUrls }),
     });
     if (!res.ok) return out;

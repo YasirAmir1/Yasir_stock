@@ -1,6 +1,7 @@
 import logoImg from '../assets/images/logo.png';
 import { formatWithCommas, parseArabicDigits } from './numberUtils';
 import { getEffectiveEntryPriceInfo } from './discountUtils';
+import { escapeHtml } from './securityUtils';
 
 export interface InvoiceEntryForPrint {
   productName: string;
@@ -119,7 +120,7 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
           ${isGift ? '🎁' : idx + 1}
         </td>
         <td style="padding: 5px 4px; text-align: right; font-weight: 900; line-height: 1.25; width: 44%; color: #000;">
-          ${isGift ? '<span style="color: #b45309; margin-left: 2px;">[هدية] </span>' : ''}${e.productName}${!isGift && priceInfo.discountPercent > 0 ? `<span style="font-size: 10px; color: #047857; margin-right: 4px;">(خصم ${priceInfo.discountPercent}%)</span>` : ''}
+          ${isGift ? '<span style="color: #b45309; margin-left: 2px;">[هدية] </span>' : ''}${escapeHtml(e.productName)}${!isGift && priceInfo.discountPercent > 0 ? `<span style="font-size: 10px; color: #047857; margin-right: 4px;">(خصم ${escapeHtml(priceInfo.discountPercent)}%)</span>` : ''}
         </td>
         <td style="padding: 5px 2px; text-align: center; width: 25%; color: #000;">
           ${qtyDisplay}
@@ -149,11 +150,11 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
           ${formattedDate}<br/>${formattedTime}
         </div>
         <div style="text-align: right; flex: 1;">
-          <div style="font-size: 18px; font-weight: 900; color: #000; line-height: 1.2;">اسم الزبون: ${cleanCustomerName}</div>
+          <div style="font-size: 18px; font-weight: 900; color: #000; line-height: 1.2;">اسم الزبون: ${escapeHtml(cleanCustomerName)}</div>
           ${cleanPhone ? `
             <div style="margin-top: 3px;">
               <span style="border: 2px solid #000; border-radius: 5px; padding: 1px 8px; font-size: 13px; font-weight: 900; font-family: monospace; background: #fff; color: #000; display: inline-block; direction: ltr;">
-                ${cleanPhone}
+                ${escapeHtml(cleanPhone)}
               </span>
             </div>
           ` : ''}
@@ -165,18 +166,18 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div>
             <span style="font-weight: 900;">المندوب: </span>
-            <span>${delegateName}</span>
+            <span>${escapeHtml(delegateName)}</span>
           </div>
           ${customerCode ? `
             <div style="font-family: monospace; font-size: 11px;">
-              <span>كود: ${customerCode}</span>
+              <span>كود: ${escapeHtml(customerCode)}</span>
             </div>
           ` : ''}
         </div>
         ${customerAddress ? `
           <div style="margin-top: 2px;">
             <span style="font-weight: 900;">العنوان: </span>
-            <span>${customerAddress}</span>
+            <span>${escapeHtml(customerAddress)}</span>
           </div>
         ` : ''}
       </div>
@@ -190,7 +191,7 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
             <th style="padding: 5px 2px; text-align: center; font-size: 12px; font-weight: 900; width: 6%; color: #000;">#</th>
             <th style="padding: 5px 4px; text-align: right; font-size: 12px; font-weight: 900; width: 44%; color: #000;">المنتج</th>
             <th style="padding: 5px 2px; text-align: center; font-size: 12px; font-weight: 900; width: 25%; color: #000;">الكمية</th>
-            <th style="padding: 5px 2px; text-align: left; font-size: 12px; font-weight: 900; width: 25%; color: #000;">السعر (${invoicePriceModeStr})</th>
+            <th style="padding: 5px 2px; text-align: left; font-size: 12px; font-weight: 900; width: 25%; color: #000;">السعر (${escapeHtml(invoicePriceModeStr)})</th>
           </tr>
         </thead>
         <tbody>
@@ -211,11 +212,11 @@ export const generateInvoicePrintHtml = (options: InvoicePrintOptions): string =
 
       <!-- Notes and footer phone -->
       <div style="border: 1.5px solid #000; padding: 4px 6px; text-align: center; font-size: 10px; font-weight: 900; color: #000; margin-top: 6px;">
-        ${notice}
+        ${escapeHtml(notice)}
       </div>
 
       <div style="border: 1.5px solid #0b3b8c; padding: 4px 6px; text-align: center; font-size: 11px; font-weight: 900; color: #000; margin-top: 4px;">
-        رقم المبيعات: ${salesPhone}
+        رقم المبيعات: ${escapeHtml(salesPhone)}
       </div>
     </div>
   `;

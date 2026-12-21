@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas-pro';
 import { DamagedProductItem } from '../types';
 import { formatEnglishDateTime } from './dateUtils';
+import { escapeHtml, sanitizeImageUrl } from './securityUtils';
 
 export const generateDamagedProductPdf = async (item: DamagedProductItem): Promise<void> => {
   // Create an off-screen container for rendering the official A4 form
@@ -42,16 +43,16 @@ export const generateDamagedProductPdf = async (item: DamagedProductItem): Promi
         </div>
 
         <div style="text-align: left; font-size: 11px; color: #334155;">
-          <div style="font-weight: 800; color: #e11d48; font-size: 12px; font-family: monospace;">رقم التقرير: #QC-${item.id.slice(-6).toUpperCase()}</div>
-          <div style="margin-top: 3px; font-weight: 600;">تاريخ التسجيل: <span style="direction: ltr; display: inline-block;">${reportDate}</span></div>
-          <div style="margin-top: 2px; color: #64748b;">تاريخ الطباعة: <span style="direction: ltr; display: inline-block;">${printDate}</span></div>
+          <div style="font-weight: 800; color: #e11d48; font-size: 12px; font-family: monospace;">رقم التقرير: #QC-${escapeHtml((item.id || '').slice(-6).toUpperCase())}</div>
+          <div style="margin-top: 3px; font-weight: 600;">تاريخ التسجيل: <span style="direction: ltr; display: inline-block;">${escapeHtml(reportDate)}</span></div>
+          <div style="margin-top: 2px; color: #64748b;">تاريخ الطباعة: <span style="direction: ltr; display: inline-block;">${escapeHtml(printDate)}</span></div>
         </div>
       </div>
 
       <!-- Delegate & Form Info Banner -->
       <div style="display: flex; justify-content: space-between; align-items: center; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 16px; margin-bottom: 20px;">
         <div style="font-size: 12px; font-weight: 700; color: #334155;">
-          المندوب المسجل: <span style="color: #0f172a; font-weight: 900;">${item.delegateName || '—'}</span>
+          المندوب المسجل: <span style="color: #0f172a; font-weight: 900;">${escapeHtml(item.delegateName || '—')}</span>
         </div>
         <div style="font-size: 11px; font-weight: 800; color: #64748b;">
           توثيق ومعاينة فنية للمنتج التالف
@@ -67,15 +68,15 @@ export const generateDamagedProductPdf = async (item: DamagedProductItem): Promi
           <tbody>
             <tr style="border-bottom: 1px solid #e2e8f0;">
               <td style="width: 20%; padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">اسم الزبون:</td>
-              <td style="width: 30%; padding: 8px 12px; font-weight: 900; color: #0f172a; border-left: 1px solid #e2e8f0;">${item.customerName}</td>
+              <td style="width: 30%; padding: 8px 12px; font-weight: 900; color: #0f172a; border-left: 1px solid #e2e8f0;">${escapeHtml(item.customerName)}</td>
               <td style="width: 20%; padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">كود الزبون:</td>
-              <td style="width: 30%; padding: 8px 12px; font-weight: 800; font-family: monospace; color: #0f172a;">${item.customerCode}</td>
+              <td style="width: 30%; padding: 8px 12px; font-weight: 800; font-family: monospace; color: #0f172a;">${escapeHtml(item.customerCode)}</td>
             </tr>
             <tr>
               <td style="padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">نوع الزبون:</td>
-              <td style="padding: 8px 12px; font-weight: 800; color: #d97706; border-left: 1px solid #e2e8f0;">${item.customerType}</td>
+              <td style="padding: 8px 12px; font-weight: 800; color: #d97706; border-left: 1px solid #e2e8f0;">${escapeHtml(item.customerType)}</td>
               <td style="padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">عنوان الزبون:</td>
-              <td style="padding: 8px 12px; font-weight: 700; color: #334155;">${item.customerAddress || 'غير محدد'}</td>
+              <td style="padding: 8px 12px; font-weight: 700; color: #334155;">${escapeHtml(item.customerAddress || 'غير محدد')}</td>
             </tr>
           </tbody>
         </table>
@@ -90,23 +91,23 @@ export const generateDamagedProductPdf = async (item: DamagedProductItem): Promi
           <tbody>
             <tr style="border-bottom: 1px solid #e2e8f0;">
               <td style="width: 20%; padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">اسم المنتج:</td>
-              <td style="width: 30%; padding: 8px 12px; font-weight: 900; color: #059669; border-left: 1px solid #e2e8f0;">${item.productName}</td>
+              <td style="width: 30%; padding: 8px 12px; font-weight: 900; color: #059669; border-left: 1px solid #e2e8f0;">${escapeHtml(item.productName)}</td>
               <td style="width: 20%; padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">كود الصنف:</td>
-              <td style="width: 30%; padding: 8px 12px; font-weight: 800; font-family: monospace; color: #0f172a;">${item.productCode || '—'}</td>
+              <td style="width: 30%; padding: 8px 12px; font-weight: 800; font-family: monospace; color: #0f172a;">${escapeHtml(item.productCode || '—')}</td>
             </tr>
             <tr style="border-bottom: 1px solid #e2e8f0;">
               <td style="padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">رقم الدفعة (Batch No):</td>
               <td style="padding: 8px 12px; font-weight: 800; font-family: monospace; color: #0f172a; border-left: 1px solid #e2e8f0;">
-                <span style="background-color: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #cbd5e1;">${item.batchNumber || '—'}</span>
+                <span style="background-color: #f1f5f9; padding: 2px 8px; border-radius: 4px; border: 1px solid #cbd5e1;">${escapeHtml(item.batchNumber || '—')}</span>
               </td>
               <td style="padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">الكمية التالفة:</td>
-              <td style="padding: 8px 12px; font-weight: 900; color: #e11d48; font-size: 13px;">${item.purchaseQuantity || 1} قطعة</td>
+              <td style="padding: 8px 12px; font-weight: 900; color: #e11d48; font-size: 13px;">${escapeHtml(item.purchaseQuantity || 1)} قطعة</td>
             </tr>
             <tr>
               <td style="padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">تاريخ شراء الزبون:</td>
-              <td style="padding: 8px 12px; font-weight: 700; color: #0f172a; border-left: 1px solid #e2e8f0; font-family: monospace;">${item.purchaseDate || '—'}</td>
+              <td style="padding: 8px 12px; font-weight: 700; color: #0f172a; border-left: 1px solid #e2e8f0; font-family: monospace;">${escapeHtml(item.purchaseDate || '—')}</td>
               <td style="padding: 8px 12px; background-color: #f8fafc; font-weight: 800; color: #475569; border-left: 1px solid #e2e8f0;">المندوب القائم بالبلاغ:</td>
-              <td style="padding: 8px 12px; font-weight: 800; color: #0f172a;">${item.delegateName}</td>
+              <td style="padding: 8px 12px; font-weight: 800; color: #0f172a;">${escapeHtml(item.delegateName)}</td>
             </tr>
           </tbody>
         </table>
@@ -118,7 +119,7 @@ export const generateDamagedProductPdf = async (item: DamagedProductItem): Promi
           <span>3. سبب العيب والمشكلة الفنية للمنتج</span>
         </div>
         <div style="border: 1px solid #fecdd3; background-color: #fff1f2; padding: 12px 16px; border-radius: 0 0 6px 6px; font-size: 12px; line-height: 1.6; font-weight: 700; color: #881337;">
-          ${item.defectReason || 'لا يوجد وصف تفصيلي مسجل.'}
+          ${escapeHtml(item.defectReason || 'لا يوجد وصف تفصيلي مسجل.')}
         </div>
       </div>
 
@@ -131,34 +132,40 @@ export const generateDamagedProductPdf = async (item: DamagedProductItem): Promi
           </div>
           <div style="border: 1px solid #cbd5e1; border-top: none; padding: 14px; background-color: #f8fafc; border-radius: 0 0 6px 6px;">
             <div style="display: grid; grid-template-columns: repeat(${Math.min(item.images.length, 3)}, 1fr); gap: 12px;">
-              ${item.images.map((imgUrl, idx) => `
+              ${item.images.map((imgUrl, idx) => {
+                const safeImg = sanitizeImageUrl(imgUrl);
+                return safeImg ? `
                 <div style="border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; background-color: #ffffff; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                   <div style="width: 100%; height: 160px; display: flex; align-items: center; justify-content: center; background-color: #000000; overflow: hidden;">
-                    <img src="${imgUrl}" alt="صورة توثيقية ${idx + 1}" style="max-width: 100%; max-height: 160px; object-fit: contain; display: block;" crossOrigin="anonymous" />
+                    <img src="${escapeHtml(safeImg)}" alt="صورة توثيقية ${idx + 1}" style="max-width: 100%; max-height: 160px; object-fit: contain; display: block;" crossOrigin="anonymous" />
                   </div>
                   <div style="padding: 6px; font-size: 10px; font-weight: 800; color: #475569; background-color: #f1f5f9; border-top: 1px solid #e2e8f0;">
                     صورة توثيقية (${idx + 1})
                   </div>
                 </div>
-              `).join('')}
+              ` : '';
+              }).join('')}
             </div>
           </div>
         </div>
       ` : ''}
 
       <!-- Customer Invoice Photo Section (if attached) -->
-      ${item.invoiceImage ? `
+      ${(() => {
+        const safeInvoiceImg = sanitizeImageUrl(item.invoiceImage);
+        return safeInvoiceImg ? `
         <div style="margin-bottom: 24px;">
           <div style="background-color: #0f172a; color: #ffffff; padding: 6px 12px; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 900;">
             <span>5. صورة فاتورة الزبون المرفقة</span>
           </div>
           <div style="border: 1px solid #cbd5e1; border-top: none; padding: 12px; background-color: #f8fafc; border-radius: 0 0 6px 6px; text-align: center;">
             <div style="max-height: 220px; display: flex; align-items: center; justify-content: center; overflow: hidden; background-color: #000000; border-radius: 6px;">
-              <img src="${item.invoiceImage}" alt="فاتورة الزبون" style="max-width: 100%; max-height: 220px; object-fit: contain; display: block;" crossOrigin="anonymous" />
+              <img src="${escapeHtml(safeInvoiceImg)}" alt="فاتورة الزبون" style="max-width: 100%; max-height: 220px; object-fit: contain; display: block;" crossOrigin="anonymous" />
             </div>
           </div>
         </div>
-      ` : ''}
+      ` : '';
+      })()}
 
       <!-- Footer Stamp -->
       <div style="margin-top: 24px; border-top: 1px solid #e2e8f0; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 9px; color: #94a3b8;">
