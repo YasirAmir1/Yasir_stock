@@ -241,6 +241,7 @@ export const RoutesScreen: React.FC = () => {
   // New Customer Definition (تعريف جديد) modal & submissions state
   const [showNewCustomerDefModal, setShowNewCustomerDefModal] = useState<boolean>(false);
   const [newCustomerDefinitions, setNewCustomerDefinitions] = useState<NewCustomerDefinition[]>([]);
+  const [customerIssueModalTrigger, setCustomerIssueModalTrigger] = useState<number>(0);
 
   // Protein & New Product Requests (تعويض بروتين) modal & submissions state
   const [showProteinRequestModal, setShowProteinRequestModal] = useState<boolean>(false);
@@ -5501,6 +5502,19 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
             <span>تعريف زبون جديد</span>
           </button>
 
+          {/* Add Customer Issue (إضافة مشكلة زبون) Button - Admin & Data Entry ONLY */}
+          {isAdminOrDataEntryViewer && (
+            <button
+              type="button"
+              onClick={() => setCustomerIssueModalTrigger((n) => n + 1)}
+              className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] sm:text-xs shadow-xs shadow-amber-500/25 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+              title="تسجيل ومشاركة مشكلة زبون بين الأدمن ومدخل البيانات"
+            >
+              <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>إضافة مشكلة زبون</span>
+            </button>
+          )}
+
           {isAdminOrDataEntryViewer && (
             <>
               {/* Expired Products (اكسباير - زبائن المفرد فقط) Button */}
@@ -8392,6 +8406,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           currentUserRole={isStrictAdmin ? 'admin' : 'dataEntry'}
           isDarkMode={isDarkMode}
           onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
+          openAddModalTrigger={customerIssueModalTrigger}
         />
       )}
 

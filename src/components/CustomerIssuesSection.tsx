@@ -12,15 +12,17 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Hash,
   Loader2,
   MapPin,
   MessageSquareText,
   Plus,
-  RotateCcw,
   Route as RouteIcon,
   Search,
+  Send,
   Store,
   Trash2,
   User,
@@ -45,6 +47,7 @@ interface CustomerIssuesSectionProps {
   currentUserRole: 'admin' | 'dataEntry';
   isDarkMode: boolean;
   onNotify?: (title: string, message: string, type?: 'success' | 'info') => void;
+  openAddModalTrigger?: number;
 }
 
 const COLLECTION_NAME = 'customer_issues';
@@ -76,6 +79,7 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
   currentUserRole,
   isDarkMode,
   onNotify,
+  openAddModalTrigger,
 }) => {
   const [issues, setIssues] = useState<CustomerIssue[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -84,6 +88,7 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [expandedResolvedIds, setExpandedResolvedIds] = useState<Set<string>>(() => new Set());
 
   // Add Issue Modal State
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -127,11 +132,18 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
             path: String(data.path || ''),
             customerAddress: String(data.customerAddress || ''),
             issueNote: String(data.issueNote || ''),
-            status: data.status === 'resolved' ? 'resolved' : 'open',
+            status:
+              data.status === 'resolved'
+                ? 'resolved'
+                : data.status === 'jira_sent'
+                ? 'jira_sent'
+                : 'open',
             createdBy: String(data.createdBy || ''),
             createdByRole: data.createdByRole === 'admin' ? 'admin' : 'dataEntry',
             createdAt: Number(data.createdAt) || 0,
             dateString: String(data.dateString || ''),
+            jiraSentBy: data.jiraSentBy ? String(data.jiraSentBy) : undefined,
+            jiraSentAt: data.jiraSentAt ? Number(data.jiraSentAt) : undefined,
             resolvedBy: data.resolvedBy ? String(data.resolvedBy) : undefined,
             resolvedAt: data.resolvedAt ? Number(data.resolvedAt) : undefined,
           });
@@ -207,6 +219,19 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
     setShowAddModal(true);
   };
 
+  useEffect(() => {
+    if (!isAdminOrDataEntry || !openAddModalTrigger) return;
+    setCodeInput('');
+    setSelectedRouteOverride(null);
+    setManualName('');
+    setManualDelegate('');
+    setManualPath('');
+    setManualAddress('');
+    setIssueNoteInput('');
+    setFormError('');
+    setShowAddModal(true);
+  }, [openAddModalTrigger, isAdminOrDataEntry]);
+
   const handleSelectSuggestion = (route: RouteItem) => {
     setSelectedRouteOverride(route);
     setCodeInput(route.customerCode || '');
@@ -275,30 +300,58 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
     }
   };
 
-  const handleToggleStatus = async (issue: CustomerIssue) => {
-    if (!isAdminOrDataEntry || updatingId === issue.id) return;
+  const handleChangeStatus = async (issue: CustomerIssue, nextStatus: CustomerIssueStatus) => {
+    if (!isAdminOrDataEntry || updatingId === issue.id || issue.status === nextStatus) return;
     setUpdatingId(issue.id);
-    const nextStatus: CustomerIssueStatus = issue.status === 'resolved' ? 'open' : 'resolved';
     try {
-      await updateDoc(
-        doc(db, COLLECTION_NAME, issue.id),
-        cleanFirestoreData({
-          status: nextStatus,
-          resolvedBy: nextStatus === 'resolved' ? currentUserName || 'الإدارة' : '',
-          resolvedAt: nextStatus === 'resolved' ? Date.now() : 0,
-        })
-      );
+      const now = Date.now();
+      const actor = currentUserName || 'الإدارة';
+      const patch: Partial<CustomerIssue> = {
+        status: nextStatus,
+        ...(nextStatus === 'resolved'
+          ? { resolvedBy: actor, resolvedAt: now }
+          : { resolvedBy: '', resolvedAt: 0 }),
+        ...(nextStatus === 'jira_sent'
+          ? { jiraSentBy: actor, jiraSentAt: now }
+          : {}),
+      };
+
+      await updateDoc(doc(db, COLLECTION_NAME, issue.id), cleanFirestoreData(patch));
+
+      setExpandedResolvedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(issue.id);
+        return next;
+      });
+
+      const titleMap: Record<CustomerIssueStatus, string> = {
+        open: 'قيد المراجعة',
+        jira_sent: 'تم ارسال جيرا ✓',
+        resolved: 'تم الحل ✓',
+      };
       onNotify?.(
-        nextStatus === 'resolved' ? 'تم حل المشكلة ✓' : 'تمت إعادة فتح المشكلة',
+        titleMap[nextStatus],
         `تم تحديث حالة مشكلة الزبون (${issue.customerName} - كود ${issue.customerCode}).`,
         nextStatus === 'resolved' ? 'success' : 'info'
       );
     } catch (err) {
-      logFirestoreErrorGracefully(err, 'toggle_customer_issue');
+      logFirestoreErrorGracefully(err, 'update_customer_issue_status');
       onNotify?.('خطأ', 'تعذر تحديث حالة المشكلة.', 'info');
     } finally {
       setUpdatingId(null);
     }
+  };
+
+  const toggleExpandResolved = (issueId: string) => {
+    setExpandedResolvedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(issueId)) {
+        next.delete(issueId);
+      } else {
+        next.add(issueId);
+      }
+      return next;
+    });
   };
 
   const handleDeleteIssue = async (issue: CustomerIssue) => {
@@ -315,6 +368,10 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
 
   const openCount = useMemo(
     () => issues.filter((i) => i.status === 'open').length,
+    [issues]
+  );
+  const jiraSentCount = useMemo(
+    () => issues.filter((i) => i.status === 'jira_sent').length,
     [issues]
   );
   const resolvedCount = useMemo(
@@ -368,7 +425,10 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
                 مشاكل الزبائن وملاحظاتهم
               </h3>
               <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-400/50 tabular-nums">
-                مفتوحة: {openCount}
+                قيد المراجعة: {openCount}
+              </span>
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/45 tabular-nums">
+                جيرا: {jiraSentCount}
               </span>
               <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 tabular-nums">
                 تم الحل: {resolvedCount}
@@ -391,12 +451,12 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
       </div>
 
       {/* Filters Toolbar */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-        <div className="sm:col-span-4 grid grid-cols-3 p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
+        <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-0.5 p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-[10.5px] sm:text-[11px] font-black">
           <button
             type="button"
             onClick={() => setStatusFilter('all')}
-            className={`py-1.5 rounded-lg transition-colors cursor-pointer ${
+            className={`py-1.5 px-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
               statusFilter === 'all'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400'
@@ -407,18 +467,29 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
           <button
             type="button"
             onClick={() => setStatusFilter('open')}
-            className={`py-1.5 rounded-lg transition-colors cursor-pointer ${
+            className={`py-1.5 px-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
               statusFilter === 'open'
                 ? 'bg-amber-500 text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            مفتوحة ({openCount})
+            قيد المراجعة ({openCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('jira_sent')}
+            className={`py-1.5 px-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+              statusFilter === 'jira_sent'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            تم ارسال جيرا ({jiraSentCount})
           </button>
           <button
             type="button"
             onClick={() => setStatusFilter('resolved')}
-            className={`py-1.5 rounded-lg transition-colors cursor-pointer ${
+            className={`py-1.5 px-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
               statusFilter === 'resolved'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400'
@@ -428,7 +499,7 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
           </button>
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="lg:col-span-2">
           <select
             value={delegateFilter}
             onChange={(e) => setDelegateFilter(e.target.value)}
@@ -447,7 +518,7 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
           </select>
         </div>
 
-        <div className="sm:col-span-5 relative">
+        <div className="lg:col-span-4 relative">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -485,142 +556,256 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 items-start">
           {filteredIssues.map((issue) => {
             const isResolved = issue.status === 'resolved';
+            const isJiraSent = issue.status === 'jira_sent';
+            const isInReview = issue.status === 'open';
+            const isCollapsed = isResolved && !expandedResolvedIds.has(issue.id);
             const isUpdating = updatingId === issue.id;
             const canDelete = isStrictAdmin || issue.createdBy === currentUserName;
+
+            const statusAccentBar = isResolved
+              ? 'bg-emerald-500'
+              : isJiraSent
+              ? 'bg-blue-600'
+              : 'bg-amber-500';
+
+            const statusBadgeClass = isResolved
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+              : isJiraSent
+              ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35'
+              : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40';
+
+            const statusLabel = isResolved
+              ? 'تم الحل ✓'
+              : isJiraSent
+              ? 'تم ارسال جيرا'
+              : 'قيد المراجعة';
+
+            const cardBorderClass = isResolved
+              ? isDarkMode
+                ? 'bg-emerald-950/25 border-emerald-700/60'
+                : 'bg-emerald-50/50 border-emerald-300/80'
+              : isJiraSent
+              ? isDarkMode
+                ? 'bg-blue-950/20 border-blue-600/60'
+                : 'bg-white border-blue-300/90 shadow-xs'
+              : isDarkMode
+              ? 'bg-slate-900/95 border-amber-500/50'
+              : 'bg-white border-amber-200/90 shadow-xs';
 
             return (
               <div
                 key={issue.id}
-                className={`rounded-2xl border overflow-hidden transition-all ${
-                  isResolved
-                    ? isDarkMode
-                      ? 'bg-emerald-950/25 border-emerald-700/60'
-                      : 'bg-emerald-50/50 border-emerald-300/80'
-                    : isDarkMode
-                    ? 'bg-slate-900/95 border-amber-500/50'
-                    : 'bg-white border-amber-200/90 shadow-xs'
-                }`}
+                className={`rounded-2xl border overflow-hidden transition-all ${cardBorderClass}`}
               >
-                <div className={`h-1 w-full ${isResolved ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <div className={`h-1 w-full ${statusAccentBar}`} />
 
-                <div className="p-2.5 sm:p-3.5 space-y-2">
-                  {/* Top Row: Code + Name + Status */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-mono text-[10.5px] font-black tabular-nums shrink-0">
-                          <Hash className="w-2.5 h-2.5" />
-                          <span>{issue.customerCode}</span>
-                        </span>
-                        <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug break-words">
-                          {issue.customerName}
-                        </h4>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-black border whitespace-nowrap shrink-0 ${
-                        isResolved
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
-                          : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40'
-                      }`}
-                    >
-                      {isResolved ? 'تم الحل ✓' : 'مفتوحة'}
-                    </span>
-                  </div>
-
-                  {/* Route Info Grid: Path, Delegate, Address */}
-                  <div
-                    className={`p-2 rounded-xl border text-[11px] font-bold space-y-1 ${
-                      isDarkMode
-                        ? 'bg-slate-800/70 border-slate-700/80 text-slate-200'
-                        : 'bg-slate-50 border-slate-200/80 text-slate-700'
-                    }`}
+                {isCollapsed ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandResolved(issue.id)}
+                    className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-right cursor-pointer hover:bg-emerald-500/10 transition-colors"
+                    title="اضغط لعرض التفاصيل أو تغيير الحالة"
                   >
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <RouteIcon className="w-3 h-3 text-indigo-500 shrink-0" />
-                        <span className="text-slate-400 text-[10px]">المسار:</span>
-                        <span className="font-black text-slate-900 dark:text-white truncate">
-                          {issue.path}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-600 text-white font-mono text-[10px] font-black tabular-nums shrink-0">
+                        <Hash className="w-2.5 h-2.5" />
+                        <span>{issue.customerCode}</span>
+                      </span>
+                      <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                        {issue.customerName}
+                      </span>
+                      {issue.delegateName && issue.delegateName !== 'غير محدد' && (
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate hidden xs:inline">
+                          · {issue.delegateName}
                         </span>
-                      </div>
-                      <div className="flex items-center gap-1 min-w-0">
-                        <User className="w-3 h-3 text-teal-500 shrink-0" />
-                        <span className="text-slate-400 text-[10px]">المندوب:</span>
-                        <span className="font-black text-slate-900 dark:text-white truncate">
-                          {issue.delegateName}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-1">
-                      <MapPin className="w-3 h-3 text-rose-500 shrink-0 mt-0.5" />
-                      <span className="leading-snug break-words">{issue.customerAddress}</span>
-                    </div>
-                  </div>
-
-                  {/* Highlighted Issue Note */}
-                  <div
-                    className={`p-2.5 rounded-xl border text-[11.5px] sm:text-xs font-bold leading-relaxed whitespace-pre-wrap break-words ${
-                      isResolved
-                        ? isDarkMode
-                          ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-100'
-                          : 'bg-white border-emerald-200 text-slate-800'
-                        : isDarkMode
-                        ? 'bg-amber-950/35 border-amber-700/60 text-amber-100'
-                        : 'bg-amber-50 border-amber-300/80 text-slate-900'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1 text-[10px] font-black text-amber-700 dark:text-amber-400 mb-0.5">
-                      <MessageSquareText className="w-3 h-3 shrink-0" />
-                      <span>الملاحظة / المشكلة:</span>
-                    </div>
-                    {issue.issueNote}
-                  </div>
-
-                  {/* Footer Meta & Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-                    <div className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 space-y-0.5 min-w-0">
-                      <div className="truncate">
-                        أُضيفت بواسطة: <span className="text-slate-800 dark:text-slate-200 font-black">{issue.createdBy}</span>
-                        <span className="mx-1 opacity-50">•</span>
-                        <span>{issue.createdByRole === 'admin' ? 'أدمن' : 'مدخل بيانات'}</span>
-                      </div>
-                      <div className="flex items-center gap-1 font-mono" dir="ltr">
-                        <Clock className="w-2.5 h-2.5 shrink-0" />
-                        <span>{formatEnglishDateTime(issue.createdAt, issue.dateString)}</span>
-                      </div>
-                      {isResolved && issue.resolvedBy && (
-                        <div className="text-emerald-600 dark:text-emerald-400">
-                          حُلّت بواسطة: {issue.resolvedBy}
-                        </div>
                       )}
                     </div>
-
                     <div className="flex items-center gap-1 shrink-0">
+                      <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black border whitespace-nowrap ${statusBadgeClass}`}>
+                        تم الحل ✓
+                      </span>
+                      <ChevronDown className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
+                    </div>
+                  </button>
+                ) : (
+                  <div className="p-2.5 sm:p-3.5 space-y-2">
+                    {/* Top Row: Code + Name + Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-mono text-[10.5px] font-black tabular-nums shrink-0">
+                            <Hash className="w-2.5 h-2.5" />
+                            <span>{issue.customerCode}</span>
+                          </span>
+                          <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug break-words">
+                            {issue.customerName}
+                          </h4>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9.5px] font-black border whitespace-nowrap ${statusBadgeClass}`}
+                        >
+                          {statusLabel}
+                        </span>
+                        {isResolved && (
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandResolved(issue.id)}
+                            className="p-0.5 rounded-md text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
+                            title="طي البطاقة"
+                            aria-label="طي البطاقة"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Route Info Grid: Path, Delegate, Address */}
+                    <div
+                      className={`p-2 rounded-xl border text-[11px] font-bold space-y-1 ${
+                        isDarkMode
+                          ? 'bg-slate-800/70 border-slate-700/80 text-slate-200'
+                          : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                      }`}
+                    >
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <RouteIcon className="w-3 h-3 text-indigo-500 shrink-0" />
+                          <span className="text-slate-400 text-[10px]">المسار:</span>
+                          <span className="font-black text-slate-900 dark:text-white truncate">
+                            {issue.path}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <User className="w-3 h-3 text-teal-500 shrink-0" />
+                          <span className="text-slate-400 text-[10px]">المندوب:</span>
+                          <span className="font-black text-slate-900 dark:text-white truncate">
+                            {issue.delegateName}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-1">
+                        <MapPin className="w-3 h-3 text-rose-500 shrink-0 mt-0.5" />
+                        <span className="leading-snug break-words">{issue.customerAddress}</span>
+                      </div>
+                    </div>
+
+                    {/* Highlighted Issue Note */}
+                    <div
+                      className={`p-2.5 rounded-xl border text-[11.5px] sm:text-xs font-bold leading-relaxed whitespace-pre-wrap break-words ${
+                        isResolved
+                          ? isDarkMode
+                            ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-100'
+                            : 'bg-white border-emerald-200 text-slate-800'
+                          : isJiraSent
+                          ? isDarkMode
+                            ? 'bg-blue-950/30 border-blue-800/50 text-blue-100'
+                            : 'bg-blue-50/70 border-blue-200 text-slate-900'
+                          : isDarkMode
+                          ? 'bg-amber-950/35 border-amber-700/60 text-amber-100'
+                          : 'bg-amber-50 border-amber-300/80 text-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 text-[10px] font-black text-amber-700 dark:text-amber-400 mb-0.5">
+                        <MessageSquareText className="w-3 h-3 shrink-0" />
+                        <span>الملاحظة / المشكلة:</span>
+                      </div>
+                      {issue.issueNote}
+                    </div>
+
+                    {/* 3 Status Action Buttons */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
                       <button
                         type="button"
                         disabled={isUpdating}
-                        onClick={() => handleToggleStatus(issue)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-black cursor-pointer transition-colors disabled:opacity-60 ${
-                          isResolved
-                            ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-400/50'
-                            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                        onClick={() => handleChangeStatus(issue, 'open')}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                          isInReview
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
+                            : isDarkMode
+                            ? 'bg-slate-800/80 text-amber-300 border-slate-700 hover:bg-amber-500/20'
+                            : 'bg-white text-amber-800 border-slate-200 hover:bg-amber-50'
                         }`}
                       >
-                        {isUpdating ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : isResolved ? (
-                          <RotateCcw className="w-3 h-3" />
+                        {isUpdating && isInReview ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                         ) : (
-                          <CheckCircle2 className="w-3 h-3" />
+                          <Clock className="w-3 h-3 shrink-0" />
                         )}
-                        <span>{isResolved ? 'إعادة فتح' : 'تم الحل'}</span>
+                        <span>قيد المراجعة</span>
                       </button>
+
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() => handleChangeStatus(issue, 'jira_sent')}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                          isJiraSent
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                            : isDarkMode
+                            ? 'bg-slate-800/80 text-blue-300 border-slate-700 hover:bg-blue-500/20'
+                            : 'bg-white text-blue-700 border-slate-200 hover:bg-blue-50'
+                        }`}
+                      >
+                        {isUpdating && isJiraSent ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        ) : (
+                          <Send className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>تم ارسال جيرا</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() => handleChangeStatus(issue, 'resolved')}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[10.5px] font-black border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                          isResolved
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : isDarkMode
+                            ? 'bg-slate-800/80 text-emerald-300 border-slate-700 hover:bg-emerald-500/20'
+                            : 'bg-white text-emerald-700 border-slate-200 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {isUpdating && isResolved ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        ) : (
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>تم الحل</span>
+                      </button>
+                    </div>
+
+                    {/* Footer Meta & Delete */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <div className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 space-y-0.5 min-w-0">
+                        <div className="truncate">
+                          أُضيفت بواسطة: <span className="text-slate-800 dark:text-slate-200 font-black">{issue.createdBy}</span>
+                          <span className="mx-1 opacity-50">•</span>
+                          <span>{issue.createdByRole === 'admin' ? 'أدمن' : 'مدخل بيانات'}</span>
+                        </div>
+                        <div className="flex items-center gap-1 font-mono" dir="ltr">
+                          <Clock className="w-2.5 h-2.5 shrink-0" />
+                          <span>{formatEnglishDateTime(issue.createdAt, issue.dateString)}</span>
+                        </div>
+                        {isJiraSent && issue.jiraSentBy && (
+                          <div className="text-blue-600 dark:text-blue-400">
+                            أُرسلت جيرا بواسطة: {issue.jiraSentBy}
+                          </div>
+                        )}
+                        {isResolved && issue.resolvedBy && (
+                          <div className="text-emerald-600 dark:text-emerald-400">
+                            حُلّت بواسطة: {issue.resolvedBy}
+                          </div>
+                        )}
+                      </div>
 
                       {canDelete && (
                         confirmDeleteId === issue.id ? (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleDeleteIssue(issue)}
@@ -640,7 +825,7 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(issue.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer shrink-0"
                             title="حذف المشكلة"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -649,7 +834,7 @@ export const CustomerIssuesSection: React.FC<CustomerIssuesSectionProps> = React
                       )}
                     </div>
                   </div>
-                </div>
+                )}
               </div>
             );
           })}

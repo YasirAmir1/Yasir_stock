@@ -717,7 +717,7 @@ export interface ExpiredProductRequest {
   dateString: string;
 }
 
-export type CustomerIssueStatus = 'open' | 'resolved';
+export type CustomerIssueStatus = 'open' | 'jira_sent' | 'resolved';
 
 export interface CustomerIssue {
   id: string;
@@ -733,6 +733,8 @@ export interface CustomerIssue {
   createdByRole: 'admin' | 'dataEntry';
   createdAt: number;
   dateString: string;
+  jiraSentBy?: string;
+  jiraSentAt?: number;
   resolvedBy?: string;
   resolvedAt?: number;
 }
