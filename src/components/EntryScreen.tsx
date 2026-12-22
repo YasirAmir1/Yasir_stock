@@ -3731,9 +3731,17 @@ export const EntryScreen: React.FC = () => {
                       </div>
 
                       {/* Row 2: Single Unified Compact Action Strip + Retail Discount Selector */}
-                      <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/60">
+                      <div
+                        className={`flex ${
+                          activePreviewDiscountPct > 0 ? 'flex-col sm:flex-row sm:items-center' : 'flex-row items-center'
+                        } justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/60`}
+                      >
                         {/* Action Buttons */}
-                        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+                        <div
+                          className={`flex items-center ${
+                            activePreviewDiscountPct > 0 ? 'justify-between sm:justify-start' : 'justify-start'
+                          } gap-1 sm:gap-1.5 min-w-0`}
+                        >
                           {invoicePhone && (
                             <a
                               href={`tel:${invoicePhone}`}
@@ -3850,34 +3858,17 @@ export const EntryScreen: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Retail Discount Preview Selector (Right-sized & flush end) */}
+                        {/* Retail Discount Preview Selector (Balanced full-width row on mobile when active, flush end on desktop) */}
                         {isEligibleForRetailDiscountPreview && (
-                          <div className="inline-flex items-center gap-1 shrink-0 print:hidden">
-                            {activePreviewDiscountPct > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPreviewDiscountByInvoice((prev) => {
-                                    const next = { ...prev };
-                                    delete next[customerName];
-                                    return next;
-                                  })
-                                }
-                                className={`w-8 h-8 rounded-lg border transition-colors cursor-pointer flex items-center justify-center shrink-0 active:scale-95 ${
-                                  isDarkMode
-                                    ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                                }`}
-                                title="إرجاع الأسعار إلى الطبيعي"
-                                aria-label="إرجاع للطبيعي"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                          <div
+                            className={`flex items-center gap-1.5 shrink-0 print:hidden ${
+                              activePreviewDiscountPct > 0 ? 'w-full sm:w-auto' : 'w-auto'
+                            }`}
+                          >
                             <div
-                              className={`inline-flex items-center gap-0.5 h-8 px-1.5 sm:px-2 rounded-lg border text-[11px] font-black transition-colors ${
+                              className={`inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg border text-[11px] font-black transition-colors ${
                                 activePreviewDiscountPct > 0
-                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  ? 'flex-1 sm:flex-none bg-emerald-600 text-white border-emerald-600'
                                   : isDarkMode
                                   ? 'bg-slate-900 text-emerald-300 border-emerald-700/70 hover:bg-emerald-950/60'
                                   : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
@@ -3903,7 +3894,7 @@ export const EntryScreen: React.FC = () => {
                                     return next;
                                   });
                                 }}
-                                className="bg-transparent outline-none font-black cursor-pointer text-[10.5px] sm:text-[11px] tabular-nums"
+                                className="bg-transparent outline-none font-black cursor-pointer text-[11px] tabular-nums"
                                 aria-label="اختيار نسبة خصم للمعاينة"
                               >
                                 <option value={0} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
@@ -3920,6 +3911,43 @@ export const EntryScreen: React.FC = () => {
                                 ))}
                               </select>
                             </div>
+                            {activePreviewDiscountPct > 0 && (
+                              <>
+                                <a
+                                  href={`https://wa.me/?text=${encodeURIComponent(
+                                    `طلب خصم فاتورة\nاسم المندوب: ${entries[0]?.delegateName || currentUser?.name || 'غير محدد'}\nاسم الزبون: ${customerDisplayName}\nكود الزبون: ${entries[0]?.customerCode || 'بدون كود'}\nمبلغ الفاتورة: ${formatPriceValue(totalInvoiceAmount)} د.ع\nنسبة الخصم: ${activePreviewDiscountPct}%\nالمبلغ بعد الخصم: ${formatPriceValue(displayedInvoiceTotal)} د.ع`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg bg-[#25D366] hover:bg-[#1fb858] text-white text-[11px] font-black transition-colors whitespace-nowrap shrink-0 active:scale-95"
+                                  title="ارسال لرأفت عبر واتساب"
+                                  aria-label="ارسال لرأفت عبر واتساب"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>ارسال لرأفت</span>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewDiscountByInvoice((prev) => {
+                                      const next = { ...prev };
+                                      delete next[customerName];
+                                      return next;
+                                    })
+                                  }
+                                  className={`w-8 h-8 rounded-lg border transition-colors cursor-pointer flex items-center justify-center shrink-0 active:scale-95 ${
+                                    isDarkMode
+                                      ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700'
+                                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                                  }`}
+                                  title="إرجاع الأسعار إلى الطبيعي"
+                                  aria-label="إرجاع للطبيعي"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
@@ -4002,15 +4030,15 @@ export const EntryScreen: React.FC = () => {
 
                     {/* Slim 1-Line Temporary Retail Discount Preview Strip */}
                     {activePreviewDiscountPct > 0 && (
-                      <div className="px-3 py-1 bg-emerald-50/90 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800/80 flex items-center justify-between gap-2 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200 print:hidden">
-                        <span className="flex items-center gap-1.5 min-w-0 truncate">
-                          <Percent className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span className="truncate">
-                            معاينة خصم {activePreviewDiscountPct}% (الفرق{' '}
+                      <div className="px-3 py-1.5 sm:py-1 bg-emerald-50/90 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800/80 flex items-center justify-between gap-2 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200 print:hidden">
+                        <span className="flex items-start sm:items-center gap-1.5 min-w-0 leading-snug">
+                          <Percent className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+                          <span className="whitespace-normal break-words sm:truncate">
+                            مبلغ الخصم من الفاتورة ({' '}
                             <span className="font-mono tabular-nums font-black">
                               {formatPriceValue(Math.max(0, totalInvoiceAmount - displayedInvoiceTotal))}
                             </span>{' '}
-                            د.ع · الأصل محفوظ)
+                            د.ع)
                           </span>
                         </span>
                         <button
