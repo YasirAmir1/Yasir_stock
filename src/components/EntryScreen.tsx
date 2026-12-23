@@ -375,6 +375,26 @@ export const EntryScreen: React.FC = () => {
   const [isSavingRetailDiscountCfg, setIsSavingRetailDiscountCfg] = useState<boolean>(false);
   // Temporary local-only discount preview selection per invoice card (never persists or modifies real invoice data)
   const [previewDiscountByInvoice, setPreviewDiscountByInvoice] = useState<Record<string, number>>({});
+  const [discountPickerModalData, setDiscountPickerModalData] = useState<{
+    invoiceKey: string;
+    totalInvoiceAmount: number;
+    percents: number[];
+    activePct: number;
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!discountPickerModalData) return;
+    const handleClose = () => setDiscountPickerModalData(null);
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    return () => {
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+    };
+  }, [discountPickerModalData]);
 
   useEffect(() => {
     const unsub = safeOnSnapshot(
@@ -594,6 +614,16 @@ export const EntryScreen: React.FC = () => {
     count: number;
     customerName?: string;
     context?: 'new' | 'edit' | 'deleteItem';
+  } | null>(null);
+  const [discountEligibleAlertData, setDiscountEligibleAlertData] = useState<{
+    customerName: string;
+    customerCode: string;
+    customerAddress: string;
+    delegateName: string;
+    invoiceTotal: number;
+    itemCount: number;
+    discountPercents: number[];
+    rangeHint: string;
   } | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState<{
     isOpen: boolean;
@@ -1757,6 +1787,83 @@ export const EntryScreen: React.FC = () => {
     }
 
     setErrorMessage(null);
+
+    // Notify delegate if the saved retail invoice qualifies for (or crosses) a discount tier
+    if (invoicePriceMode === 'retail' && retailDiscountTiers.length > 0) {
+      const todayKey = new Date().toISOString().split('T')[0];
+      const normCode = String(customerCode || '').trim();
+      const normName = trimmedCustomerName.toLowerCase();
+
+      const existingRetailForCustomer = safeSavedEntries.filter((e) => {
+        if (e.isGift || e.status === 'cancelled') return false;
+        const isWholesale = Boolean(
+          e.priceMode === 'wholesale' ||
+          (e.priceMode as unknown as string) === 'جملة' ||
+          e.customerType === 'جملة'
+        );
+        if (isWholesale) return false;
+        const isToday = e.dateString === todayKey || !e.dateString;
+        const matchCust =
+          (normCode && e.customerCode && String(e.customerCode).trim() === normCode) ||
+          (e.customerName && e.customerName.trim().toLowerCase() === normName);
+        return isToday && matchCust;
+      });
+
+      const existingRetailTotal = existingRetailForCustomer.reduce((sum, e) => {
+        const prod = productsList.find((p) => p.productName === e.productName);
+        const price = getEffectiveEntryUnitPrice(e, prod, 'retail');
+        return sum + price * (Number(e.quantity) || 0);
+      }, 0);
+
+      const newRetailItems = itemsToSave.filter((e) => !e.isGift);
+      const newRetailTotal = newRetailItems.reduce((sum, e) => {
+        const prod = productsList.find((p) => p.productName === e.productName);
+        const price = getEffectiveEntryUnitPrice(e, prod, 'retail');
+        return sum + price * (Number(e.quantity) || 0);
+      }, 0);
+
+      const combinedRetailTotal = Math.round(existingRetailTotal + newRetailTotal);
+      const matchingTiers = retailDiscountTiers.filter(
+        (t) =>
+          t.discountPercents.length > 0 &&
+          combinedRetailTotal >= t.minAmount &&
+          (t.maxAmount === null || combinedRetailTotal <= t.maxAmount)
+      );
+      const eligiblePercents = Array.from(
+        new Set<number>(matchingTiers.flatMap((t) => t.discountPercents))
+      ).sort((a, b) => a - b);
+
+      if (eligiblePercents.length > 0) {
+        const uniqueItemsCount = new Set([
+          ...existingRetailForCustomer.map((e) => e.productName),
+          ...newRetailItems.map((e) => e.productName),
+        ]).size;
+        const rangeHint = matchingTiers
+          .map((t) => formatTierRangeLabel(t.minAmount, t.maxAmount))
+          .join(' | ');
+        const resolvedDelegateName = activeDelegateName || currentUser?.name || 'غير محدد';
+        const resolvedCode = normCode || 'بدون كود';
+        const resolvedAddress = String(customerAddress || '').trim() || 'غير محدد';
+
+        setDiscountEligibleAlertData({
+          customerName: trimmedCustomerName,
+          customerCode: resolvedCode,
+          customerAddress: resolvedAddress,
+          delegateName: resolvedDelegateName,
+          invoiceTotal: combinedRetailTotal,
+          itemCount: uniqueItemsCount,
+          discountPercents: eligiblePercents,
+          rangeHint,
+        });
+
+        addToast?.({
+          type: 'info',
+          title: `تنبيه خصم للزبون: ${trimmedCustomerName}`,
+          message: `مبلغ الفاتورة (${formatWithCommas(combinedRetailTotal, true)} د.ع) يستحق خصماً بنسبة (${eligiblePercents.join('%, ')}%).`,
+          delegateName: resolvedDelegateName,
+        });
+      }
+    }
 
     setGridRows(
       Array.from({ length: 6 }, (_, i) => ({
@@ -3865,52 +3972,57 @@ export const EntryScreen: React.FC = () => {
                               activePreviewDiscountPct > 0 ? 'w-full sm:w-auto' : 'w-auto'
                             }`}
                           >
-                            <div
-                              className={`inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg border text-[11px] font-black transition-colors ${
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (discountPickerModalData?.invoiceKey === customerName) {
+                                  setDiscountPickerModalData(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const menuWidth = Math.min(248, Math.max(200, window.innerWidth - 16));
+                                const clampedLeft = Math.min(
+                                  Math.max(8, rect.left),
+                                  window.innerWidth - menuWidth - 8
+                                );
+                                const estimatedHeight = Math.min(
+                                  window.innerHeight * 0.6,
+                                  48 + applicableDiscountPercents.length * 50 + (activePreviewDiscountPct > 0 ? 40 : 0)
+                                );
+                                const openAbove = rect.bottom + 6 + estimatedHeight > window.innerHeight - 10 && rect.top > estimatedHeight + 12;
+                                const top = openAbove
+                                  ? Math.max(8, rect.top - estimatedHeight - 6)
+                                  : rect.bottom + 6;
+                                setDiscountPickerModalData({
+                                  invoiceKey: customerName,
+                                  totalInvoiceAmount,
+                                  percents: applicableDiscountPercents,
+                                  activePct: activePreviewDiscountPct,
+                                  top,
+                                  left: clampedLeft,
+                                  width: menuWidth,
+                                });
+                              }}
+                              className={`inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-black transition-colors cursor-pointer discount-btn-float-pulse ${
                                 activePreviewDiscountPct > 0
-                                  ? 'flex-1 sm:flex-none bg-emerald-600 text-white border-emerald-600'
-                                  : isDarkMode
-                                  ? 'bg-slate-900 text-emerald-300 border-emerald-700/70 hover:bg-emerald-950/60'
-                                  : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                                  ? 'flex-1 sm:flex-none bg-gradient-to-l from-red-500 to-rose-400 hover:from-red-600 hover:to-rose-500 text-white border-rose-200'
+                                  : 'bg-gradient-to-l from-red-400 to-rose-400 hover:from-red-500 hover:to-rose-500 text-white border-rose-200'
                               }`}
-                              title={
-                                applicableRangeHint
-                                  ? `معاينة خصم مؤقتة للفاتورة المفرد (ضمن السقف: ${applicableRangeHint} د.ع)`
-                                  : 'معاينة خصم مؤقتة للفاتورة المفرد حسب السقف المؤهل'
-                              }
+                              title="اختيار نسبة خصم للفاتورة"
+                              aria-label="فتح قائمة نسب الخصم"
+                              aria-expanded={discountPickerModalData?.invoiceKey === customerName}
                             >
-                              <Percent className="w-3 h-3 shrink-0" />
-                              <select
-                                value={activePreviewDiscountPct}
-                                onChange={(e) => {
-                                  const pct = Number(e.target.value) || 0;
-                                  setPreviewDiscountByInvoice((prev) => {
-                                    const next = { ...prev };
-                                    if (pct <= 0) {
-                                      delete next[customerName];
-                                    } else {
-                                      next[customerName] = pct;
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                className="bg-transparent outline-none font-black cursor-pointer text-[11px] tabular-nums"
-                                aria-label="اختيار نسبة خصم للمعاينة"
-                              >
-                                <option value={0} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                                  خصم
-                                </option>
-                                {applicableDiscountPercents.map((pct) => (
-                                  <option
-                                    key={pct}
-                                    value={pct}
-                                    className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                                  >
-                                    {pct}%
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
+                              <Percent className="w-3.5 h-3.5 shrink-0" />
+                              <span className="tabular-nums whitespace-nowrap">
+                                {activePreviewDiscountPct > 0 ? `خصم ${activePreviewDiscountPct}%` : 'خصم'}
+                              </span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 shrink-0 opacity-90 transition-transform duration-150 ${
+                                  discountPickerModalData?.invoiceKey === customerName ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
                             {activePreviewDiscountPct > 0 && (
                               <>
                                 <a
@@ -4063,8 +4175,19 @@ export const EntryScreen: React.FC = () => {
                         <thead>
                           <tr className="bg-[#1f4e78] text-white font-black">
                             {/* عمود ت: يستبدل بالإجراءات */}
-                            <th className="py-2 px-1 sm:px-2 text-center border border-slate-400/30 w-16 sm:w-20 lg:w-24">
-                              {showActionsColumn ? 'تعديل / حذف' : 'ت'}
+                            <th
+                              className={`py-1.5 sm:py-2 px-0.5 sm:px-1 text-center border border-slate-400/30 ${
+                                showActionsColumn ? 'w-[52px] sm:w-[76px]' : 'w-7 sm:w-9'
+                              }`}
+                            >
+                              {showActionsColumn ? (
+                                <>
+                                  <span className="sm:hidden text-[9px] leading-none whitespace-nowrap">إجراء</span>
+                                  <span className="hidden sm:inline whitespace-nowrap">تعديل / حذف</span>
+                                </>
+                              ) : (
+                                'ت'
+                              )}
                             </th>
                             <th className="py-2 px-1.5 sm:px-3 text-right border border-slate-400/30">اسم المنتج</th>
                             
@@ -4266,22 +4389,29 @@ export const EntryScreen: React.FC = () => {
                                     : 'bg-slate-50/70 hover:bg-blue-50/40'
                                 }`}
                               >
-                                {/* عمود ت المستبدل بالإجراءات: أزرار لمس واسعة للأجهزة اللوحية */}
-                                <td className="py-1.5 px-1 sm:px-2 text-center border-l border-slate-200 dark:border-slate-800">
+                                {/* عمود ت المستبدل بالإجراءات: شريط مصغّر مدمج لتوفير المساحة الطولية والعرضية */}
+                                <td className="py-1 px-0.5 sm:py-1.5 sm:px-1 text-center border-l border-slate-200 dark:border-slate-800 whitespace-nowrap">
                                   {showActionsColumn ? (
-                                    <div className="flex items-center justify-center gap-1.5 print:hidden">
+                                    <div
+                                      className={`inline-flex items-center rounded-md sm:rounded-lg border overflow-hidden divide-x divide-x-reverse shadow-2xs print:hidden ${
+                                        isDarkMode
+                                          ? 'border-slate-700 divide-slate-700 bg-slate-900'
+                                          : 'border-slate-300 divide-slate-200 bg-white'
+                                      }`}
+                                    >
                                       {/* زر القلم (تعديل) */}
                                       <button
                                         type="button"
                                         onClick={() => handleStartEdit(entry)}
-                                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg transition-colors flex items-center justify-center cursor-pointer active:scale-90 border ${
+                                        className={`w-6 h-6 sm:w-8 sm:h-8 transition-colors flex items-center justify-center cursor-pointer active:scale-90 ${
                                           isDarkMode
-                                            ? 'text-amber-400 hover:text-amber-300 bg-amber-950/30 hover:bg-amber-900/50 border-amber-800/60'
-                                            : 'text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border-amber-200'
+                                            ? 'text-amber-400 hover:text-amber-200 bg-amber-950/25 hover:bg-amber-900/50'
+                                            : 'text-amber-700 hover:text-amber-900 bg-amber-50/70 hover:bg-amber-100'
                                         }`}
                                         title="تعديل هذا الإدخال"
+                                        aria-label="تعديل هذا الإدخال"
                                       >
-                                        <Pencil className="w-4 h-4" />
+                                        <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                                       </button>
 
                                       {/* زر الحذف */}
@@ -4321,18 +4451,19 @@ export const EntryScreen: React.FC = () => {
                                             },
                                           });
                                         }}
-                                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg transition-colors flex items-center justify-center cursor-pointer active:scale-90 border ${
+                                        className={`w-6 h-6 sm:w-8 sm:h-8 transition-colors flex items-center justify-center cursor-pointer active:scale-90 ${
                                           isDarkMode
-                                            ? 'text-red-400 hover:text-red-300 bg-red-950/30 hover:bg-red-900/50 border-red-800/60'
-                                            : 'text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 border-red-200'
+                                            ? 'text-red-400 hover:text-red-200 bg-red-950/25 hover:bg-red-900/50'
+                                            : 'text-red-600 hover:text-red-800 bg-red-50/70 hover:bg-red-100'
                                         }`}
                                         title="حذف هذا السجل"
+                                        aria-label="حذف هذا السجل"
                                       >
-                                        <Trash2 className="w-4 h-4" />
+                                        <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                                       </button>
                                     </div>
                                   ) : (
-                                    <span className="font-mono text-slate-400 text-xs">{index + 1}</span>
+                                    <span className="font-mono text-slate-400 text-[10px] sm:text-xs">{index + 1}</span>
                                   )}
                                   <span className="hidden print:inline font-mono">{index + 1}</span>
                                 </td>
@@ -4612,6 +4743,235 @@ export const EntryScreen: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Discount Eligibility Alert Modal (After Saving Qualifying Retail Invoice) */}
+      {discountEligibleAlertData && (
+        <div
+          className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-[135] p-2.5 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setDiscountEligibleAlertData(null)}
+          dir="rtl"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-4 sm:p-6 shadow-2xl border-2 text-center space-y-3 sm:space-y-4 ${
+              isDarkMode
+                ? 'bg-slate-900 border-red-500/60 text-white'
+                : 'bg-white border-red-300 text-slate-900'
+            }`}
+          >
+            <div className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl bg-red-600 text-white flex items-center justify-center shadow-lg shadow-red-600/30">
+              <Percent className="w-6 h-6 sm:w-7 sm:h-7" />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-base sm:text-lg font-black text-red-600 dark:text-red-400">
+                تنبيه: هذا الزبون يستحق خصماً!
+              </h3>
+              <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                تم حفظ الفاتورة بنجاح وبلغت أو تجاوزت شرط الخصم المحدد لفواتير المفرد.
+              </p>
+            </div>
+
+            <div
+              className={`rounded-xl border p-3 sm:p-4 text-right text-xs sm:text-sm space-y-2 ${
+                isDarkMode
+                  ? 'bg-slate-800/80 border-slate-700'
+                  : 'bg-red-50/60 border-red-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-red-200/70 dark:border-slate-700">
+                <span className="font-bold text-slate-500 dark:text-slate-400">اسم الزبون:</span>
+                <span className="font-black text-slate-900 dark:text-white">
+                  {discountEligibleAlertData.customerName}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-500 dark:text-slate-400">كود الزبون:</span>
+                <span className="font-mono font-black text-slate-900 dark:text-white">
+                  {discountEligibleAlertData.customerCode}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-500 dark:text-slate-400">العنوان:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200 text-left break-words">
+                  {discountEligibleAlertData.customerAddress}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-500 dark:text-slate-400">المندوب:</span>
+                <span className="font-black text-slate-900 dark:text-white">
+                  {discountEligibleAlertData.delegateName}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-500 dark:text-slate-400">عدد الأصناف:</span>
+                <span className="font-black tabular-nums text-slate-900 dark:text-white">
+                  {discountEligibleAlertData.itemCount} أصناف
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-red-200/70 dark:border-slate-700">
+                <span className="font-bold text-slate-500 dark:text-slate-400">مبلغ الفاتورة الكلي:</span>
+                <span className="font-black tabular-nums text-emerald-700 dark:text-emerald-400 text-sm sm:text-base">
+                  {formatWithCommas(discountEligibleAlertData.invoiceTotal, true)} د.ع
+                </span>
+              </div>
+              {discountEligibleAlertData.rangeHint && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-500 dark:text-slate-400">السقف المؤهل:</span>
+                  <span className="font-black tabular-nums text-slate-800 dark:text-slate-200">
+                    {discountEligibleAlertData.rangeHint} د.ع
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-500 dark:text-slate-400">نسب الخصم المتاحة:</span>
+                <span className="font-black tabular-nums text-red-600 dark:text-red-400">
+                  {discountEligibleAlertData.discountPercents.map((p) => `${p}%`).join(' ، ')}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
+              يمكنك الآن الضغط على زر <span className="font-black text-red-600 dark:text-red-400">«خصم»</span> الأحمر في أعلى الفاتورة لاختيار النسبة وإرسال الطلب لرأفت عبر واتساب.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setDiscountEligibleAlertData(null)}
+              className="w-full min-h-[44px] py-2.5 px-4 bg-red-600 hover:bg-red-500 text-white rounded-xl font-black text-xs sm:text-sm shadow-lg transition-all active:scale-95 cursor-pointer"
+            >
+              حسناً، فهمت
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Discount Dropdown Menu anchored beneath the 'خصم' button */}
+      {discountPickerModalData && (
+        <>
+          <div
+            className="fixed inset-0 z-[139]"
+            onClick={() => setDiscountPickerModalData(null)}
+          />
+          <div
+            dir="rtl"
+            style={{
+              top: `${discountPickerModalData.top}px`,
+              left: `${discountPickerModalData.left}px`,
+              width: `${discountPickerModalData.width}px`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className={`fixed z-[140] rounded-xl border shadow-2xl overflow-hidden max-h-[60vh] flex flex-col animate-in fade-in zoom-in-95 duration-100 ${
+              isDarkMode
+                ? 'bg-slate-900 border-slate-700 text-white'
+                : 'bg-white border-rose-200 text-slate-900'
+            }`}
+          >
+            {/* Compact Dropdown Header */}
+            <div
+              className={`px-3 py-2 border-b flex items-center justify-between gap-2 text-[11px] ${
+                isDarkMode
+                  ? 'bg-slate-950/90 border-slate-800'
+                  : 'bg-rose-50/80 border-rose-100'
+              }`}
+            >
+              <span className="font-black text-rose-600 dark:text-rose-400">
+                اختر نسبة الخصم
+              </span>
+              <span className="font-bold tabular-nums text-slate-500 dark:text-slate-400 text-[10.5px]">
+                {formatWithCommas(Math.round(discountPickerModalData.totalInvoiceAmount), true)} د.ع
+              </span>
+            </div>
+
+            {/* Dropdown Items */}
+            <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {discountPickerModalData.percents.map((pct) => {
+                const isSelected = discountPickerModalData.activePct === pct;
+                const afterTotal = Math.max(
+                  0,
+                  Math.round(discountPickerModalData.totalInvoiceAmount * (1 - pct / 100))
+                );
+                const savedAmount = Math.max(
+                  0,
+                  Math.round(discountPickerModalData.totalInvoiceAmount - afterTotal)
+                );
+
+                return (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => {
+                      setPreviewDiscountByInvoice((prev) => ({
+                        ...prev,
+                        [discountPickerModalData.invoiceKey]: pct,
+                      }));
+                      setDiscountPickerModalData(null);
+                    }}
+                    className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-right transition-colors cursor-pointer ${
+                      isSelected
+                        ? isDarkMode
+                          ? 'bg-rose-950/50 text-white'
+                          : 'bg-rose-50 text-slate-900'
+                        : isDarkMode
+                        ? 'hover:bg-slate-800/80 text-slate-100'
+                        : 'hover:bg-slate-50 text-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`min-w-[2.9rem] py-1 px-1.5 rounded-lg text-center font-black text-xs tabular-nums shrink-0 ${
+                          isSelected
+                            ? 'bg-gradient-to-l from-red-500 to-rose-400 text-white shadow-2xs'
+                            : isDarkMode
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : 'bg-rose-100 text-red-600'
+                        }`}
+                      >
+                        {pct}%
+                      </span>
+                      <div className="min-w-0 leading-tight space-y-0.5">
+                        <div className="text-[11.5px] font-black tabular-nums">
+                          {formatWithCommas(afterTotal, true)} د.ع
+                        </div>
+                        <div className="text-[10px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          خصم {formatWithCommas(savedAmount, true)} د.ع
+                        </div>
+                      </div>
+                    </div>
+
+                    {isSelected && (
+                      <Check className="w-4 h-4 text-rose-500 shrink-0 stroke-[3]" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Optional Reset Row */}
+            {discountPickerModalData.activePct > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewDiscountByInvoice((prev) => {
+                    const next = { ...prev };
+                    delete next[discountPickerModalData.invoiceKey];
+                    return next;
+                  });
+                  setDiscountPickerModalData(null);
+                }}
+                className={`w-full px-3 py-2 border-t text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  isDarkMode
+                    ? 'bg-slate-950/60 border-slate-800 text-rose-300 hover:bg-slate-800'
+                    : 'bg-slate-50 border-slate-200 text-rose-600 hover:bg-rose-50'
+                }`}
+              >
+                <RotateCcw className="w-3 h-3 shrink-0" />
+                <span>إلغاء الخصم</span>
+              </button>
+            )}
+          </div>
+        </>
       )}
 
       {/* Custom Export Modal */}

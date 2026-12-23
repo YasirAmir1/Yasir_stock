@@ -124,3 +124,22 @@
   animation: rep-pulse-ring 1.25s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
 
+@keyframes discount-float-pulse {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 2px 10px rgba(244, 63, 94, 0.45), 0 0 0 0 rgba(251, 113, 133, 0.55);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.04);
+    box-shadow: 0 7px 18px rgba(244, 63, 94, 0.6), 0 0 0 6px rgba(251, 113, 133, 0);
+  }
+}
+
+.discount-btn-float-pulse {
+  animation: discount-float-pulse 1.9s ease-in-out infinite;
+}
+
+.discount-btn-float-pulse:hover,
+.discount-btn-float-pulse:focus-within {
+  animation-play-state: paused;
+}
