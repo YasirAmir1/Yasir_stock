@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DailySalesCompletionBar } from './DailySalesCompletionBar';
 import { PullToRefresh } from './PullToRefresh';
-import { useSales, getFixedDelegatePhone } from '../context/SalesContext';
+import { useSales, getFixedDelegatePhone, isExcludedReportDelegate } from '../context/SalesContext';
 import { db, storage } from '../lib/firebase';
 import { collection, doc, setDoc, writeBatch, query, where } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -687,7 +687,9 @@ export const Report11Screen: React.FC = () => {
   const printRef = useRef<HTMLDivElement>(null);
   const allSalesTableRef = useRef<HTMLDivElement>(null);
   const totalDelegatesSummaryRef = useRef<HTMLDivElement>(null);
+  const retailWholesaleSummaryRef = useRef<HTMLDivElement>(null);
   const [isSendingTotalDelegatesWhatsApp, setIsSendingTotalDelegatesWhatsApp] = useState(false);
+  const [isSendingRetailWholesaleWhatsApp, setIsSendingRetailWholesaleWhatsApp] = useState(false);
   const [reportShareModalData, setReportShareModalData] = useState<{
     imageUrl: string;
     previewUrl: string;
@@ -766,6 +768,7 @@ export const Report11Screen: React.FC = () => {
     currentUser?.name === 'الأدمن'
   );
   const isStrictAdmin = Boolean(isAdmin && !isDataEntry && !isRafatJamal);
+  const isAdminOrDataEntryReport = Boolean((isAdmin || isDataEntry) && currentUser?.role !== 'delegate');
 
   const formatWhatsAppPhoneInput = (phone: string): string => {
     if (!phone) return '';
@@ -950,6 +953,149 @@ export const Report11Screen: React.FC = () => {
       });
     } finally {
       setIsSendingTotalDelegatesWhatsApp(false);
+    }
+  };
+
+  // Download & share "ملخص مبيعات المفرد والجملة (اليوم الحالي)" as PNG image + WhatsApp modal (Admin & Data Entry Only)
+  const handleDownloadAndShareRetailWholesaleImage = async () => {
+    if (!isAdminOrDataEntryReport || !retailWholesaleSummaryRef.current || isSendingRetailWholesaleWhatsApp) return;
+
+    setIsSendingRetailWholesaleWhatsApp(true);
+    setUserMessage('جاري تحميل صورة تقرير المفرد والجملة وتجهيزها للإرسال إلى واتساب... 📸');
+
+    try {
+      const targetEl = retailWholesaleSummaryRef.current;
+
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 60)));
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await Promise.race([
+          document.fonts.ready,
+          new Promise((resolve) => setTimeout(resolve, 350)),
+        ]);
+      }
+
+      const captureWidth = Math.max(targetEl.scrollWidth, 1020);
+      const canvas = await html2canvas(targetEl, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: isDarkMode ? '#0f172a' : '#ffffff',
+        logging: false,
+        windowWidth: captureWidth,
+        onclone: (_clonedDoc, clonedEl) => {
+          clonedEl.querySelectorAll('[data-no-capture="true"]').forEach((node) => {
+            (node as HTMLElement).style.display = 'none';
+          });
+          clonedEl.querySelectorAll('[data-split-report="true"]').forEach((node) => {
+            const gridEl = node as HTMLElement;
+            gridEl.style.display = 'grid';
+            gridEl.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+          });
+          clonedEl.style.width = `${captureWidth}px`;
+          clonedEl.style.minWidth = `${captureWidth}px`;
+          clonedEl.style.maxWidth = 'none';
+          clonedEl.style.direction = 'rtl';
+          clonedEl.querySelectorAll('.overflow-x-auto').forEach((wrapper) => {
+            (wrapper as HTMLElement).style.overflow = 'visible';
+          });
+        },
+      });
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+
+      if (!blob) {
+        throw new Error('Failed to generate retail/wholesale report image blob');
+      }
+
+      const previewUrl = canvas.toDataURL('image/png');
+      const fileName = `تقرير_المفرد_والجملة_والأصناف_${todayDateString}.png`;
+
+      // Immediately download the PNG image to the device
+      const dlLink = document.createElement('a');
+      dlLink.href = previewUrl;
+      dlLink.download = fileName;
+      document.body.appendChild(dlLink);
+      dlLink.click();
+      document.body.removeChild(dlLink);
+
+      const caption = [
+        `📊 تقرير المفرد والجملة ومبيعات الأصناف (اليوم الحالي) - ${todayDateString}`,
+        `🛍️ المفرد: وزن ${formatWithCommas(Math.round(totalRetailStats.weight), true)} كغم | ${formatWithCommas(totalRetailStats.amount, true)} د.ع | ${totalRetailStats.count} فاتورة`,
+        `📦 الجملة: وزن ${formatWithCommas(Math.round(totalWholesaleStats.weight), true)} كغم | ${formatWithCommas(totalWholesaleStats.amount, true)} د.ع | ${totalWholesaleStats.count} فاتورة`,
+      ].join('\n');
+
+      const createdAtLabel = new Date().toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Baghdad',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+
+      let publicImageUrl = '';
+
+      try {
+        const supaRes = await uploadReportImageToStorage(blob, `retail_wholesale_${todayDateString}`);
+        if (supaRes.success && supaRes.publicUrl) {
+          publicImageUrl = supaRes.publicUrl;
+        }
+      } catch (supaErr) {
+        console.warn('Supabase retail/wholesale report image upload fallback:', supaErr);
+      }
+
+      if (!publicImageUrl) {
+        try {
+          const snapKey = `retail_wholesale_${todayDateString}_${Date.now()}.png`;
+          const fbRef = storageRef(storage, `report_snapshots/${snapKey}`);
+          await uploadBytes(fbRef, blob, { contentType: 'image/png' });
+          publicImageUrl = await getDownloadURL(fbRef);
+        } catch (fbStorageErr) {
+          console.warn('Firebase Storage retail/wholesale report image upload fallback:', fbStorageErr);
+        }
+      }
+
+      if (!publicImageUrl) {
+        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const snapshotId = `rep_rw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        await setDoc(doc(db, 'report_snapshots', snapshotId), {
+          id: snapshotId,
+          title: 'تقرير مبيعات المفرد والجملة (اليوم الحالي)',
+          dateString: todayDateString,
+          imageDataUrl: jpegDataUrl,
+          createdAt: Date.now(),
+          createdBy: currentUser?.name || 'الأدمن',
+        });
+        const baseOrigin =
+          typeof window !== 'undefined' && window.location?.origin
+            ? window.location.origin
+            : '';
+        publicImageUrl = `${baseOrigin}/?reportSnapshot=${encodeURIComponent(snapshotId)}`;
+      }
+
+      setReportShareModalData({
+        imageUrl: publicImageUrl,
+        previewUrl,
+        fileName,
+        caption,
+        blob,
+        createdAtLabel,
+      });
+      setShareRecipientMode('picker');
+      setCopiedShareType(null);
+      setUserMessage('تم تحميل صورة التقرير وتجهيز رابط الإرسال إلى واتساب بنجاح 📥📲');
+    } catch (err) {
+      console.error('Error capturing retail/wholesale report image:', err);
+      setUserMessage('حدث خطأ أثناء تحميل صورة تقرير المفرد والجملة.');
+      addToast?.({
+        title: 'خطأ في تجهيز الصورة',
+        message: 'تعذر تحميل صورة التقرير، يرجى المحاولة مرة أخرى.',
+        type: 'info',
+        percentage: 0,
+        delegateName: currentUser?.name || (isStrictAdmin ? 'الأدمن' : 'مدخل البيانات'),
+      });
+    } finally {
+      setIsSendingRetailWholesaleWhatsApp(false);
     }
   };
 
@@ -1719,6 +1865,228 @@ export const Report11Screen: React.FC = () => {
       totalAllStats
     };
   }, [delegateNamesList, unifiedStats]);
+
+  // Daily sales breakdown for Dairy (الألبان) & Frozen (المجمدات) summary tables
+  const CRISPY_PRODUCT_CODES = useMemo(
+    () =>
+      new Set([
+        '30008437',
+        '30009380',
+        '30009364',
+        '30010574',
+        '30010576',
+        '30001206',
+        '30012224',
+        '30010575',
+        '30012777',
+        '30011631',
+        '30001209',
+        '30014667',
+        '30016589',
+        '30001116',
+        '30015410',
+        '30001117',
+        '30010047',
+        '30013582',
+        '30013578',
+      ]),
+    []
+  );
+
+  const BURGER_PRODUCT_CODES = useMemo(
+    () =>
+      new Set([
+        '30016296',
+        '30016297',
+        '30008384',
+        '30008385',
+        '30015281',
+        '30015280',
+        '30002294',
+        '30002322',
+        '30015799',
+      ]),
+    []
+  );
+
+  const dailyCategoryGroupsSummary = useMemo(() => {
+    const dairyOrder = ['جبن', 'دوغ', 'قشطة', 'حليب', 'لبن'] as const;
+    const frozenOrder = ['صوصج', 'مقرمش', 'جبن بيتزا', 'بركر', 'خضراوات مجمدة و فنكر'] as const;
+
+    const dairy: Record<(typeof dairyOrder)[number], { weight: number; amount: number }> = {
+      'جبن': { weight: 0, amount: 0 },
+      'دوغ': { weight: 0, amount: 0 },
+      'قشطة': { weight: 0, amount: 0 },
+      'حليب': { weight: 0, amount: 0 },
+      'لبن': { weight: 0, amount: 0 },
+    };
+
+    const frozen: Record<(typeof frozenOrder)[number], { weight: number; amount: number }> = {
+      'صوصج': { weight: 0, amount: 0 },
+      'مقرمش': { weight: 0, amount: 0 },
+      'جبن بيتزا': { weight: 0, amount: 0 },
+      'بركر': { weight: 0, amount: 0 },
+      'خضراوات مجمدة و فنكر': { weight: 0, amount: 0 },
+    };
+
+    salesPool.forEach((entry) => {
+      if (entry.dateString !== todayDateString) return;
+      if (entry.status === 'cancelled') return;
+      if (isExcludedReportDelegate(entry.delegateName)) return;
+
+      const cat = normalizeArabic(entry.categoryName || '');
+      const prod = normalizeArabic(entry.productName || '');
+      const combined = `${cat} ${prod}`;
+
+      const isRetail = entry.priceMode !== 'wholesale';
+      const normalizedEntryCode = parseArabicDigits(String(entry.productCode || ''))
+        .trim()
+        .replace(/\s+/g, '');
+      const matchedProd =
+        (normalizedEntryCode
+          ? productsList.find(
+              (p) =>
+                parseArabicDigits(String(p.productCode || ''))
+                  .trim()
+                  .replace(/\s+/g, '') === normalizedEntryCode
+            )
+          : undefined) ||
+        productsList.find((p) => p.productName === entry.productName);
+      const effectiveCode =
+        normalizedEntryCode ||
+        parseArabicDigits(String(matchedProd?.productCode || ''))
+          .trim()
+          .replace(/\s+/g, '');
+
+      const weight = Number(entry.totalWeightKg) || 0;
+      const amount = entry.isGift
+        ? 0
+        : (() => {
+            const unitPrice = getEffectiveEntryUnitPrice(
+              entry,
+              matchedProd,
+              isRetail ? 'retail' : 'wholesale'
+            );
+            return unitPrice * (Number(entry.quantity) || 0);
+          })();
+
+      // 1. Frozen items (مبيعات التجميد - مفرد فقط):
+      // Always return on Frozen matches so wholesale Frozen items never fall through to Dairy.
+
+      // 1a. Crispy (مقرمش) strictly by the 19 specified product codes (retail only)
+      if (effectiveCode && CRISPY_PRODUCT_CODES.has(effectiveCode)) {
+        if (isRetail) {
+          frozen['مقرمش'].weight += weight;
+          frozen['مقرمش'].amount += amount;
+        }
+        return;
+      }
+
+      // 1a-2. Burger (بركر) strictly by the 9 specified product codes (retail only)
+      if (effectiveCode && BURGER_PRODUCT_CODES.has(effectiveCode)) {
+        if (isRetail) {
+          frozen['بركر'].weight += weight;
+          frozen['بركر'].amount += amount;
+        }
+        return;
+      }
+
+      // 1b. Pizza cheese (جبن بيتزا) checked before generic Dairy cheese
+      if (
+        combined.includes('جبن بيتزا') ||
+        combined.includes('جبنه بيتزا') ||
+        combined.includes('موزاريلا') ||
+        (cat.includes('جبن بيتزا') && !combined.includes('جاهز'))
+      ) {
+        if (isRetail) {
+          frozen['جبن بيتزا'].weight += weight;
+          frozen['جبن بيتزا'].amount += amount;
+        }
+        return;
+      }
+
+      // 1c. Sausage (صوصج)
+      if (
+        combined.includes('صوصج') ||
+        combined.includes('سجق') ||
+        combined.includes('سوسج') ||
+        combined.includes('نقانق') ||
+        cat === 'صوصج'
+      ) {
+        if (isRetail) {
+          frozen['صوصج'].weight += weight;
+          frozen['صوصج'].amount += amount;
+        }
+        return;
+      }
+
+      // 1d. Burger (بركر) is counted strictly via BURGER_PRODUCT_CODES above.
+
+      // 1e. Frozen vegetables & fries (خضراوات مجمدة و فنكر)
+      if (
+        combined.includes('خضراوات') ||
+        combined.includes('خضروات') ||
+        combined.includes('خضار') ||
+        combined.includes('فنكر') ||
+        combined.includes('فنجر') ||
+        combined.includes('بطاطا') ||
+        combined.includes('بازلاء') ||
+        combined.includes('مجمدات')
+      ) {
+        if (isRetail) {
+          frozen['خضراوات مجمدة و فنكر'].weight += weight;
+          frozen['خضراوات مجمدة و فنكر'].amount += amount;
+        }
+        return;
+      }
+
+      // 2. Dairy items via existing Report 11 category matching
+      const matchedCat = matchSalesEntryToReport11Category(entry);
+      if (matchedCat === 'جبن ويلي' || matchedCat === 'جبن 1') {
+        dairy['جبن'].weight += weight;
+        dairy['جبن'].amount += amount;
+      } else if (matchedCat === 'دوغ') {
+        dairy['دوغ'].weight += weight;
+        dairy['دوغ'].amount += amount;
+      } else if (matchedCat === 'قشطة') {
+        dairy['قشطة'].weight += weight;
+        dairy['قشطة'].amount += amount;
+      } else if (matchedCat === 'حليب بطل' || matchedCat === 'حليب باكيت' || combined.includes('حليب')) {
+        dairy['حليب'].weight += weight;
+        dairy['حليب'].amount += amount;
+      } else if (matchedCat === 'لبن') {
+        dairy['لبن'].weight += weight;
+        dairy['لبن'].amount += amount;
+      }
+    });
+
+    const dairyRows = dairyOrder.map((label) => ({
+      label,
+      weight: dairy[label].weight,
+      amount: dairy[label].amount,
+    }));
+
+    const frozenRows = frozenOrder.map((label) => ({
+      label,
+      weight: frozen[label].weight,
+      amount: frozen[label].amount,
+    }));
+
+    const dairyTotalWeight = dairyRows.reduce((sum, r) => sum + r.weight, 0);
+    const dairyTotalAmount = dairyRows.reduce((sum, r) => sum + r.amount, 0);
+
+    const frozenTotalWeight = frozenRows.reduce((sum, r) => sum + r.weight, 0);
+    const frozenTotalAmount = frozenRows.reduce((sum, r) => sum + r.amount, 0);
+
+    return {
+      dairyRows,
+      dairyTotalWeight,
+      dairyTotalAmount,
+      frozenRows,
+      frozenTotalWeight,
+      frozenTotalAmount,
+    };
+  }, [salesPool, todayDateString, productsList, CRISPY_PRODUCT_CODES, BURGER_PRODUCT_CODES]);
 
   const todayDayName = useMemo(() => {
     try {
@@ -4319,6 +4687,347 @@ export const Report11Screen: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* 📊 3. تقرير المفرد والجملة + مبيعات الأصناف (الألبان والمجمدات) - للأدمن ومدخل البيانات فقط */}
+      {isAdminOrDataEntryReport && (
+        <div
+          ref={retailWholesaleSummaryRef}
+          className={`p-2.5 sm:p-5 rounded-2xl border shadow-xl space-y-4 ${
+            isDarkMode ? 'bg-slate-900 border-slate-700/80' : 'bg-white border-slate-200'
+          }`}
+          dir="rtl"
+        >
+          {/* Unified Header & Download/WhatsApp Action */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200 dark:border-slate-700/80">
+            <div className="space-y-0.5">
+              <h4 className="text-xs sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Receipt className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500 shrink-0" />
+                <span>تقرير مبيعات المفرد والجملة والأصناف (اليوم الحالي)</span>
+              </h4>
+              <p className="text-[10.5px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
+                {todayDayName ? `${todayDayName} • ` : ''}{todayDateString}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-no-capture="true"
+              disabled={isSendingRetailWholesaleWhatsApp}
+              onClick={handleDownloadAndShareRetailWholesaleImage}
+              className="w-full sm:w-auto px-3 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-[11px] sm:text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+              title="تحميل التقرير الحالي كصورة وإرساله إلى واتساب"
+            >
+              {isSendingRetailWholesaleWhatsApp ? (
+                <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 animate-spin" />
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                </>
+              )}
+              <span>
+                {isSendingRetailWholesaleWhatsApp
+                  ? 'جاري تجهيز الصورة...'
+                  : 'تحميل صورة التقرير وإرسالها للواتساب'}
+              </span>
+            </button>
+          </div>
+
+          {/* 2-Column Split Layout: Half 1 (Retail & Wholesale Totals) | Half 2 (Dairy & Frozen Categories) */}
+          <div data-split-report="true" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+            {/* Half 1: Retail & Wholesale Totals (without delegates) — vertical structured layout */}
+            <div className="flex flex-col justify-between gap-4 min-w-0">
+              {/* 3A. Retail Table (جدول مبيعات المفرد) */}
+              <div className="flex-1 flex flex-col justify-between overflow-hidden rounded-lg border border-black/80 shadow-xs bg-white">
+                <table className="w-full h-full table-fixed text-xs sm:text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-emerald-700 text-white">
+                      <th colSpan={2} className="py-2 px-3 border-b border-black/80">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-black text-xs sm:text-sm">
+                            <ShoppingBag className="w-4 h-4 shrink-0" />
+                            <span>جدول مبيعات المفرد</span>
+                          </span>
+                          <span className="text-[11px] font-bold opacity-95 tabular-nums">
+                            {todayDateString}
+                          </span>
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="bg-emerald-700 text-white font-black py-3 px-3 border-b border-l border-black/80 text-center">
+                        مبيعات المفرد وزن
+                      </td>
+                      <td className="bg-white text-slate-950 font-black py-3 px-3 border-b border-black/80 text-center tabular-nums text-sm sm:text-base whitespace-nowrap">
+                        {formatWithCommas(Math.round(totalRetailStats.weight), true)}{' '}
+                        <span className="text-[11px] font-bold text-slate-600">كغم</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-emerald-700 text-white font-black py-3 px-3 border-b border-l border-black/80 text-center">
+                        مبيعات المفرد ديناري
+                      </td>
+                      <td className="bg-emerald-50/70 text-emerald-900 font-black py-3 px-3 border-b border-black/80 text-center tabular-nums text-sm sm:text-base whitespace-nowrap">
+                        {formatWithCommas(totalRetailStats.amount, true)}{' '}
+                        <span className="text-[11px] font-bold text-emerald-700">د.ع</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-emerald-700 text-white font-black py-3 px-3 border-l border-black/80 text-center">
+                        عدد فواتير المفرد
+                      </td>
+                      <td
+                        className={`bg-white font-black py-3 px-3 text-center tabular-nums text-sm sm:text-base whitespace-nowrap ${
+                          totalRetailStats.count < 1 ? 'text-rose-600' : 'text-slate-950'
+                        }`}
+                      >
+                        {totalRetailStats.count}{' '}
+                        <span className="text-[11px] font-bold text-slate-500">فاتورة</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 3B. Wholesale Table (جدول مبيعات الجملة) */}
+              <div className="flex-1 flex flex-col justify-between overflow-hidden rounded-lg border border-black/80 shadow-xs bg-white">
+                <table className="w-full h-full table-fixed text-xs sm:text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-indigo-700 text-white">
+                      <th colSpan={2} className="py-2 px-3 border-b border-black/80">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-black text-xs sm:text-sm">
+                            <Package className="w-4 h-4 shrink-0" />
+                            <span>جدول مبيعات الجملة</span>
+                          </span>
+                          <span className="text-[11px] font-bold opacity-95 tabular-nums">
+                            {todayDateString}
+                          </span>
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="bg-indigo-700 text-white font-black py-3 px-3 border-b border-l border-black/80 text-center">
+                        مبيعات الجملة وزن
+                      </td>
+                      <td className="bg-white text-slate-950 font-black py-3 px-3 border-b border-black/80 text-center tabular-nums text-sm sm:text-base whitespace-nowrap">
+                        {formatWithCommas(Math.round(totalWholesaleStats.weight), true)}{' '}
+                        <span className="text-[11px] font-bold text-slate-600">كغم</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-indigo-700 text-white font-black py-3 px-3 border-b border-l border-black/80 text-center">
+                        مبيعات الجملة ديناري
+                      </td>
+                      <td className="bg-indigo-50/70 text-indigo-900 font-black py-3 px-3 border-b border-black/80 text-center tabular-nums text-sm sm:text-base whitespace-nowrap">
+                        {formatWithCommas(totalWholesaleStats.amount, true)}{' '}
+                        <span className="text-[11px] font-bold text-indigo-700">د.ع</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-indigo-700 text-white font-black py-3 px-3 border-l border-black/80 text-center">
+                        عدد فواتير الجملة
+                      </td>
+                      <td
+                        className={`bg-white font-black py-3 px-3 text-center tabular-nums text-sm sm:text-base whitespace-nowrap ${
+                          totalWholesaleStats.count < 1 ? 'text-rose-600' : 'text-slate-950'
+                        }`}
+                      >
+                        {totalWholesaleStats.count}{' '}
+                        <span className="text-[11px] font-bold text-slate-500">فاتورة</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 3C. Combined Total Table (مجموع الجدولين: المفرد + الجملة) */}
+              <div className="flex-1 flex flex-col justify-between overflow-hidden rounded-lg border border-black/80 shadow-xs bg-white">
+                <table className="w-full h-full table-fixed text-xs sm:text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-slate-800 text-white">
+                      <th colSpan={2} className="py-2 px-3 border-b border-black/80">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-black text-xs sm:text-sm">
+                            <Award className="w-4 h-4 text-amber-400 shrink-0" />
+                            <span>المجموع (المفرد + الجملة)</span>
+                          </span>
+                          <span className="text-[11px] font-bold opacity-95 tabular-nums">
+                            {todayDateString}
+                          </span>
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="bg-slate-800 text-white font-black py-2.5 px-3 border-b border-l border-black/80 text-center">
+                        إجمالي المبيعات وزن
+                      </td>
+                      <td className="bg-white text-slate-950 font-black py-2.5 px-3 border-b border-black/80 text-center tabular-nums text-sm sm:text-base whitespace-nowrap">
+                        {formatWithCommas(Math.round(totalAllStats.weight), true)}{' '}
+                        <span className="text-[11px] font-bold text-slate-600">كغم</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-slate-800 text-white font-black py-2.5 px-3 border-b border-l border-black/80 text-center">
+                        إجمالي المبيعات ديناري
+                      </td>
+                      <td className="bg-amber-50 text-amber-950 font-black py-2.5 px-3 border-b border-black/80 text-center tabular-nums text-sm sm:text-base whitespace-nowrap">
+                        {formatWithCommas(totalAllStats.amount, true)}{' '}
+                        <span className="text-[11px] font-bold text-amber-700">د.ع</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-slate-800 text-white font-black py-2.5 px-3 border-l border-black/80 text-center">
+                        إجمالي عدد الفواتير
+                      </td>
+                      <td
+                        className={`bg-white font-black py-2.5 px-3 text-center tabular-nums text-sm sm:text-base whitespace-nowrap ${
+                          totalAllStats.count < 1 ? 'text-rose-600' : 'text-slate-950'
+                        }`}
+                      >
+                        {totalAllStats.count}{' '}
+                        <span className="text-[11px] font-bold text-slate-500">فاتورة</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Half 2: Dairy (Gold) & Frozen (Blue) Category Sales Tables */}
+            <div className="space-y-4 min-w-0">
+              {/* Dairy Table (Gold / Amber) - مبيعات الاصناف */}
+              <div className="space-y-1.5">
+                <h5 className="text-xs sm:text-sm font-black text-[#9a6f00] dark:text-amber-300 flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 shrink-0" />
+                  <span>مبيعات الاصناف</span>
+                </h5>
+                <div className="overflow-x-auto rounded-lg border border-black/80 shadow-xs">
+                  <table className="w-full table-fixed text-xs sm:text-sm text-center border-collapse">
+                  <thead>
+                    <tr>
+                      <th
+                        rowSpan={2}
+                        className="w-[44%] bg-[#b8860b] text-white font-black py-2 px-2 border border-black/80 tabular-nums align-middle"
+                      >
+                        {todayDateString}
+                      </th>
+                      <th
+                        colSpan={2}
+                        className="bg-[#f5d76e] text-slate-950 font-black py-1.5 px-2 border border-black/80"
+                      >
+                        المبيعات
+                      </th>
+                    </tr>
+                    <tr>
+                      <th className="w-[28%] bg-[#f5d76e] text-slate-950 font-black py-1.5 px-2 border border-black/80">
+                        وزن
+                      </th>
+                      <th className="w-[28%] bg-[#f5d76e] text-slate-950 font-black py-1.5 px-2 border border-black/80">
+                        ديناري
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dailyCategoryGroupsSummary.dairyRows.map((row) => (
+                      <tr key={`dairy_${row.label}`}>
+                        <td className="bg-[#b8860b] text-white font-black py-1.5 px-2 border border-black/80">
+                          {row.label}
+                        </td>
+                        <td className="bg-white text-slate-950 font-black py-1.5 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                          {row.weight.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                        </td>
+                        <td className="bg-white text-slate-950 font-black py-1.5 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                          {formatWithCommas(Math.round(row.amount), true)}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-[#8a6500] text-white font-black">
+                      <td className="py-2 px-2 border border-black/80">
+                        المجموع
+                      </td>
+                      <td className="py-2 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                        {dailyCategoryGroupsSummary.dairyTotalWeight.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                      </td>
+                      <td className="py-2 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                        {formatWithCommas(Math.round(dailyCategoryGroupsSummary.dairyTotalAmount), true)}
+                      </td>
+                    </tr>
+                  </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Frozen Table (Blue) - مبيعات التجميد - مفرد */}
+              <div className="space-y-1.5">
+                <h5 className="text-xs sm:text-sm font-black text-[#2f5597] dark:text-blue-300 flex items-center gap-1.5">
+                  <Package className="w-4 h-4 shrink-0" />
+                  <span>مبيعات التجميد - مفرد</span>
+                </h5>
+                <div className="overflow-x-auto rounded-lg border border-black/80 shadow-xs">
+                <table className="w-full table-fixed text-xs sm:text-sm text-center border-collapse">
+                  <thead>
+                    <tr>
+                      <th
+                        rowSpan={2}
+                        className="w-[44%] bg-[#4472c4] text-white font-black py-2 px-2 border border-black/80 tabular-nums align-middle"
+                      >
+                        {todayDateString}
+                      </th>
+                      <th
+                        colSpan={2}
+                        className="bg-[#b4c6e7] text-slate-950 font-black py-1.5 px-2 border border-black/80"
+                      >
+                        المبيعات
+                      </th>
+                    </tr>
+                    <tr>
+                      <th className="w-[28%] bg-[#b4c6e7] text-slate-950 font-black py-1.5 px-2 border border-black/80">
+                        وزن
+                      </th>
+                      <th className="w-[28%] bg-[#b4c6e7] text-slate-950 font-black py-1.5 px-2 border border-black/80">
+                        ديناري
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dailyCategoryGroupsSummary.frozenRows.map((row) => (
+                      <tr key={`frozen_${row.label}`}>
+                        <td className="bg-[#4472c4] text-white font-black py-1.5 px-2 border border-black/80 leading-tight">
+                          {row.label}
+                        </td>
+                        <td className="bg-white text-slate-950 font-black py-1.5 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                          {row.weight.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                        </td>
+                        <td className="bg-white text-slate-950 font-black py-1.5 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                          {formatWithCommas(Math.round(row.amount), true)}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-[#0070c0] text-white font-black">
+                      <td className="py-2 px-2 border border-black/80">
+                        المجموع
+                      </td>
+                      <td className="py-2 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                        {dailyCategoryGroupsSummary.frozenTotalWeight.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                      </td>
+                      <td className="py-2 px-2 border border-black/80 tabular-nums whitespace-nowrap">
+                        {formatWithCommas(Math.round(dailyCategoryGroupsSummary.frozenTotalAmount), true)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delegate's Own Info Banner */}
       {!isAdmin && (
