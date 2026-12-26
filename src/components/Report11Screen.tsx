@@ -3680,7 +3680,7 @@ export const Report11Screen: React.FC = () => {
 
   // Render badge helper for achievement percentage
   // Requirement: Highlight in RED if < 75%, highlight in GREEN if > 120%
-  const renderPercentBadge = (pct: number) => {
+  const renderPercentBadge = (pct: number, showWarningIcon: boolean = true) => {
     const isUnder75 = pct < 75;
     const isOver120 = pct > 120;
 
@@ -3692,7 +3692,9 @@ export const Report11Screen: React.FC = () => {
       colorClass = isDarkMode
         ? 'bg-red-950/90 text-red-300 border-red-700/80 shadow-xs ring-1 ring-red-500/40'
         : 'bg-red-100 text-red-800 border-red-300 shadow-xs ring-1 ring-red-400/40';
-      icon = <AlertTriangle className="w-3 h-3 text-red-600 dark:text-red-400 shrink-0" />;
+      if (showWarningIcon) {
+        icon = <AlertTriangle className="w-3 h-3 text-red-600 dark:text-red-400 shrink-0" />;
+      }
     } else if (isOver120) {
       // Green for > 120%
       colorClass = isDarkMode
@@ -4592,7 +4594,7 @@ export const Report11Screen: React.FC = () => {
                       </td>
                       <td className="py-1.5 px-0.5 sm:px-2 whitespace-nowrap">
                         <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1.5 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[9px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
-                          {renderPercentBadge(item.pct)}
+                          {renderPercentBadge(item.pct, false)}
                         </span>
                       </td>
                       <td className="py-1.5 px-0.5 sm:px-2 font-bold tabular-nums whitespace-nowrap">
@@ -4649,7 +4651,7 @@ export const Report11Screen: React.FC = () => {
                   </td>
                   <td className="py-2 px-0.5 sm:px-2 whitespace-nowrap">
                     <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1.5 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[9px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
-                      {renderPercentBadge(branchDelegateDailyTotals.pct)}
+                      {renderPercentBadge(branchDelegateDailyTotals.pct, false)}
                     </span>
                   </td>
                   <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
@@ -5160,7 +5162,7 @@ export const Report11Screen: React.FC = () => {
                     </div>
                     <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white flex items-center justify-between">
                       <span>{formatWithCommas(Math.round(currentTable.totals.totalDailySales))} <span className="text-xs font-normal text-slate-400">كغم</span></span>
-                      {renderPercentBadge(currentTable.totals.totalDailyPct)}
+                      {renderPercentBadge(currentTable.totals.totalDailyPct, false)}
                     </div>
                     {currentTable.totals.totalDailyTarget > 0 && currentTable.totals.totalDailySales < currentTable.totals.totalDailyTarget ? (
                       <div className="flex items-center gap-1 text-[10px] font-black text-red-600 dark:text-red-400 pt-0.5">
@@ -5313,10 +5315,6 @@ export const Report11Screen: React.FC = () => {
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
               <span>أخضر: النسبة تتجاوز 120%</span>
-            </span>
-            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-500 inline-block" />
-              <span>أيقونة تحذيرية: لم يتم تحقيق التاركت اليومي</span>
             </span>
           </div>
         </div>
@@ -6824,7 +6822,7 @@ interface DelegateTableViewProps {
   isDarkMode: boolean;
   isAdmin: boolean;
   remainingDays: number;
-  renderPercentBadge: (pct: number) => React.ReactNode;
+  renderPercentBadge: (pct: number, showWarningIcon?: boolean) => React.ReactNode;
   onStartEdit: (delegateName: string, categoryName: string, field: 'monthlyTarget' | 'monthlySales', currentVal: number) => void;
   defaultLayoutMode?: 'cards' | 'table';
   supervisorTable?: {
@@ -7418,11 +7416,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                   }`}>
                     {Math.round(table.totals.totalDailyPct)}%
                   </span>
-                  {!isDailyTargetAchieved && table.totals.totalDailyTarget > 0 && (
-                    <span title="لم يتحقق التاركت اليومي الكلي">
-                      <AlertTriangle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-600 dark:text-red-400 shrink-0 animate-bounce" />
-                    </span>
-                  )}
                 </div>
                 <div className="w-full max-w-[90px] sm:max-w-[160px] h-1.5 sm:h-2.5 bg-[#dce4ec] dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
@@ -7676,7 +7669,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         : ''
                     }`}>
                       <div className="flex justify-center max-sm:[&_span]:px-1 max-sm:[&_span]:py-0 max-sm:[&_span]:text-[8.5px] max-sm:[&_span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
-                        {renderPercentBadge(row.dailyPct)}
+                        {renderPercentBadge(row.dailyPct, false)}
                       </div>
                     </td>
 
@@ -7763,12 +7756,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                     : ''
                 }`}>
                   <div className="flex items-center justify-center gap-0.5 sm:gap-1 max-sm:[&_span]:px-1 max-sm:[&_span]:py-0 max-sm:[&_span]:text-[8.5px] max-sm:[&_span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
-                    {renderPercentBadge(table.totals.totalDailyPct)}
-                    {!isDailyTargetAchieved && table.totals.totalDailyTarget > 0 && (
-                      <span title="لم يحقق التاركت اليومي الكلي" className="hidden sm:inline-flex">
-                        <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0 animate-bounce" />
-                      </span>
-                    )}
+                    {renderPercentBadge(table.totals.totalDailyPct, false)}
                   </div>
                 </td>
 
@@ -7830,7 +7818,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
 
               <div className="flex items-center gap-2 text-[11px] sm:text-xs font-black bg-indigo-50/80 dark:bg-indigo-950/50 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800">
                 <span className="text-slate-600 dark:text-slate-300">نسبة إنجاز المشرف اليومية:</span>
-                {renderPercentBadge(supervisorTable.totals.totalDailyPct)}
+                {renderPercentBadge(supervisorTable.totals.totalDailyPct, false)}
               </div>
             </div>
 
@@ -7979,11 +7967,6 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                                 </>
                               ) : '0'}
                             </span>
-                            {row.dailyTarget > 0 && row.dailySales < row.dailyTarget && (
-                              <span title={`لم يتحقق تاركت المشرف اليومي للصنف (متبقي ${Math.round(row.dailyTarget - row.dailySales)} كغم)`} className="hidden sm:inline-flex">
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0 inline" />
-                              </span>
-                            )}
                           </div>
                         </td>
                         <td className={`px-0.5 py-1.5 sm:p-2.5 text-center border-l-2 border-indigo-300 dark:border-indigo-800 transition-colors whitespace-nowrap ${
@@ -7996,7 +7979,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                             : ''
                         }`}>
                           <div className="flex justify-center max-sm:[&_span]:px-1 max-sm:[&_span]:py-0 max-sm:[&_span]:text-[8.5px] max-sm:[&_span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
-                            {renderPercentBadge(row.dailyPct)}
+                            {renderPercentBadge(row.dailyPct, false)}
                           </div>
                         </td>
                         <td className={`px-1 py-1.5 sm:p-2.5 text-center font-black border-l border-indigo-100 dark:border-indigo-950 text-[9.5px] sm:text-xs tabular-nums whitespace-nowrap ${
@@ -8090,7 +8073,7 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                         : ''
                     }`}>
                       <div className="flex justify-center max-sm:[&_span]:px-1 max-sm:[&_span]:py-0 max-sm:[&_span]:text-[8.5px] max-sm:[&_span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
-                        {renderPercentBadge(supervisorTable.totals.totalDailyPct)}
+                        {renderPercentBadge(supervisorTable.totals.totalDailyPct, false)}
                       </div>
                     </td>
                     <td className="px-1 py-1.5 sm:p-3 text-center border-l border-indigo-200 dark:border-indigo-900 font-black leading-tight sm:whitespace-nowrap">
