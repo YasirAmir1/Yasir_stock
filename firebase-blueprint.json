@@ -304,6 +304,8 @@
         "buyerAddress": { "type": "string" },
         "phone1": { "type": "string" },
         "phone2": { "type": "string" },
+        "visitDays": { "type": "string" },
+        "visitDaysList": { "type": "array" },
         "customerType": { "type": "string", "enum": ["مفرد", "جملة"] },
         "latitude": { "type": "number" },
         "longitude": { "type": "number" },

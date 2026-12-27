@@ -528,6 +528,8 @@ export interface NewCustomerDefinition {
   buyerAddress: string;
   phone1: string;
   phone2: string;
+  visitDays?: string;
+  visitDaysList?: string[];
   customerType: 'مفرد' | 'جملة';
   latitude: number;
   longitude: number;

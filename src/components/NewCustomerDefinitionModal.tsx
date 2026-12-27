@@ -16,6 +16,7 @@ import {
   X,
   CreditCard,
   AlertTriangle,
+  CalendarDays,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { cleanFirestoreData } from '../lib/firestoreUtils';
@@ -42,6 +43,25 @@ interface NewCustomerDefinitionModalProps {
   isDarkMode: boolean;
   onSuccess?: (record: NewCustomerDefinition) => void;
 }
+
+const VISIT_WEEK_DAYS = [
+  { label: 'السبت', match: /سبت/ },
+  { label: 'الأحد', match: /[أا]حد/ },
+  { label: 'الإثنين', match: /[إاأ]ثنين|ثنين/ },
+  { label: 'الثلاثاء', match: /ثلاثاء/ },
+  { label: 'الأربعاء', match: /[أا]ربعاء/ },
+  { label: 'الخميس', match: /خميس/ },
+  { label: 'الجمعة', match: /جمع[ةه]/ },
+] as const;
+
+const parseVisitDaysFromText = (text: string): string[] => {
+  const cleaned = text.trim();
+  if (!cleaned) return [];
+  if (/يومي[ااً]|كل\s*الايام|كل\s*الأيام/.test(cleaned)) {
+    return VISIT_WEEK_DAYS.map((d) => d.label);
+  }
+  return VISIT_WEEK_DAYS.filter((d) => d.match.test(cleaned)).map((d) => d.label);
+};
 
 const compressImageFile = (
   file: File
@@ -103,6 +123,8 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
   const [buyerAddress, setBuyerAddress] = useState('');
   const [phone1, setPhone1] = useState('');
   const [phone2, setPhone2] = useState('');
+  const [visitDaysInput, setVisitDaysInput] = useState('');
+  const [selectedVisitDays, setSelectedVisitDays] = useState<string[]>([]);
   const [customerType, setCustomerType] = useState<'مفرد' | 'جملة'>('مفرد');
 
   const [gpsInput, setGpsInput] = useState('');
@@ -176,6 +198,8 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
     setBuyerAddress('');
     setPhone1('');
     setPhone2('');
+    setVisitDaysInput('');
+    setSelectedVisitDays([]);
     setCustomerType('مفرد');
     setGpsInput('');
     setCapturedLatLng(null);
@@ -340,6 +364,7 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
       const latRounded = Number(finalLat.toFixed(6));
       const lngRounded = Number(finalLng.toFixed(6));
 
+      const trimmedVisitDays = visitDaysInput.trim();
       const record: NewCustomerDefinition = {
         id,
         shopSignName: shopSignName.trim(),
@@ -347,6 +372,8 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
         buyerAddress: buyerAddress.trim(),
         phone1: cleanPhone1,
         phone2: cleanPhone2,
+        ...(trimmedVisitDays ? { visitDays: trimmedVisitDays } : {}),
+        ...(selectedVisitDays.length > 0 ? { visitDaysList: selectedVisitDays } : {}),
         customerType,
         latitude: latRounded,
         longitude: lngRounded,
@@ -602,6 +629,56 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
                   isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
                 }`}
               />
+            </div>
+          </div>
+
+          {/* 5b. Customer Visit Days (text input + quick toggle buttons) */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-black flex items-center gap-1.5">
+              <CalendarDays className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>أيام زيارة الزبون</span>
+            </label>
+            <input
+              type="text"
+              value={visitDaysInput}
+              onChange={(e) => {
+                const next = e.target.value;
+                setVisitDaysInput(next);
+                setSelectedVisitDays(parseVisitDaysFromText(next));
+              }}
+              placeholder="اكتب أيام الزيارة (مثال: السبت، الثلاثاء) أو حددها بالأسفل"
+              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500 ${
+                isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+              }`}
+            />
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {VISIT_WEEK_DAYS.map((day) => {
+                const isSelected = selectedVisitDays.includes(day.label);
+                return (
+                  <button
+                    key={day.label}
+                    type="button"
+                    onClick={() => {
+                      const nextDays = isSelected
+                        ? selectedVisitDays.filter((d) => d !== day.label)
+                        : VISIT_WEEK_DAYS.map((wd) => wd.label).filter(
+                            (lbl) => lbl === day.label || selectedVisitDays.includes(lbl)
+                          );
+                      setSelectedVisitDays(nextDays);
+                      setVisitDaysInput(nextDays.join('، '));
+                    }}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-black transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : isDarkMode
+                        ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300'
+                    }`}
+                  >
+                    {day.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -247,6 +247,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
         'عنوان المشتري': d.buyerAddress,
         'رقم هاتف الزبون 1': d.phone1,
         'رقم هاتف الزبون 2': d.phone2,
+        'أيام زيارة الزبون': d.visitDays || (d.visitDaysList?.join('، ') || ''),
         'نوع المشتري': d.customerType,
         'موقع المشتري GPS': d.gpsLocation,
         'المندوب المرسل': d.delegateName,
@@ -589,6 +590,16 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                       <span dir="ltr">{rec.phone2}</span>
                     </a>
                   </div>
+
+                  {/* Visit Days */}
+                  {(rec.visitDays || (rec.visitDaysList && rec.visitDaysList.length > 0)) && (
+                    <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 rounded-lg px-2 py-1 inline-flex items-center gap-1.5 flex-wrap">
+                      <span>أيام الزيارة:</span>
+                      <span className="font-black text-slate-900 dark:text-white">
+                        {rec.visitDays || rec.visitDaysList?.join('، ')}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Rep Name */}
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
