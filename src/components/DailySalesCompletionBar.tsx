@@ -4,7 +4,7 @@ import { db } from '../lib/firebase';
 import { collection, doc, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
 import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
-import { Check, Clock, CheckCircle2, AlertTriangle, Users, Pencil, ChevronDown, X, User } from 'lucide-react';
+import { Check, Clock, CheckCircle2, AlertTriangle, Users, Pencil, ChevronDown, X, User, Unlock } from 'lucide-react';
 import { REPORT_11_CATEGORIES, isMatchingReport11Category, calculateRemainingWorkingDaysInMonth } from './Report11Screen';
 import { deactivateRepLiveLocation, getRepTrackingId, normalizeTrackingText, getActiveBaghdadRouteDay } from '../lib/fleetTrackingService';
 import { formatEnglishTime } from '../utils/dateUtils';
@@ -164,6 +164,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
 
   // Activation Modal State
   const [showActivationModal, setShowActivationModal] = useState(false);
+  const [activationTargetDelegate, setActivationTargetDelegate] = useState<string | null>(null);
   const [selectedActivationDelegates, setSelectedActivationDelegates] = useState<Record<string, boolean>>({});
   const [selectedDelegateCustomTimes, setSelectedDelegateCustomTimes] = useState<Record<string, string>>({});
   const [selectedDelegateMinutes, setSelectedDelegateMinutes] = useState<Record<string, number | string>>({});
@@ -676,11 +677,18 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
   };
 
   // Activation modal handlers with custom per-delegate timers
-  const handleOpenActivationModal = () => {
+  const closeActivationModal = () => {
+    setShowActivationModal(false);
+    setActivationTargetDelegate(null);
+  };
+
+  const handleOpenActivationModal = (singleDelegate?: string) => {
+    const target = typeof singleDelegate === 'string' && singleDelegate.trim() ? singleDelegate : null;
+    const targetDelegates = target ? [target] : delegatesList;
     const initialCompletion: Record<string, boolean> = {};
     const initialCustomTimes: Record<string, string> = {};
     const initialMinutes: Record<string, number | string> = {};
-    delegatesList.forEach(del => {
+    targetDelegates.forEach(del => {
       initialCompletion[del] = !!completedDelegates[del];
       const timerInfo = delegateCustomTimes[del];
       initialCustomTimes[del] = timerInfo?.customTime || '';
@@ -691,6 +699,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
         initialMinutes[del] = timerInfo?.durationMinutes || '';
       }
     });
+    setActivationTargetDelegate(target);
     setSelectedActivationDelegates(initialCompletion);
     setSelectedDelegateCustomTimes(initialCustomTimes);
     setSelectedDelegateMinutes(initialMinutes);
@@ -700,8 +709,9 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
   const handleSaveActivation = async () => {
     const today = new Date().toISOString().split('T')[0];
     const nowMs = Date.now();
+    const targetDelegates = activationTargetDelegate ? [activationTargetDelegate] : delegatesList;
     try {
-      for (const del of delegatesList) {
+      for (const del of targetDelegates) {
         const completionRef = doc(db, 'daily_sales_completion', del);
         const customTimerRef = doc(db, 'delegate_custom_lock_times', del);
         const minsInput = selectedDelegateMinutes[del];
@@ -752,15 +762,18 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
         }
       }
 
+      const successMsg = activationTargetDelegate
+        ? `تم حفظ حالة تفعيل المبيعات والمؤقت للمندوب (${activationTargetDelegate}) بنجاح ✅`
+        : 'تم حفظ حالة تفعيل المبيعات ومؤقتات المندوبين بنجاح ✅';
       addToast({
-        message: 'تم حفظ حالة تفعيل المبيعات ومؤقتات المندوبين بنجاح ✅',
+        message: successMsg,
         type: 'success',
-        title: 'تحديث المبيعات والمؤقتات',
+        title: activationTargetDelegate ? 'تحديث مبيعات ومؤقت المندوب' : 'تحديث المبيعات والمؤقتات',
         percentage: 100,
         delegateName: currentUser?.name || 'الأدمن',
       });
-      setUserMessage('تم تحديث حالة تفعيل مبيعات ومؤقتات المندوبين بنجاح ✅');
-      setShowActivationModal(false);
+      setUserMessage(successMsg);
+      closeActivationModal();
     } catch (err) {
       console.error("Error updating activation & custom timers:", err);
       setUserMessage('حدث خطأ أثناء حفظ حالة التفعيل والمؤقتات.');
@@ -1228,25 +1241,34 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
 
       {/* Activation Modal (إدارة وتفعيل مبيعات ومؤقتات المندوبين) */}
       {showActivationModal && canManageActivation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200" dir="rtl" onClick={() => setShowActivationModal(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200" dir="rtl" onClick={closeActivationModal}>
           <div className="w-full max-w-lg rounded-3xl p-5 sm:p-6 shadow-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 space-y-4 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 shrink-0">
               <h3 className="text-base font-black flex items-center gap-2 text-amber-600 dark:text-amber-400">
-                <span>⚙️ إدارة وتفعيل مبيعات ومؤقتات المندوبين</span>
+                {activationTargetDelegate ? (
+                  <>
+                    <Unlock className="w-4 h-4 shrink-0" />
+                    <span>فتح المبيعات والمؤقت — {activationTargetDelegate}</span>
+                  </>
+                ) : (
+                  <span>⚙️ إدارة وتفعيل مبيعات ومؤقتات المندوبين</span>
+                )}
               </h3>
-              <button onClick={() => setShowActivationModal(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+              <button onClick={closeActivationModal} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <p className="text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0 leading-relaxed">
-              يمكن للأدمن تحديد مؤقت خاص لانتهاء المبيعات لأي مندوب، وتمرير فتح المبيعات وإدخال الفواتير حتى التوقيت المحدد:
+              {activationTargetDelegate
+                ? `يمكنك إعادة فتح المبيعات أو تحديد مؤقت خاص بالدقائق للمندوب (${activationTargetDelegate}) فقط دون التأثير على باقي المندوبين:`
+                : 'يمكن للأدمن تحديد مؤقت خاص لانتهاء المبيعات لأي مندوب، وتمرير فتح المبيعات وإدخال الفواتير حتى التوقيت المحدد:'}
             </p>
 
             {/* Delegates List */}
             <div className="flex-1 overflow-y-auto space-y-3 pr-1 pl-1">
-              {delegatesList.map(del => {
+              {(activationTargetDelegate ? [activationTargetDelegate] : delegatesList).map(del => {
                 const customTime = selectedDelegateCustomTimes[del] || '';
                 const isCompleted = !!selectedActivationDelegates[del];
                 return (
@@ -1378,7 +1400,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
             <div className="flex gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowActivationModal(false)}
+                onClick={closeActivationModal}
                 className="flex-1 py-2.5 rounded-xl font-black text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
               >
                 إلغاء
@@ -1388,7 +1410,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                 onClick={handleSaveActivation}
                 className="flex-1 py-2.5 rounded-xl font-black text-xs bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-md transition-all active:scale-95 cursor-pointer border border-amber-600"
               >
-                حفظ التغيرات والمؤقتات
+                {activationTargetDelegate ? 'حفظ تغييرات المندوب' : 'حفظ التغيرات والمؤقتات'}
               </button>
             </div>
           </div>
@@ -1701,7 +1723,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
               </div>
               <button
                 type="button"
-                onClick={handleOpenActivationModal}
+                onClick={() => handleOpenActivationModal()}
                 className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl shadow transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 border border-amber-600"
               >
                 <span>⚙️ إدارة وتفعيل مبيعات ومؤقتات المندوبين</span>
@@ -1744,26 +1766,40 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                       ) : null}
                     </div>
 
-                    <div
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border shrink-0 transition-all ${
-                        savingStatusMap[row.delName]
-                          ? 'border-emerald-400 bg-emerald-500/30'
-                          : 'bg-slate-900 border-slate-700'
-                      }`}
-                    >
-                      <select
-                        value={row.systemType || 'SAP'}
-                        onChange={(e) => handleUpdateSystemType(row.delName, e.target.value)}
-                        className={`bg-transparent font-black text-[11px] cursor-pointer focus:outline-none ${
-                          row.systemType === 'APP' ? 'text-blue-400' : 'text-amber-400'
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border shrink-0 transition-all ${
+                          savingStatusMap[row.delName]
+                            ? 'border-emerald-400 bg-emerald-500/30'
+                            : 'bg-slate-900 border-slate-700'
                         }`}
                       >
-                        <option value="SAP" className="bg-slate-900 text-amber-400 font-bold">SAP</option>
-                        <option value="APP" className="bg-slate-900 text-blue-400 font-bold">APP</option>
-                      </select>
-                      {savingStatusMap[row.delName] && (
-                        <span className="text-[10px] text-emerald-300 font-bold">✓</span>
-                      )}
+                        <select
+                          value={row.systemType || 'SAP'}
+                          onChange={(e) => handleUpdateSystemType(row.delName, e.target.value)}
+                          className={`bg-transparent font-black text-[11px] cursor-pointer focus:outline-none ${
+                            row.systemType === 'APP' ? 'text-blue-400' : 'text-amber-400'
+                          }`}
+                        >
+                          <option value="SAP" className="bg-slate-900 text-amber-400 font-bold">SAP</option>
+                          <option value="APP" className="bg-slate-900 text-blue-400 font-bold">APP</option>
+                        </select>
+                        {savingStatusMap[row.delName] && (
+                          <span className="text-[10px] text-emerald-300 font-bold">✓</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenActivationModal(row.delName);
+                        }}
+                        title={`فتح المبيعات وإدارة مؤقت (${row.delName})`}
+                        aria-label={`فتح المبيعات وإدارة مؤقت (${row.delName})`}
+                        className="p-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/50 text-amber-300 hover:text-amber-200 transition-all active:scale-95 cursor-pointer shrink-0"
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
 
@@ -1839,29 +1875,43 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                           if (selectEl) selectEl.focus();
                         }}
                       >
-                        <div
-                          className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border transition-all ${
-                            savingStatusMap[row.delName]
-                              ? 'border-emerald-400 bg-emerald-500/30 shadow-lg'
-                              : 'bg-slate-800 border-slate-700'
-                          }`}
-                        >
-                          <select
-                            value={row.systemType || 'SAP'}
-                            onChange={(e) => handleUpdateSystemType(row.delName, e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className={`bg-transparent font-black text-xs cursor-pointer focus:outline-none ${
-                              row.systemType === 'APP'
-                                ? 'text-blue-400 font-extrabold'
-                                : 'text-amber-400 font-extrabold'
+                        <div className="inline-flex items-center justify-center gap-1.5">
+                          <div
+                            className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border transition-all ${
+                              savingStatusMap[row.delName]
+                                ? 'border-emerald-400 bg-emerald-500/30 shadow-lg'
+                                : 'bg-slate-800 border-slate-700'
                             }`}
                           >
-                            <option value="SAP" className="bg-slate-900 text-amber-400 font-bold">SAP</option>
-                            <option value="APP" className="bg-slate-900 text-blue-400 font-bold">APP</option>
-                          </select>
-                          {savingStatusMap[row.delName] && (
-                            <span className="text-[10px] text-emerald-300 font-bold">✓</span>
-                          )}
+                            <select
+                              value={row.systemType || 'SAP'}
+                              onChange={(e) => handleUpdateSystemType(row.delName, e.target.value)}
+                              onClick={(e) => e.stopPropagation()}
+                              className={`bg-transparent font-black text-xs cursor-pointer focus:outline-none ${
+                                row.systemType === 'APP'
+                                  ? 'text-blue-400 font-extrabold'
+                                  : 'text-amber-400 font-extrabold'
+                              }`}
+                            >
+                              <option value="SAP" className="bg-slate-900 text-amber-400 font-bold">SAP</option>
+                              <option value="APP" className="bg-slate-900 text-blue-400 font-bold">APP</option>
+                            </select>
+                            {savingStatusMap[row.delName] && (
+                              <span className="text-[10px] text-emerald-300 font-bold">✓</span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenActivationModal(row.delName);
+                            }}
+                            title={`فتح المبيعات وإدارة مؤقت (${row.delName})`}
+                            aria-label={`فتح المبيعات وإدارة مؤقت (${row.delName})`}
+                            className="p-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/50 text-amber-300 hover:text-amber-200 transition-all active:scale-95 cursor-pointer shrink-0"
+                          >
+                            <Unlock className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                       <td className="py-2 px-1.5 font-bold text-white">
