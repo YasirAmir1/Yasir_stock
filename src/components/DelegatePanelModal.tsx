@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Bell, FileText, Info, Trash2, Edit2, Volume2, VolumeX, Radio, CheckCircle2, XCircle, Clock, Trophy, AlertTriangle, Award } from 'lucide-react';
+import { X, Bell, FileText, Info, Trash2, Edit2, Volume2, VolumeX, Radio, CheckCircle2, XCircle, Clock, Trophy, AlertTriangle, Award, Smartphone, BellOff, Loader2 } from 'lucide-react';
 import { useSales } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { collection, doc, setDoc, deleteDoc, updateDoc, query, where, getDocs, getDoc } from 'firebase/firestore';
@@ -9,6 +9,7 @@ import { AdminBroadcastModal } from './AdminBroadcastModal';
 import { showConfirm } from '../utils/dialogService';
 import { formatEnglishDate, formatEnglishTime, formatEnglishDateTime } from '../utils/dateUtils';
 import { isNotificationForDelegate, isNotificationExpiredAfterRead } from '../utils/notificationUtils';
+import { getWebPushStatus, subscribeToWebPush, unsubscribeFromWebPush, WebPushStatus } from '../utils/webPush';
 
 interface DelegatePanelModalProps {
   onClose: () => void;
@@ -46,7 +47,7 @@ interface RouteItem {
 }
 
 export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose, isDarkMode }) => {
-  const { currentUser, productsList = [], delegatesList = [] } = useSales();
+  const { currentUser, productsList = [], delegatesList = [], addToast } = useSales();
 
   const isAdmin = Boolean(currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن');
   const isDataEntry = Boolean(currentUser?.role === 'dataEntry' || currentUser?.username?.toLowerCase() === 'rafatdata' || currentUser?.name?.includes('مدخل'));
@@ -55,6 +56,51 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
   const [activeTab, setActiveTab] = useState<'alerts' | 'notes' | 'notifications' | 'route' | 'tasks'>('alerts');
   const userSwitchedTabRef = useRef(false);
   const [soundEnabled, setSoundEnabled] = useState(isNotificationSoundEnabled());
+  const [webPushStatus, setWebPushStatus] = useState<WebPushStatus>('loading');
+  const [isPushBusy, setIsPushBusy] = useState(false);
+
+  useEffect(() => {
+    if (isAdminOrDataEntry) return;
+    let active = true;
+    getWebPushStatus().then((status) => {
+      if (active) setWebPushStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAdminOrDataEntry]);
+
+  const handleEnableWebPush = async () => {
+    if (isPushBusy) return;
+    setIsPushBusy(true);
+    try {
+      const result = await subscribeToWebPush();
+      setWebPushStatus(result.status);
+      addToast({
+        title: result.ok ? 'تم تفعيل إشعارات الهاتف' : 'تنبيه إشعارات الهاتف',
+        message: result.message,
+        type: result.ok ? 'milestone_100' : 'info',
+      });
+    } finally {
+      setIsPushBusy(false);
+    }
+  };
+
+  const handleDisableWebPush = async () => {
+    if (isPushBusy) return;
+    setIsPushBusy(true);
+    try {
+      const result = await unsubscribeFromWebPush();
+      setWebPushStatus(result.status);
+      addToast({
+        title: result.ok ? 'تم إيقاف إشعارات الهاتف' : 'تعذر الإيقاف',
+        message: result.message,
+        type: 'info',
+      });
+    } finally {
+      setIsPushBusy(false);
+    }
+  };
 
   const handleToggleSound = async () => {
     const nextState = !soundEnabled;
@@ -819,6 +865,64 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
 
           {activeTab === 'notifications' && !isAdminOrDataEntry && (
             <div className="space-y-4">
+              {/* Background Web Push Notifications Card */}
+              <div className={`p-3 rounded-2xl border space-y-2 text-xs ${
+                webPushStatus === 'subscribed'
+                  ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
+                  : webPushStatus === 'denied'
+                  ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                  : webPushStatus === 'ios_install_required'
+                  ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
+                  : 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-slate-800 dark:text-slate-200'
+              }`}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {webPushStatus === 'subscribed' ? (
+                      <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    ) : webPushStatus === 'denied' ? (
+                      <BellOff className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                    ) : (
+                      <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-black text-xs leading-tight">
+                        إشعارات الهاتف (حتى عند إغلاق التطبيق)
+                      </p>
+                      <p className="text-[11px] opacity-85 mt-0.5 leading-snug">
+                        {webPushStatus === 'loading' && 'جاري التحقق من حالة الإشعارات...'}
+                        {webPushStatus === 'subscribed' && 'مفعّل على هذا الجهاز — ستصلك إشعارات الإدارة في لوحة إشعارات الهاتف.'}
+                        {webPushStatus === 'unsubscribed' && 'غير مفعّل — فعّل الإشعارات لتصلك تنبيهات الإدارة حتى عندما يكون المتصفح مغلقاً.'}
+                        {webPushStatus === 'denied' && 'مرفوض من المتصفح — يرجى السماح بالإشعارات من إعدادات المتصفح ثم إعادة المحاولة.'}
+                        {webPushStatus === 'ios_install_required' && 'اضغط مشاركة ثم إضافة إلى الشاشة الرئيسية، وافتح التطبيق من الأيقونة لتفعيل إشعارات الهاتف.'}
+                        {webPushStatus === 'unconfigured' && 'إشعارات الخلفية بانتظار إكمال إعداد مفاتيح VAPID على السيرفر.'}
+                        {webPushStatus === 'unsupported' && 'هذا المتصفح لا يدعم إشعارات الدفع في الخلفية.'}
+                      </p>
+                    </div>
+                  </div>
+                  {webPushStatus === 'subscribed' ? (
+                    <button
+                      type="button"
+                      disabled={isPushBusy}
+                      onClick={handleDisableWebPush}
+                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-[11px] font-black hover:bg-slate-50 dark:hover:bg-slate-700 transition-all shadow-xs cursor-pointer shrink-0 disabled:opacity-60 inline-flex items-center gap-1"
+                    >
+                      {isPushBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>إلغاء التفعيل</span>
+                    </button>
+                  ) : (webPushStatus === 'unsubscribed' || webPushStatus === 'denied') ? (
+                    <button
+                      type="button"
+                      disabled={isPushBusy}
+                      onClick={handleEnableWebPush}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-all shadow-xs cursor-pointer shrink-0 disabled:opacity-60 inline-flex items-center gap-1"
+                    >
+                      {isPushBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Bell className="w-3 h-3" />}
+                      <span>تفعيل إشعارات الهاتف</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
               {/* Audio Notification Sound Status & Test Card */}
               <div className={`p-2.5 sm:p-3 rounded-2xl border flex items-center justify-between text-xs font-bold ${
                 soundEnabled 

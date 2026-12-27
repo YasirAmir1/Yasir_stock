@@ -1,4 +1,6 @@
-const CACHE_NAME = 'sales-target-delegate-v3';
+importScripts('/sw-push.js');
+
+const CACHE_NAME = 'sales-target-delegate-v4';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

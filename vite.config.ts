@@ -66,6 +66,7 @@ export default defineConfig(({ command }) => {
               ],
             },
             workbox: {
+              importScripts: ['/sw-push.js'],
               globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
               runtimeCaching: [
                 {

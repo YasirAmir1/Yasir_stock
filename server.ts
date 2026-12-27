@@ -1,11 +1,26 @@
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import path from "path";
+import fs from "fs";
 import crypto from "crypto";
 import dns from "dns/promises";
 import net from "net";
 import compression from "compression";
 import zlib from "zlib";
+import * as webPush from "web-push";
+import { initializeApp as initFirebaseApp, getApps as getFirebaseApps } from "firebase/app";
+import {
+  getFirestore as getServerFirestore,
+  collection as fsCollection,
+  doc as fsDoc,
+  getDoc as fsGetDoc,
+  getDocs as fsGetDocs,
+  setDoc as fsSetDoc,
+  deleteDoc as fsDeleteDoc,
+  query as fsQuery,
+  limit as fsLimit,
+  Firestore as ServerFirestore,
+} from "firebase/firestore";
 import { createServer as createViteServer } from "vite";
 
 const app = express();
@@ -187,6 +202,7 @@ interface RateBucket {
 const loginAttempts = new Map<string, RateBucket>();
 const mapsResolveBuckets = new Map<string, RateBucket>();
 const apiGeneralBuckets = new Map<string, RateBucket>();
+const pushSendBuckets = new Map<string, RateBucket>();
 const consumedResetTokens = new Map<string, number>();
 
 const checkRateLimit = (
@@ -236,6 +252,9 @@ setInterval(() => {
   }
   for (const [k, v] of apiGeneralBuckets) {
     if (v.resetAt <= now) apiGeneralBuckets.delete(k);
+  }
+  for (const [k, v] of pushSendBuckets) {
+    if (v.resetAt <= now) pushSendBuckets.delete(k);
   }
   for (const [jti, exp] of consumedResetTokens) {
     if (exp <= now) consumedResetTokens.delete(jti);
@@ -999,6 +1018,409 @@ app.post("/api/resolve-maps-urls", requireCsrf, async (req, res) => {
     res.json({ success: true, results });
   } catch {
     res.status(400).json({ success: false, results: {} });
+  }
+});
+
+// --- Web Push (VAPID) Configuration & Routes ---
+const VAPID_PUBLIC_KEY =
+  typeof process.env.VAPID_PUBLIC_KEY === "string" ? process.env.VAPID_PUBLIC_KEY.trim() : "";
+const VAPID_PRIVATE_KEY =
+  typeof process.env.VAPID_PRIVATE_KEY === "string" ? process.env.VAPID_PRIVATE_KEY.trim() : "";
+const VAPID_SUBJECT =
+  typeof process.env.VAPID_SUBJECT === "string" ? process.env.VAPID_SUBJECT.trim() : "";
+
+let webPushConfigured = false;
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT) {
+  try {
+    webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+    webPushConfigured = true;
+  } catch (err) {
+    logServerSecurityEvent("webpush_config_invalid", {
+      message: isProduction ? "invalid_vapid_keys" : String((err as Error)?.message || "invalid"),
+    });
+  }
+}
+
+const isWebPushConfigured = (): boolean => webPushConfigured;
+
+let serverDbInstance: ServerFirestore | null = null;
+const getPushDb = (): ServerFirestore | null => {
+  if (serverDbInstance) return serverDbInstance;
+  try {
+    const configPath = path.resolve(process.cwd(), "firebase-applet-config.json");
+    if (!fs.existsSync(configPath)) return null;
+    const raw = fs.readFileSync(configPath, "utf8");
+    const cfg = JSON.parse(raw) as {
+      apiKey?: string;
+      authDomain?: string;
+      projectId?: string;
+      storageBucket?: string;
+      messagingSenderId?: string;
+      appId?: string;
+      firestoreDatabaseId?: string;
+    };
+    if (!cfg?.projectId || !cfg?.apiKey) return null;
+    const existing = getFirebaseApps().find((a) => a.name === "server-push");
+    const fbApp = existing ?? initFirebaseApp(cfg, "server-push");
+    serverDbInstance = cfg.firestoreDatabaseId
+      ? getServerFirestore(fbApp, cfg.firestoreDatabaseId)
+      : getServerFirestore(fbApp);
+    return serverDbInstance;
+  } catch {
+    return null;
+  }
+};
+
+const isAllowedPushHost = (hostname: string): boolean => {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (host === "fcm.googleapis.com" || host === "android.googleapis.com") return true;
+  if (host.endsWith(".push.services.mozilla.com")) return true;
+  if (host.endsWith(".push.apple.com")) return true;
+  if (host.endsWith(".notify.windows.com")) return true;
+  if (host.endsWith(".push.samsung.com")) return true;
+  if (host.endsWith(".push.opera.com")) return true;
+  return false;
+};
+
+const validatePushEndpoint = async (rawEndpoint: string): Promise<string | null> => {
+  if (!rawEndpoint || typeof rawEndpoint !== "string") return null;
+  const trimmed = rawEndpoint.trim();
+  if (trimmed.length <= 12 || trimmed.length > 2048) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (!isAllowedPushHost(parsed.hostname)) return null;
+  try {
+    const records = await dns.lookup(parsed.hostname, { all: true, verbatim: true });
+    if (!records.length || records.some((r) => isPrivateOrReservedIp(r.address))) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return parsed.toString();
+};
+
+const BASE64URL_RE = /^[A-Za-z0-9\-_+=]+$/;
+
+const hashPushEndpoint = (endpoint: string): string =>
+  crypto.createHash("sha256").update(endpoint).digest("hex");
+
+const normalizePushIdentity = (val?: string | null): string =>
+  String(val || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/[يى]/g, "ي")
+    .replace(/\s+/g, " ");
+
+const sanitizePushUrl = (rawUrl: unknown): string => {
+  const s = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!s || s.length > 300) return "/";
+  if (s.startsWith("/") && !s.startsWith("//")) return s;
+  return "/";
+};
+
+app.get("/api/push/public-key", (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!isWebPushConfigured()) {
+    return res.json({ configured: false, publicKey: null });
+  }
+  return res.json({ configured: true, publicKey: VAPID_PUBLIC_KEY });
+});
+
+app.post("/api/push/subscribe", requireCsrf, async (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({
+      success: false,
+      error: "إعدادات الجلسة غير مهيأة على السيرفر.",
+    });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session) {
+    return res.status(401).json({
+      success: false,
+      error: "يرجى تسجيل الدخول أولاً لتفعيل إشعارات الهاتف.",
+    });
+  }
+  if (!isWebPushConfigured()) {
+    return res.status(503).json({
+      success: false,
+      configured: false,
+      error: "إشعارات الدفع للخلفية غير مفعلة على السيرفر بعد (يلزم ضبط مفاتيح VAPID).",
+    });
+  }
+
+  const rawSub = req.body?.subscription;
+  const endpoint = await validatePushEndpoint(rawSub?.endpoint);
+  const p256dh = typeof rawSub?.keys?.p256dh === "string" ? rawSub.keys.p256dh.trim() : "";
+  const authKey = typeof rawSub?.keys?.auth === "string" ? rawSub.keys.auth.trim() : "";
+
+  if (
+    !endpoint ||
+    p256dh.length < 16 ||
+    p256dh.length > 256 ||
+    !BASE64URL_RE.test(p256dh) ||
+    authKey.length < 8 ||
+    authKey.length > 128 ||
+    !BASE64URL_RE.test(authKey)
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "بيانات اشتراك الجهاز غير صالحة.",
+    });
+  }
+
+  const db = getPushDb();
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "تعذر الاتصال بقاعدة البيانات لحفظ اشتراك الجهاز.",
+    });
+  }
+
+  const subId = hashPushEndpoint(endpoint);
+  const now = Date.now();
+  const userAgent = String(req.headers["user-agent"] || "").trim().slice(0, 300);
+
+  try {
+    const ref = fsDoc(db, "push_subscriptions", subId);
+    const existingSnap = await fsGetDoc(ref);
+    const createdAt =
+      existingSnap.exists() && typeof existingSnap.data()?.createdAt === "number"
+        ? (existingSnap.data().createdAt as number)
+        : now;
+
+    const payload: Record<string, unknown> = {
+      endpoint,
+      keys: {
+        p256dh,
+        auth: authKey,
+      },
+      username: String(session.username).trim().slice(0, 120),
+      delegateName: String(session.name).trim().slice(0, 160),
+      role: String(session.role || "delegate").trim().slice(0, 32),
+      createdAt,
+      updatedAt: now,
+    };
+    if (session.delegateCode) {
+      payload.delegateCode = String(session.delegateCode).trim().slice(0, 64);
+    }
+    if (userAgent) {
+      payload.userAgent = userAgent;
+    }
+
+    await fsSetDoc(ref, payload);
+    logServerSecurityEvent("push_subscribed", {
+      ip: req.ip || "unknown",
+      username: session.username.toLowerCase(),
+      subIdPrefix: subId.slice(0, 10),
+    });
+    return res.json({ success: true, id: subId });
+  } catch (err) {
+    logServerSecurityEvent("push_subscribe_error", {
+      message: isProduction ? "write_failed" : String((err as Error)?.message || "write_failed"),
+    });
+    return res.status(500).json({
+      success: false,
+      error: "حدث خطأ أثناء حفظ اشتراك الإشعارات.",
+    });
+  }
+});
+
+app.post("/api/push/unsubscribe", requireCsrf, async (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({ success: false, error: "SESSION_SECRET is not configured" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session) {
+    return res.status(401).json({ success: false, error: "Authentication required" });
+  }
+
+  const rawEndpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint.trim() : "";
+  if (!rawEndpoint || rawEndpoint.length > 2048 || !rawEndpoint.startsWith("https://")) {
+    return res.status(400).json({ success: false, error: "Invalid endpoint" });
+  }
+
+  const db = getPushDb();
+  if (!db) {
+    return res.status(503).json({ success: false, error: "Database unavailable" });
+  }
+
+  const subId = hashPushEndpoint(rawEndpoint);
+  try {
+    const ref = fsDoc(db, "push_subscriptions", subId);
+    const snap = await fsGetDoc(ref);
+    if (!snap.exists()) {
+      return res.json({ success: true, removed: false });
+    }
+    const ownerUsername = String(snap.data()?.username || "").trim().toLowerCase();
+    if (!session.isAdmin && ownerUsername !== session.username.trim().toLowerCase()) {
+      return res.status(403).json({ success: false, error: "Forbidden" });
+    }
+    await fsDeleteDoc(ref);
+    logServerSecurityEvent("push_unsubscribed", {
+      ip: req.ip || "unknown",
+      username: session.username.toLowerCase(),
+      subIdPrefix: subId.slice(0, 10),
+    });
+    return res.json({ success: true, removed: true });
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to remove subscription" });
+  }
+});
+
+app.post("/api/push/send", requireCsrf, async (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({
+      success: false,
+      error: "SESSION_SECRET غير مضبوط على السيرفر.",
+    });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session || !session.isAdmin) {
+    return res.status(403).json({
+      success: false,
+      error: "هذه العملية متاحة للمدير فقط.",
+    });
+  }
+
+  const rl = checkRateLimit(pushSendBuckets, req.ip || "unknown", 20, 60 * 1000);
+  if (!rl.allowed) {
+    res.setHeader("Retry-After", String(rl.retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      error: "تم تجاوز الحد المسموح لإرسال الإشعارات. يرجى الانتظار قليلاً.",
+    });
+  }
+
+  if (!isWebPushConfigured()) {
+    return res.status(503).json({
+      success: false,
+      configured: false,
+      error: "لم يتم ضبط مفاتيح VAPID على السيرفر بعد (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT).",
+    });
+  }
+
+  const title = String(req.body?.title || "إشعار جديد - كالة تكريت").trim().slice(0, 120);
+  const bodyText = String(req.body?.body || "").trim().slice(0, 500);
+  if (!bodyText) {
+    return res.status(400).json({ success: false, error: "نص الإشعار مطلوب." });
+  }
+  const url = sanitizePushUrl(req.body?.url);
+  const tag = String(req.body?.tag || `tikrit-${Date.now()}`).trim().slice(0, 64);
+
+  const targetName = normalizePushIdentity(req.body?.targetDelegateName);
+  const targetCode = normalizePushIdentity(req.body?.targetDelegateCode);
+  const targetUser = normalizePushIdentity(req.body?.targetUsername);
+  const isTargeted = Boolean(targetName || targetCode || targetUser);
+
+  const db = getPushDb();
+  if (!db) {
+    return res.status(503).json({
+      success: false,
+      error: "تعذر الاتصال بقاعدة البيانات لجلب اشتراكات الأجهزة.",
+    });
+  }
+
+  try {
+    const snap = await fsGetDocs(fsQuery(fsCollection(db, "push_subscriptions"), fsLimit(500)));
+    const matchingDocs = snap.docs.filter((d) => {
+      const data = d.data();
+      if (!data?.endpoint || !data?.keys?.p256dh || !data?.keys?.auth) return false;
+      if (!isTargeted) return true;
+      const docUser = normalizePushIdentity(data.username);
+      const docCode = normalizePushIdentity(data.delegateCode);
+      const docName = normalizePushIdentity(data.delegateName);
+      if (targetUser && docUser && targetUser === docUser) return true;
+      if (targetCode && docCode && targetCode === docCode) return true;
+      if (targetName && docName && targetName === docName) return true;
+      return false;
+    });
+
+    const pushPayload = JSON.stringify({
+      title,
+      body: bodyText,
+      url,
+      tag,
+      icon: "/logo.png",
+      badge: "/favicon.png",
+      timestamp: Date.now(),
+    });
+
+    let sent = 0;
+    let failed = 0;
+    let cleaned = 0;
+    const CONCURRENCY = 8;
+
+    for (let i = 0; i < matchingDocs.length; i += CONCURRENCY) {
+      const chunk = matchingDocs.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (subDoc) => {
+          const data = subDoc.data();
+          try {
+            await webPush.sendNotification(
+              {
+                endpoint: String(data.endpoint),
+                keys: {
+                  p256dh: String(data.keys.p256dh),
+                  auth: String(data.keys.auth),
+                },
+              },
+              pushPayload,
+              { TTL: 60 * 60 * 24 }
+            );
+            sent += 1;
+          } catch (err: unknown) {
+            failed += 1;
+            const statusCode = Number((err as { statusCode?: number })?.statusCode || 0);
+            if (statusCode === 404 || statusCode === 410) {
+              try {
+                await fsDeleteDoc(subDoc.ref);
+                cleaned += 1;
+              } catch {
+                // ignore cleanup failure
+              }
+            }
+          }
+        })
+      );
+    }
+
+    logServerSecurityEvent("push_sent", {
+      ip: req.ip || "unknown",
+      actor: session.username.toLowerCase(),
+      targeted: isTargeted,
+      totalTargets: matchingDocs.length,
+      sent,
+      failed,
+      cleaned,
+    });
+
+    return res.json({
+      success: true,
+      totalTargets: matchingDocs.length,
+      sent,
+      failed,
+      cleaned,
+    });
+  } catch (err) {
+    logServerSecurityEvent("push_send_error", {
+      message: isProduction ? "send_failed" : String((err as Error)?.message || "send_failed"),
+    });
+    return res.status(500).json({
+      success: false,
+      error: "حدث خطأ أثناء إرسال إشعارات الهاتف.",
+    });
   }
 });
 

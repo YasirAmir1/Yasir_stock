@@ -478,6 +478,30 @@
         "createdAt": { "type": "number" }
       },
       "required": ["id", "alertCategory", "periodType", "periodKey", "delegateName", "message", "sentBy", "createdAt"]
+    },
+    "push_subscription": {
+      "title": "Web Push Device Subscription",
+      "description": "Browser Web Push (VAPID) subscription record linked to a delegate account and hashed device endpoint",
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string", "maxLength": 2048, "pattern": "^https://" },
+        "keys": {
+          "type": "object",
+          "properties": {
+            "p256dh": { "type": "string", "minLength": 16, "maxLength": 256 },
+            "auth": { "type": "string", "minLength": 8, "maxLength": 128 }
+          },
+          "required": ["p256dh", "auth"]
+        },
+        "username": { "type": "string", "maxLength": 120 },
+        "delegateName": { "type": "string", "maxLength": 160 },
+        "delegateCode": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "maxLength": 32 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["endpoint", "keys", "username", "delegateName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -692,6 +716,14 @@
     "/evaluation_alerts_log/{logId}": {
       "schema": "evaluation_alert_log",
       "description": "Published best delegate recognitions and warning alerts log",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/push_subscriptions/{subId}": {
+      "schema": "push_subscription",
+      "description": "Web Push device subscriptions keyed by SHA-256 hash of endpoint",
       "allow": {
         "read": "true",
         "write": "true"

@@ -37,6 +37,37 @@ service cloud.firestore {
         && (!('name' in data) || (data.name is string && data.name.size() <= 160));
     }
 
+    function isValidPushSubscription(subId) {
+      let data = request.resource.data;
+      return subId.matches('^[a-f0-9]{64}$')
+        && data.keys().hasAll(['endpoint', 'keys', 'username', 'delegateName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'endpoint',
+          'keys',
+          'username',
+          'delegateName',
+          'delegateCode',
+          'role',
+          'userAgent',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.endpoint is string && data.endpoint.size() > 12 && data.endpoint.size() <= 2048
+        && data.endpoint.matches('^https://.*')
+        && data.keys is map
+        && data.keys.keys().hasAll(['p256dh', 'auth'])
+        && data.keys.keys().hasOnly(['p256dh', 'auth'])
+        && data.keys.p256dh is string && data.keys.p256dh.size() >= 16 && data.keys.p256dh.size() <= 256
+        && data.keys.auth is string && data.keys.auth.size() >= 8 && data.keys.auth.size() <= 128
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 120
+        && data.delegateName is string && data.delegateName.size() > 0 && data.delegateName.size() <= 160
+        && (!('delegateCode' in data) || (data.delegateCode is string && data.delegateCode.size() <= 64))
+        && (!('role' in data) || (data.role is string && data.role.size() <= 32))
+        && (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300))
+        && data.createdAt is number && data.createdAt > 0
+        && data.updatedAt is number && data.updatedAt > 0;
+    }
+
     // -----------------------------------------------------------------------
     // Append-only Security Audit Logs (Item #8)
     // Nobody can edit or delete audit records from the client.
@@ -123,6 +154,13 @@ service cloud.firestore {
     match /daily_evaluations/{docId} { allow read, write: if true; }
     match /evaluation_daily_standings/{docId} { allow read, write: if true; }
     match /evaluation_alerts_log/{docId} { allow read, write: if true; }
+
+    // Web Push (VAPID) device subscriptions — strictly validated by schema & hashed ID
+    match /push_subscriptions/{subId} {
+      allow read: if true;
+      allow create, update: if isValidPushSubscription(subId);
+      allow delete: if subId.matches('^[a-f0-9]{64}$');
+    }
 
     // -----------------------------------------------------------------------
     // Default-deny catch-all: block all unlisted collections and subcollections

@@ -13,6 +13,7 @@ import { formatShopLocationString } from '../lib/fleetTrackingService';
 import { showConfirm } from '../utils/dialogService';
 import { formatEnglishDateTime } from '../utils/dateUtils';
 import { logSecurityEvent } from '../utils/auditLog';
+import { sendAdminWebPush } from '../utils/webPush';
 import {
   Lock,
   Unlock,
@@ -573,16 +574,40 @@ export const AdminScreen: React.FC = () => {
   };
 
   const confirmSendGlobalNotification = async () => {
-    if (!globalNotifText.trim() || isSendingGlobalNotif) return;
+    const trimmedText = globalNotifText.trim();
+    if (!trimmedText || isSendingGlobalNotif) return;
     setIsSendingGlobalNotif(true);
     setGlobalNotifMessage('جاري الإرسال...');
     try {
       const notifId = `notif_${Date.now()}`;
-      await setDoc(doc(db, 'admin_notifications', notifId), {
-        text: globalNotifText.trim(),
-        timestamp: Date.now()
-      });
-      setGlobalNotifMessage('تم إرسال الإشعار لجميع المندوبين بنجاح!');
+      const [, pushRes] = await Promise.all([
+        setDoc(doc(db, 'admin_notifications', notifId), {
+          text: trimmedText,
+          timestamp: Date.now()
+        }),
+        sendAdminWebPush({
+          title: 'إشعار جديد - كالة تكريت',
+          body: trimmedText,
+          url: '/',
+          tag: notifId,
+        }),
+      ]);
+
+      if (pushRes.ok) {
+        const sentCount = pushRes.sent ?? 0;
+        const cleanedCount = pushRes.cleaned ?? 0;
+        const totalTargets = pushRes.totalTargets ?? 0;
+        if (totalTargets === 0) {
+          setGlobalNotifMessage('تم إرسال الإشعار لجميع المندوبين بنجاح! (لا توجد أجهزة مفعّلة لإشعارات الخلفية حالياً)');
+        } else {
+          const cleanedNote = cleanedCount > 0 ? ` — تم تنظيف ${cleanedCount} اشتراك قديم` : '';
+          setGlobalNotifMessage(`تم إرسال الإشعار لجميع المندوبين بنجاح! (وصل إشعار الهاتف إلى ${sentCount} من أصل ${totalTargets} جهاز${cleanedNote})`);
+        }
+      } else if (pushRes.unconfigured) {
+        setGlobalNotifMessage('تم إرسال الإشعار داخل التطبيق بنجاح! (إشعارات الخلفية تحتاج ضبط مفاتيح VAPID على السيرفر)');
+      } else {
+        setGlobalNotifMessage('تم إرسال الإشعار داخل التطبيق بنجاح! (تعذر إرسال إشعار الهاتف بالخلفية حالياً)');
+      }
       setGlobalNotifText('');
       setShowGlobalNotifPreview(false);
     } catch (err) {
