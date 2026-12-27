@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Bell, FileText, Info, Trash2, Edit2, Volume2, VolumeX, Radio, CheckCircle2, XCircle, Clock, Trophy, AlertTriangle, Award, Smartphone, BellOff, Loader2 } from 'lucide-react';
+import { X, Bell, FileText, Info, Trash2, Edit2, Volume2, VolumeX, Radio, CheckCircle2, XCircle, Clock, Trophy, AlertTriangle, Award, Smartphone, BellOff, Loader2, Users } from 'lucide-react';
 import { useSales } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { collection, doc, setDoc, deleteDoc, updateDoc, query, where, getDocs, getDoc } from 'firebase/firestore';
 import { safeOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
 import { isNotificationSoundEnabled, setNotificationSoundEnabled, testNotificationSound } from '../utils/soundAlert';
 import { AdminBroadcastModal } from './AdminBroadcastModal';
+import { TargetedDelegateNotificationModal } from './TargetedDelegateNotificationModal';
 import { showConfirm } from '../utils/dialogService';
 import { formatEnglishDate, formatEnglishTime, formatEnglishDateTime } from '../utils/dateUtils';
 import { isNotificationForDelegate, isNotificationExpiredAfterRead } from '../utils/notificationUtils';
@@ -137,6 +138,7 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
   const [completionTimes, setCompletionTimes] = useState<Record<number, number>>({});
   const [sortConfig, setSortConfig] = useState<{ key: keyof RouteItem; direction: 'asc' | 'desc' } | null>(null);
   const [showBroadcastModal, setShowBroadcastModal] = useState<boolean>(false);
+  const [showTargetedNotifModal, setShowTargetedNotifModal] = useState<boolean>(false);
 
   const filteredRoutes = routes.filter(r => 
     (routeFilterDelegate ? r.delegateName.trim() === routeFilterDelegate.trim() : true) && 
@@ -637,14 +639,24 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
           {activeTab === 'alerts' && (
             <div className="space-y-4 sm:space-y-5">
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setShowBroadcastModal(true)}
-                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-98"
-                >
-                  <Radio className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
-                  <span>إرسال إشعارات عامة للمندوبين (Broadcast to Representatives) 📢</span>
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowBroadcastModal(true)}
+                    className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-98"
+                  >
+                    <Radio className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
+                    <span>إرسال إشعارات عامة للمندوبين (Broadcast to Representatives) 📢</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowTargetedNotifModal(true)}
+                    className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-98"
+                  >
+                    <Users className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                    <span>تحديد مندوبين وإرسال إشعار (اختيار بالأسماء) 🎯</span>
+                  </button>
+                </div>
               )}
 
               <div className={`p-3 sm:p-4 rounded-xl border ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
@@ -1345,6 +1357,13 @@ export const DelegatePanelModal: React.FC<DelegatePanelModalProps> = ({ onClose,
       <AdminBroadcastModal
         isOpen={showBroadcastModal}
         onClose={() => setShowBroadcastModal(false)}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* Targeted Delegate Notification Modal */}
+      <TargetedDelegateNotificationModal
+        isOpen={showTargetedNotifModal}
+        onClose={() => setShowTargetedNotifModal(false)}
         isDarkMode={isDarkMode}
       />
     </div>
