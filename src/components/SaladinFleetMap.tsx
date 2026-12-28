@@ -38,6 +38,8 @@ import {
   Search,
   User,
   Calendar,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 // Saladin Governorate center & bounds covering all districts (Shirqat, Baiji, Tikrit, Samarra, Balad, Dujail, Tuz Khurmatu)
@@ -266,6 +268,7 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
   const duplicateFocusIdxRef = useRef<number>(0);
 
   const [liveReps, setLiveReps] = useState<RepLiveLocation[]>([]);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [localRepCoords, setLocalRepCoords] = useState<RepLiveCoords | null>(() =>
     repViewOnly ? getLastKnownRepCoords() : null
   );
@@ -718,6 +721,26 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
       pendingPinLayerRef.current = null;
     };
   }, []);
+
+  // Re-measure Leaflet map viewport smoothly when expanding/collapsing map height
+  useEffect(() => {
+    const refreshSize = () => {
+      const map = mapInstanceRef.current;
+      const container = mapContainerRef.current;
+      if (!map || !container || !container.isConnected) return;
+      try {
+        map.invalidateSize({ animate: false });
+      } catch {
+        // Ignore if map is unmounting
+      }
+    };
+    const t1 = window.setTimeout(refreshSize, 80);
+    const t2 = window.setTimeout(refreshSize, 320);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isMapExpanded]);
 
   // Deduplicated shop list and aggregated metadata (address, route days, delegate names) for Admin coordinate pinning
   const { assignableRoutes, assignableRouteMetaMap } = useMemo(() => {
@@ -1996,9 +2019,41 @@ export const SaladinFleetMap: React.FC<SaladinFleetMapProps> = ({
       )}
 
       {/* Leaflet Map Canvas */}
-      <div className="relative w-full h-[210px] sm:h-[480px] lg:h-[580px] z-0">
+      <div
+        className={`relative w-full z-0 transition-[height] duration-300 ease-out ${
+          isMapExpanded
+            ? 'h-[460px] sm:h-[680px] lg:h-[800px]'
+            : 'h-[210px] sm:h-[480px] lg:h-[580px]'
+        }`}
+      >
         <div ref={mapContainerRef} className="w-full h-full" />
       </div>
+
+      {/* Bottom Arrow Bar to Toggle Taller Map Height */}
+      <button
+        type="button"
+        onClick={() => setIsMapExpanded((prev) => !prev)}
+        title={isMapExpanded ? 'تصغير الخريطة وإرجاعها لحجمها الطبيعي' : 'توسيع الخريطة بمسافة طولية أكبر'}
+        aria-label={isMapExpanded ? 'تصغير الخريطة' : 'توسيع الخريطة'}
+        aria-expanded={isMapExpanded}
+        className={`w-full py-1.5 border-t flex items-center justify-center gap-1.5 text-[11px] font-black transition-colors cursor-pointer select-none ${
+          isDarkMode
+            ? 'bg-slate-800/90 hover:bg-slate-800 border-slate-700 text-sky-300'
+            : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-sky-700'
+        }`}
+      >
+        {isMapExpanded ? (
+          <>
+            <ChevronUp className="w-4 h-4 shrink-0" />
+            <span>تصغير الخريطة</span>
+          </>
+        ) : (
+          <>
+            <ChevronDown className="w-4 h-4 shrink-0" />
+            <span>توسيع الخريطة</span>
+          </>
+        )}
+      </button>
 
       {/* External Navigation App Chooser Modal (Google Maps / Apple Maps / MAPS.ME / Geo URI) */}
       {externalMapTarget && (

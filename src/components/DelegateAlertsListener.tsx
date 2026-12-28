@@ -1,11 +1,18 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { collection, query, where, doc, writeBatch, getDocs, updateDoc } from 'firebase/firestore';
+import { AlertTriangle, Clock, Pencil, X } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { useSales } from '../context/SalesContext';
-import { DebtItem } from '../types';
+import { DebtItem, NewCustomerDefinition } from '../types';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
 import { playNotificationSound } from '../utils/soundAlert';
-import { isNotificationForDelegate } from '../utils/notificationUtils';
+import {
+  isNewCustomerDefForDelegate,
+  isNotificationForDelegate,
+  OPEN_EDIT_NEW_CUSTOMER_DEF_EVENT,
+  PENDING_EDIT_NEW_CUSTOMER_DEF_KEY,
+  REJECTED_NEW_CUST_REMINDER_INTERVAL_MS,
+} from '../utils/notificationUtils';
 
 interface AlertData {
   id: string;
@@ -15,8 +22,10 @@ interface AlertData {
 }
 
 export const DelegateAlertsListener: React.FC = () => {
-  const { currentUser, addToast } = useSales();
+  const { currentUser, addToast, setActiveTab, isDarkMode } = useSales();
   const [activeAlerts, setActiveAlerts] = useState<AlertData[]>([]);
+  const [rejectedNewDefs, setRejectedNewDefs] = useState<NewCustomerDefinition[]>([]);
+  const [dueRejectedDefs, setDueRejectedDefs] = useState<NewCustomerDefinition[]>([]);
 
   // Refs to prevent false audio alerts on initial page mount/load
   const isInitialNotifsLoaded = useRef(false);
@@ -236,6 +245,29 @@ export const DelegateAlertsListener: React.FC = () => {
         'delegate_alerts_notes_action'
       );
       unsubs.push(unsubNotes);
+
+      // 4b. REJECTED NEW CUSTOMER DEFINITIONS LISTENER (2-hour correction reminder)
+      const rejectedDefsQ = query(
+        collection(db, 'new_customer_definitions'),
+        where('status', '==', 'rejected')
+      );
+      const unsubRejectedDefs = safeOnSnapshot(
+        rejectedDefsQ,
+        (snap: any) => {
+          const mine: NewCustomerDefinition[] = [];
+          snap.forEach((d: any) => {
+            const data = d.data() as NewCustomerDefinition;
+            const rec = { ...data, id: d.id };
+            if (isNewCustomerDefForDelegate(rec, currentUser)) {
+              mine.push(rec);
+            }
+          });
+          setRejectedNewDefs(mine);
+        },
+        (err: any) => logFirestoreErrorGracefully(err, 'rejected_new_customer_definitions_listener'),
+        'delegate_alerts_rejected_new_defs'
+      );
+      unsubs.push(unsubRejectedDefs);
     } else {
       // 5. FOR ADMIN / DATA ENTRY: Sound alert when a delegate sends a new note
       const adminNotesQ = collection(db, 'admin_data_entry_notes');
@@ -366,5 +398,210 @@ export const DelegateAlertsListener: React.FC = () => {
     return () => clearInterval(interval);
   }, [activeAlerts, isAdminOrDataEntry, addToast]);
 
-  return null;
+  // Every-2-hour reminder check for rejected new customer definitions (delegate side, zero extra reads per tick)
+  useEffect(() => {
+    if (isAdminOrDataEntry) {
+      setDueRejectedDefs([]);
+      return;
+    }
+
+    if (rejectedNewDefs.length === 0) {
+      setDueRejectedDefs([]);
+      return;
+    }
+
+    // Drop any requests from the currently shown modal if they were edited/approved/deleted
+    setDueRejectedDefs((prev) =>
+      prev.filter((item) => rejectedNewDefs.some((r) => r.id === item.id))
+    );
+
+    const getLastReminderBaseline = (def: NewCustomerDefinition): number => {
+      let localLast = 0;
+      try {
+        const stored = localStorage.getItem(`rejected_new_cust_last_alert_${def.id}`);
+        if (stored) localLast = Number(stored) || 0;
+      } catch {
+        // ignore storage errors
+      }
+      const reviewedMs = def.reviewedAt ? new Date(def.reviewedAt).getTime() : 0;
+      const safeReviewedMs = Number.isFinite(reviewedMs) ? reviewedMs : 0;
+      const rejectedMs = Number(def.rejectedAt || 0);
+      const createdMs = Number(def.timestamp || 0);
+      return Math.max(localLast, rejectedMs, safeReviewedMs, createdMs);
+    };
+
+    const checkRejectedNewDefs = () => {
+      const now = Date.now();
+      const newlyDue: NewCustomerDefinition[] = [];
+
+      rejectedNewDefs.forEach((def) => {
+        const baseline = getLastReminderBaseline(def);
+        if (baseline > 0 && now - baseline >= REJECTED_NEW_CUST_REMINDER_INTERVAL_MS) {
+          newlyDue.push(def);
+          try {
+            localStorage.setItem(`rejected_new_cust_last_alert_${def.id}`, String(now));
+          } catch {
+            // ignore storage errors
+          }
+        }
+      });
+
+      if (newlyDue.length > 0) {
+        playNotificationSound();
+
+        const first = newlyDue[0];
+        const title = 'تذكير: طلب تعريف محل مرفوض ⚠️';
+        const body =
+          newlyDue.length === 1
+            ? `الطلب (${first.shopSignName}) مرفوض${first.rejectionReason ? ` — السبب: ${first.rejectionReason}` : ''}. يرجى تعديل الطلب وإعادة إرساله.`
+            : `لديك ${newlyDue.length} طلبات تعريف محلات مرفوضة تحتاج تعديل وإعادة إرسال.`;
+
+        addToast({
+          title,
+          message: body,
+          type: 'reminder',
+        });
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, {
+              body,
+              icon: '/favicon.ico',
+            });
+          } catch {
+            // ignore
+          }
+        }
+
+        setDueRejectedDefs((prev) => {
+          const map = new Map<string, NewCustomerDefinition>();
+          prev.forEach((p) => map.set(p.id, p));
+          newlyDue.forEach((n) => map.set(n.id, n));
+          return Array.from(map.values());
+        });
+      }
+    };
+
+    checkRejectedNewDefs();
+    const interval = setInterval(checkRejectedNewDefs, 60 * 1000);
+    return () => clearInterval(interval);
+  }, [rejectedNewDefs, isAdminOrDataEntry, addToast]);
+
+  const handleSnoozeRejectedReminders = () => {
+    const now = Date.now();
+    dueRejectedDefs.forEach((def) => {
+      try {
+        localStorage.setItem(`rejected_new_cust_last_alert_${def.id}`, String(now));
+      } catch {
+        // ignore
+      }
+    });
+    setDueRejectedDefs([]);
+  };
+
+  const handleOpenEditRejectedDef = (def: NewCustomerDefinition) => {
+    const now = Date.now();
+    try {
+      localStorage.setItem(`rejected_new_cust_last_alert_${def.id}`, String(now));
+      sessionStorage.setItem(PENDING_EDIT_NEW_CUSTOMER_DEF_KEY, def.id);
+    } catch {
+      // ignore
+    }
+    setDueRejectedDefs((prev) => prev.filter((item) => item.id !== def.id));
+    setActiveTab('routes');
+    const dispatchOpen = () => {
+      window.dispatchEvent(
+        new CustomEvent(OPEN_EDIT_NEW_CUSTOMER_DEF_EVENT, {
+          detail: { id: def.id, record: def },
+        })
+      );
+    };
+    dispatchOpen();
+    window.setTimeout(dispatchOpen, 180);
+  };
+
+  if (dueRejectedDefs.length === 0) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+      dir="rtl"
+    >
+      <div
+        className={`w-full max-w-md rounded-2xl border-2 shadow-2xl p-4 space-y-3 ${
+          isDarkMode
+            ? 'bg-slate-900 border-rose-600/80 text-white'
+            : 'bg-white border-rose-400 text-slate-900'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2 pb-2 border-b border-rose-200/70 dark:border-rose-800/70">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-rose-600 text-white shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-rose-700 dark:text-rose-300">
+                تذكير: طلب تعريف محل مرفوض
+              </h3>
+              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>يتكرر التنبيه كل ساعتين حتى التعديل وإعادة الإرسال</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleSnoozeRejectedReminders}
+            className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 cursor-pointer"
+            title="إغلاق والتذكير بعد ساعتين"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+          {dueRejectedDefs.map((def) => (
+            <div
+              key={def.id}
+              className={`p-3 rounded-xl border space-y-2 ${
+                isDarkMode
+                  ? 'bg-rose-950/40 border-rose-700/70'
+                  : 'bg-rose-50 border-rose-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black truncate">{def.shopSignName}</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600/15 text-rose-700 dark:text-rose-300 shrink-0">
+                  {def.customerType}
+                </span>
+              </div>
+              <p className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                سبب الرفض: {def.rejectionReason?.trim() || 'يرجى مراجعة بيانات الطلب والصور والموقع ثم إعادة الإرسال.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => handleOpenEditRejectedDef(def)}
+                className="w-full py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.99] text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all"
+              >
+                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                <span>تعديل وتصحيح الطلب وإعادة إرساله الآن</span>
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSnoozeRejectedReminders}
+          className={`w-full py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+            isDarkMode
+              ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          تأجيل والتذكير بعد ساعتين
+        </button>
+      </div>
+    </div>
+  );
 };

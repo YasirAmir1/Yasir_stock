@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSales } from '../context/SalesContext';
+import { ensureCsrfToken } from '../utils/csrf';
 import { AppLogo } from './AppLogo';
 import { User, Key, Eye, EyeOff, Sun, Moon, LogIn, Loader2, AlertCircle } from 'lucide-react';
 
@@ -10,6 +11,11 @@ export const LoginScreen: React.FC = () => {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Pre-warm CSRF cookie quietly while the user enters credentials
+  useEffect(() => {
+    ensureCsrfToken().catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

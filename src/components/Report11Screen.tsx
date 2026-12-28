@@ -4578,13 +4578,13 @@ export const Report11Screen: React.FC = () => {
       {/* 📋 2. جدول التقرير الكلي لجميع المندوبين (اليوم الحالي) */}
       <div
         ref={totalDelegatesSummaryRef}
-        className={`p-2.5 sm:p-5 rounded-2xl border shadow-xl space-y-3 sm:space-y-4 ${
+        className={`p-1.5 sm:p-4 rounded-2xl border shadow-xl space-y-2 sm:space-y-3 ${
           isDarkMode ? 'bg-slate-900 border-emerald-500/30' : 'bg-white border-emerald-200'
         }`}
       >
         {/* Aggregated Delegate Comparison Table (جدول التقرير الكلي لجميع المندوبين لليوم الحالي) */}
-        <div className="pt-1 sm:pt-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+        <div className="pt-0.5 sm:pt-1">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5 sm:mb-2 px-1 sm:px-0">
             <h4 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
               <Users className="w-4 h-4 text-emerald-500 shrink-0" />
               <span>
@@ -4618,35 +4618,34 @@ export const Report11Screen: React.FC = () => {
           </div>
 
           <div data-capture-table="true" className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-[9.5px] sm:text-xs text-center border-collapse">
+            <table className="w-full text-[9px] sm:text-xs text-center border-collapse">
               <thead>
                 <tr className={`font-black leading-tight sm:whitespace-nowrap ${
                   isDarkMode ? 'bg-slate-800 text-slate-200 border-b border-slate-700' : 'bg-slate-100 text-slate-800 border-b border-slate-200'
                 }`}>
                   <th className="py-1.5 sm:py-2 px-1 sm:px-2">المندوب</th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">الفواتير</th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
-                    <span className="sm:hidden block leading-tight">وزن المبيعات اليوم</span>
-                    <span className="sm:hidden block text-[8px] font-bold opacity-75">(كغم)</span>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
+                    <span className="sm:hidden block">المبيعات</span>
+                    <span className="sm:hidden block text-[7.5px] font-bold opacity-75">(كغم)</span>
                     <span className="hidden sm:inline">وزن المبيعات اليوم (كغم)</span>
                   </th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">النسبة</th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">النسبة</th>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
                     <span className="sm:hidden block">الهدف</span>
-                    <span className="sm:hidden block text-[8px] font-bold opacity-75">(كغم)</span>
+                    <span className="sm:hidden block text-[7.5px] font-bold opacity-75">(كغم)</span>
                     <span className="hidden sm:inline">الهدف (كغم)</span>
                   </th>
-                  <th className="py-1.5 sm:py-2 px-1 sm:px-2">الحالة</th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
-                    <span className="sm:hidden block leading-tight">محلات المسار</span>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">الحالة</th>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
+                    <span className="sm:hidden block">المسار</span>
                     <span className="hidden sm:inline">عدد محلات المسار</span>
                   </th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
-                    <span className="sm:hidden block leading-tight">الفواتير</span>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
+                    <span className="sm:hidden block">الفواتير</span>
                     <span className="hidden sm:inline">عدد الفواتير</span>
                   </th>
-                  <th className="py-1.5 sm:py-2 px-0.5 sm:px-2">
-                    <span className="sm:hidden block leading-tight">المسار المتبقي</span>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
+                    <span className="sm:hidden block">المتبقي</span>
                     <span className="hidden sm:inline">عدد المسار المتبقي</span>
                   </th>
                 </tr>
@@ -4674,61 +4673,56 @@ export const Report11Screen: React.FC = () => {
                           : isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <td className={`py-1.5 px-1 sm:px-2 font-black transition-colors leading-tight sm:whitespace-nowrap ${
+                      <td className={`py-1.5 px-1 sm:px-2 font-black transition-colors leading-tight max-w-[78px] sm:max-w-none sm:whitespace-nowrap ${
                         isDelegateCompleted(item.name) ? 'bg-emerald-500/25 text-emerald-600 dark:text-emerald-300' : ''
                       }`}>
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5">
-                          <span className="flex items-center justify-center gap-1">
-                            <span>{item.name}</span>
-                            {isCurrent && (
-                              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 shrink-0" title="المندوب المحدد حالياً" />
-                            )}
-                          </span>
+                          <span className="break-words">{item.name}</span>
                           {isDelegateCompleted(item.name) && (
-                            <span className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded text-[8px] sm:text-[10px] font-black bg-emerald-500 text-slate-950 shrink-0 shadow-xs">
+                            <span className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded text-[7.5px] sm:text-[10px] font-black bg-emerald-500 text-slate-950 shrink-0 shadow-xs">
                               <Check className="w-2 h-2 sm:w-3 sm:h-3 text-slate-950 font-black" />
                               <span>مكتمل</span>
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className={`py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap ${item.invoiceCount < 1 ? 'text-red-500' : ''}`}>
-                        {item.invoiceCount}
-                      </td>
-                      <td className="py-1.5 px-0.5 sm:px-2 font-bold tabular-nums whitespace-nowrap">
+                      <td className="py-1.5 px-[3px] sm:px-2 font-bold tabular-nums whitespace-nowrap">
                         {formatWithCommas(Math.round(item.dailySalesWeight), true)}
                       </td>
-                      <td className="py-1.5 px-0.5 sm:px-2 whitespace-nowrap">
-                        <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1.5 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[9px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
+                      <td className="py-1.5 px-[2px] sm:px-2 whitespace-nowrap">
+                        <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[8.5px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
                           {renderPercentBadge(item.pct, false)}
                         </span>
                       </td>
-                      <td className="py-1.5 px-0.5 sm:px-2 font-bold tabular-nums whitespace-nowrap">
+                      <td className="py-1.5 px-[3px] sm:px-2 font-bold tabular-nums whitespace-nowrap">
                         {formatWithCommas(Math.round(item.dailyTarget), true)}
                       </td>
-                      <td className="py-1.5 px-1 sm:px-2 leading-tight sm:whitespace-nowrap">
+                      <td className="py-1.5 px-[3px] sm:px-2 leading-tight sm:whitespace-nowrap">
                         {item.isAchieved ? (
-                          <span className="inline-flex items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[11px] font-black text-emerald-600 dark:text-emerald-400">
+                          <span className="inline-flex items-center justify-center gap-0.5 sm:gap-1 text-[8.5px] sm:text-[11px] font-black text-emerald-600 dark:text-emerald-400">
                             <CheckCircle2 className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
                             <span>مكتمل</span>
                           </span>
                         ) : (
-                          <span className="inline-flex flex-col sm:inline-flex sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[8.5px] sm:text-[11px] font-black text-red-600 dark:text-red-400">
+                          <span className="inline-flex flex-col sm:inline-flex sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[8px] sm:text-[11px] font-black text-red-600 dark:text-red-400">
                             <span className="inline-flex items-center gap-0.5">
-                              <AlertTriangle className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0 animate-bounce" />
+                              <AlertTriangle className="hidden sm:inline w-3.5 h-3.5 shrink-0 animate-bounce" />
                               <span>متبقي</span>
                             </span>
-                            <span className="tabular-nums">{formatWithCommas(Math.round(item.remaining))} كغم</span>
+                            <span className="tabular-nums">
+                              {formatWithCommas(Math.round(item.remaining))}
+                              <span className="hidden sm:inline"> كغم</span>
+                            </span>
                           </span>
                         )}
                       </td>
-                      <td className="py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                      <td className="py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
                         {item.routeShopsCount}
                       </td>
-                      <td className={`py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap ${item.invoiceCount < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      <td className={`py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap ${item.invoiceCount < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
                         {item.invoiceCount}
                       </td>
-                      <td className={`py-1.5 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap ${
+                      <td className={`py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap ${
                         item.remainingRouteShops > 0
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-emerald-600 dark:text-emerald-400'
@@ -4746,46 +4740,47 @@ export const Report11Screen: React.FC = () => {
                     ? 'bg-slate-950 text-emerald-400 border-emerald-500/40'
                     : 'bg-emerald-50/90 text-emerald-900 border-emerald-300'
                 }`}>
-                  <td className="py-2 px-1 sm:px-2 font-black">
+                  <td className="py-2 px-1 sm:px-2 font-black max-w-[78px] sm:max-w-none">
                     {branchDelegateDailyTotals.name}
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
-                    {branchDelegateDailyTotals.invoiceCount}
-                  </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {formatWithCommas(Math.round(branchDelegateDailyTotals.dailySalesWeight), true)}
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 whitespace-nowrap">
-                    <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1.5 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[9px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
+                  <td className="py-2 px-[2px] sm:px-2 whitespace-nowrap">
+                    <span className="inline-flex items-center justify-center max-sm:[&>span]:px-1 max-sm:[&>span]:py-0.2 max-sm:[&>span]:text-[8.5px] max-sm:[&>span]:gap-0.5 max-sm:[&_svg]:w-2.5 max-sm:[&_svg]:h-2.5">
                       {renderPercentBadge(branchDelegateDailyTotals.pct, false)}
                     </span>
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {formatWithCommas(Math.round(branchDelegateDailyTotals.dailyTarget), true)}
                   </td>
-                  <td className="py-2 px-1 sm:px-2">
+                  <td className="py-2 px-[3px] sm:px-2">
                     {branchDelegateDailyTotals.isAchieved ? (
-                      <span className="inline-flex items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-xs font-black text-emerald-600 dark:text-emerald-400">
+                      <span className="inline-flex items-center justify-center gap-0.5 sm:gap-1 text-[8.5px] sm:text-xs font-black text-emerald-600 dark:text-emerald-400">
                         <CheckCircle2 className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
-                        <span>محقق إجمالاً</span>
+                        <span>محقق</span>
+                        <span className="hidden sm:inline">إجمالاً</span>
                       </span>
                     ) : (
-                      <span className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[8.5px] sm:text-xs font-black text-red-600 dark:text-red-400">
+                      <span className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[8px] sm:text-xs font-black text-red-600 dark:text-red-400">
                         <span className="inline-flex items-center gap-0.5">
-                          <AlertTriangle className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
+                          <AlertTriangle className="hidden sm:inline w-3.5 h-3.5 shrink-0" />
                           <span>متبقي</span>
                         </span>
-                        <span className="tabular-nums">{formatWithCommas(Math.round(branchDelegateDailyTotals.remaining))} كغم</span>
+                        <span className="tabular-nums">
+                          {formatWithCommas(Math.round(branchDelegateDailyTotals.remaining))}
+                          <span className="hidden sm:inline"> كغم</span>
+                        </span>
                       </span>
                     )}
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {branchDelegateDailyTotals.routeShopsCount}
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {branchDelegateDailyTotals.invoiceCount}
                   </td>
-                  <td className="py-2 px-0.5 sm:px-2 font-black tabular-nums whitespace-nowrap">
+                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {branchDelegateDailyTotals.remainingRouteShops}
                   </td>
                 </tr>

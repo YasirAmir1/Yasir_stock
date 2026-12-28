@@ -13,6 +13,7 @@ import { SaladinFleetMap } from './SaladinFleetMap';
 import { AdminUnifiedRoutesSection, UnifiedRouteItem } from './AdminUnifiedRoutesSection';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
 import { NewCustomerDefinitionsSection } from './NewCustomerDefinitionsSection';
+import { OPEN_EDIT_NEW_CUSTOMER_DEF_EVENT, PENDING_EDIT_NEW_CUSTOMER_DEF_KEY } from '../utils/notificationUtils';
 import { CustomerIssuesSection } from './CustomerIssuesSection';
 import { ProteinProductRequestModal } from './ProteinProductRequestModal';
 import { ExpiredProductRequestModal } from './ExpiredProductRequestModal';
@@ -240,7 +241,55 @@ export const RoutesScreen: React.FC = () => {
 
   // New Customer Definition (تعريف جديد) modal & submissions state
   const [showNewCustomerDefModal, setShowNewCustomerDefModal] = useState<boolean>(false);
+  const [editingNewCustomerDef, setEditingNewCustomerDef] = useState<NewCustomerDefinition | null>(null);
   const [newCustomerDefinitions, setNewCustomerDefinitions] = useState<NewCustomerDefinition[]>([]);
+
+  useEffect(() => {
+    const openById = (targetId: string | null) => {
+      if (!targetId) return;
+      const found = newCustomerDefinitions.find((item) => item.id === targetId && item.status === 'rejected');
+      if (found) {
+        setEditingNewCustomerDef(found);
+        setShowNewCustomerDefModal(true);
+        try {
+          sessionStorage.removeItem(PENDING_EDIT_NEW_CUSTOMER_DEF_KEY);
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    try {
+      const pendingId = sessionStorage.getItem(PENDING_EDIT_NEW_CUSTOMER_DEF_KEY);
+      if (pendingId && newCustomerDefinitions.length > 0) {
+        openById(pendingId);
+      }
+    } catch {
+      // ignore
+    }
+
+    const handleOpenEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ id?: string; record?: NewCustomerDefinition }>).detail;
+      if (detail?.record && detail.record.id) {
+        setEditingNewCustomerDef(detail.record);
+        setShowNewCustomerDefModal(true);
+        try {
+          sessionStorage.removeItem(PENDING_EDIT_NEW_CUSTOMER_DEF_KEY);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (detail?.id) {
+        openById(detail.id);
+      }
+    };
+
+    window.addEventListener(OPEN_EDIT_NEW_CUSTOMER_DEF_EVENT, handleOpenEvent as EventListener);
+    return () => {
+      window.removeEventListener(OPEN_EDIT_NEW_CUSTOMER_DEF_EVENT, handleOpenEvent as EventListener);
+    };
+  }, [newCustomerDefinitions]);
   const [customerIssueModalTrigger, setCustomerIssueModalTrigger] = useState<number>(0);
 
   // Protein & New Product Requests (تعويض بروتين) modal & submissions state
@@ -1618,7 +1667,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
           value={debtSearch} 
           onChange={e => setDebtSearch(e.target.value)} 
           placeholder="بحث (اسم، كود، مندوب، أو تاريخ)..." 
-          className={`w-full p-2 rounded-lg border text-xs font-bold ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+          className={`w-full p-2 rounded-lg border text-xs font-bold ${isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'}`}
         />
 
         {/* Mobile Zero-Horizontal-Scroll Debts Cards View */}
@@ -3338,46 +3387,120 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
   const finalRoutes = filteredRoutes;
 
-  const delegateTodayBreakdown = useMemo(() => {
+  // Summary report above Debts table: route shops, invoices today, unvisited shops with recorded reason, and remaining shops
+  const delegateDailyRouteReasonSummary = useMemo(() => {
     const todayStr = baghdadStatus.todayBaghdad || new Date().toISOString().split('T')[0];
-    const normCurrentDay = normalizeArabic(currentDay);
+    const normTodayDay = normalizeArabic(routeDayInfo.todayDayName);
 
-    return allAvailableDelegates.map(del => {
+    const rows = allAvailableDelegates.map((del) => {
       const delNameNorm = normalizeArabic(del.value);
 
-      const delRoutes = routes.filter(r => {
+      const seenRouteKeys = new Set<string>();
+      const delTodayRoutes: RouteItem[] = [];
+
+      enrichedRoutes.forEach((r) => {
         const rDelName = normalizeArabic(r.delegateName);
         const rDelCode = normalizeArabic(r.delegateCode);
-        const rDay = normalizeArabic(getEffectiveRouteDay(r));
-        const matchDel = rDelName === delNameNorm || rDelName.includes(delNameNorm) || delNameNorm.includes(rDelName) || rDelCode === delNameNorm;
-        const matchDay = !normCurrentDay || rDay.includes(normCurrentDay) || normCurrentDay.includes(rDay);
-        return matchDel && matchDay;
-      });
+        const matchDel =
+          (rDelName && (rDelName === delNameNorm || rDelName.includes(delNameNorm) || delNameNorm.includes(rDelName))) ||
+          (rDelCode && rDelCode === delNameNorm);
+        if (!matchDel) return;
 
-      const scheduledToday = delRoutes.length;
+        const effDay = normalizeArabic(getEffectiveRouteDay(r));
+        if (!effDay || (normTodayDay && !effDay.includes(normTodayDay) && !normTodayDay.includes(effDay))) {
+          return;
+        }
 
-      const delSalesToday = allSalesEntries.filter(e => {
-        const eDelName = normalizeArabic(e.delegateName);
-        const matchDel = eDelName === delNameNorm || eDelName.includes(delNameNorm) || delNameNorm.includes(eDelName);
-        return e.dateString === todayStr && matchDel;
-      });
-      const invoicesToday = new Set(delSalesToday.map(e => e.customerCode || e.customerName)).size;
-
-      const remainingToday = delRoutes.filter(r => {
         const cCode = String(r.customerCode ?? '').trim();
-        const summary = getCustomerSalesSummary(r);
-        return !summary?.visitedToday && !(cCode && manualVisits[cCode]);
-      }).length;
+        const cNameNorm = normalizeArabic(r.customerName);
+        const dedupeKey = cCode ? `code::${cCode}` : `name::${cNameNorm}`;
+        if (seenRouteKeys.has(dedupeKey)) return;
+        seenRouteKeys.add(dedupeKey);
+
+        delTodayRoutes.push(r);
+      });
+
+      const routeCount = delTodayRoutes.length;
+
+      let unvisitedWithReasonCount = 0;
+      let remainingAfterAll = 0;
+      delTodayRoutes.forEach((r) => {
+        if (isVisited(r)) return;
+        if (isRouteUnsuccessfulToday(r)) {
+          unvisitedWithReasonCount++;
+        } else {
+          remainingAfterAll++;
+        }
+      });
+
+      const invoiceKeys = new Set<string>();
+      allSalesEntries.forEach((e) => {
+        if (e.status === 'cancelled' || e.dateString !== todayStr) return;
+        const eDelName = normalizeArabic(e.delegateName);
+        const eDelCode = normalizeArabic((e as any).delegateCode || '');
+        const matchDel =
+          (eDelName && (eDelName === delNameNorm || eDelName.includes(delNameNorm) || delNameNorm.includes(eDelName))) ||
+          (eDelCode && eDelCode === delNameNorm);
+        if (!matchDel) return;
+
+        const cCode = String(e.customerCode ?? '').trim().toLowerCase();
+        const cNameNorm = normalizeArabic(e.customerName);
+        const invKey = e.invoiceId || `${e.dateString}_${eDelName}_${cCode || cNameNorm}`;
+        invoiceKeys.add(invKey);
+      });
+
+      const invoicesToday = invoiceKeys.size;
 
       return {
         name: del.value,
-        label: del.label,
-        scheduledToday,
+        label: del.label || del.value,
+        routeCount,
         invoicesToday,
-        remainingToday,
+        unvisitedWithReasonCount,
+        remainingAfterAll,
       };
-    }).filter(d => d.scheduledToday > 0 || d.invoicesToday > 0);
-  }, [allAvailableDelegates, routes, allSalesEntries, currentDay, baghdadStatus.todayBaghdad, getCustomerSalesSummary, manualVisits]);
+    }).filter((row) => row.routeCount > 0 || row.invoicesToday > 0 || row.unvisitedWithReasonCount > 0);
+
+    if (isAdminOrDataEntryViewer) {
+      return rows;
+    }
+
+    const myNameNorm = normalizeArabic(currentUser?.delegateName || currentUser?.name || '');
+    const myCodeNorm = normalizeArabic(effectiveDelegateCode || currentUser?.delegateCode || '');
+    return rows.filter((row) => {
+      const rNorm = normalizeArabic(row.name);
+      return Boolean(
+        (myNameNorm && (rNorm === myNameNorm || rNorm.includes(myNameNorm) || myNameNorm.includes(rNorm))) ||
+        (myCodeNorm && rNorm === myCodeNorm)
+      );
+    });
+  }, [
+    allAvailableDelegates,
+    enrichedRoutes,
+    allSalesEntries,
+    baghdadStatus.todayBaghdad,
+    routeDayInfo.todayDayName,
+    isVisited,
+    unsuccessfulVisitsTodayKeys,
+    isAdminOrDataEntryViewer,
+    currentUser?.delegateName,
+    currentUser?.name,
+    currentUser?.delegateCode,
+    effectiveDelegateCode,
+  ]);
+
+  const delegateDailyRouteReasonTotals = useMemo(() => {
+    return delegateDailyRouteReasonSummary.reduce(
+      (acc, row) => {
+        acc.routeCount += row.routeCount;
+        acc.invoicesToday += row.invoicesToday;
+        acc.unvisitedWithReasonCount += row.unvisitedWithReasonCount;
+        acc.remainingAfterAll += row.remainingAfterAll;
+        return acc;
+      },
+      { routeCount: 0, invoicesToday: 0, unvisitedWithReasonCount: 0, remainingAfterAll: 0 }
+    );
+  }, [delegateDailyRouteReasonSummary]);
 
   // Group routes by path/day in a single pass without re-sorting inline in JSX
   const groupedRoutesByDay = useMemo(() => {
@@ -5812,91 +5935,209 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         </div>
       )}
 
-      {/* Dashboard Widget */}
+      {/* Daily Route Coverage & Unvisited Reasons Report (replaces today summary below map) */}
       {(() => {
-        const todayStr = baghdadStatus.todayBaghdad || new Date().toISOString().split('T')[0];
-        const scheduledToday = filteredRoutes.length;
-        const invoicesToday = new Set(salesEntries.filter(e => e.dateString === todayStr).map(e => e.customerCode)).size;
-        const remainingToday = filteredRoutes.filter(r => !getCustomerSalesSummary(r)?.visitedToday).length;
-
+        const hideDelegateNameCol =
+          !isAdminOrDataEntryViewer ||
+          Boolean(selectedDelegateFilter) ||
+          delegateDailyRouteReasonSummary.length === 1;
         return (
-            <div className={`grid grid-cols-3 gap-2 sm:gap-4 p-3 sm:p-4 rounded-xl border shadow-sm ${isDarkMode ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}>
-                <div className="text-center">
-                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300 mb-1">
-                      {routeDayInfo.isPast6PM && !currentUser?.isAdmin && !isDataEntry ? `زبائن مسار ${currentDay}` : 'زبائن اليوم'}
-                    </div>
-                    <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white">{scheduledToday}</div>
+          <section
+            className={`rounded-2xl border overflow-hidden transition-colors shadow-sm ${
+              isDarkMode
+                ? 'bg-slate-900 border-slate-800 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            dir="rtl"
+          >
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4 border-b ${
+                isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-slate-50/70'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                    isDarkMode
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
                 </div>
-                <div className="text-center border-x border-slate-200 dark:border-slate-700 px-1">
-                    <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mb-1">فواتير اليوم</div>
-                    <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">{invoicesToday}</div>
+                <div className="min-w-0">
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    تقرير تغطية المسار والفواتير وأسباب عدم الزيارة
+                  </h3>
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                    <span>{routeDayInfo.todayDayName}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums" dir="ltr">
+                      {baghdadStatus.todayBaghdad || formatEnglishDate(new Date())}
+                    </span>
+                    {!hideDelegateNameCol && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{delegateDailyRouteReasonSummary.length} مندوب</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="text-center">
-                    <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mb-1">المتبقي اليوم</div>
-                    <div className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">{remainingToday}</div>
-                </div>
+              </div>
             </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-[10px] sm:text-xs text-center border-collapse">
+                <thead>
+                  <tr
+                    className={`font-bold leading-tight border-b ${
+                      isDarkMode
+                        ? 'bg-slate-800/80 text-slate-200 border-slate-700'
+                        : 'bg-slate-100/80 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {!hideDelegateNameCol && (
+                      <th className="py-2 px-1.5 sm:px-3 text-right">اسم المندوب</th>
+                    )}
+                    <th className="py-2 px-1 sm:px-2">
+                      <span className="sm:hidden block">بالمسير</span>
+                      <span className="hidden sm:inline">عدد المحلات في المسير</span>
+                    </th>
+                    <th className="py-2 px-1 sm:px-2">
+                      <span className="sm:hidden block">الفواتير</span>
+                      <span className="hidden sm:inline">عدد الفواتير اليوم</span>
+                    </th>
+                    <th className="py-2 px-1 sm:px-2">
+                      <span className="sm:hidden block">غير مزارة</span>
+                      <span className="sm:hidden block text-[8.5px] font-medium opacity-75">(بسبب)</span>
+                      <span className="hidden sm:inline">المحلات غير المزارة اليوم (بسبب)</span>
+                    </th>
+                    <th className="py-2 px-1 sm:px-2">
+                      <span className="sm:hidden block">المتبقية</span>
+                      <span className="hidden sm:inline">المتبقية بعد الفواتير والسبب</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                  {delegateDailyRouteReasonSummary.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={hideDelegateNameCol ? 4 : 5}
+                        className="py-5 px-3 text-xs text-slate-500 dark:text-slate-400"
+                      >
+                        لا توجد بيانات مسير أو فواتير مسجلة لهذا اليوم حتى الآن.
+                      </td>
+                    </tr>
+                  ) : (
+                    delegateDailyRouteReasonSummary.map((row) => {
+                      const isSelected = selectedDelegateFilter === row.name;
+                      const isAllClear = row.remainingAfterAll === 0 && row.routeCount > 0;
+                      return (
+                        <tr
+                          key={row.name}
+                          onClick={() => {
+                            if (!isAdminOrDataEntryViewer) return;
+                            setSelectedDelegateFilter((prev) => (prev === row.name ? null : row.name));
+                          }}
+                          className={`transition-colors ${
+                            isAdminOrDataEntryViewer ? 'cursor-pointer' : ''
+                          } ${
+                            isSelected
+                              ? isDarkMode
+                                ? 'bg-emerald-950/40'
+                                : 'bg-emerald-50/90'
+                              : isDarkMode
+                              ? 'hover:bg-slate-800/50'
+                              : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          {!hideDelegateNameCol && (
+                            <td className="py-2 px-1.5 sm:px-3 text-right font-bold text-slate-900 dark:text-white leading-tight max-w-[110px] sm:max-w-none">
+                              <span className="break-words">{row.name}</span>
+                            </td>
+                          )}
+                          <td className="py-2 px-1 sm:px-2 font-mono tabular-nums font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {row.routeCount}
+                          </td>
+                          <td
+                            className={`py-2 px-1 sm:px-2 font-mono tabular-nums font-bold whitespace-nowrap ${
+                              row.invoicesToday > 0
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {row.invoicesToday}
+                          </td>
+                          <td
+                            className={`py-2 px-1 sm:px-2 font-mono tabular-nums font-bold whitespace-nowrap ${
+                              row.unvisitedWithReasonCount > 0
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {row.unvisitedWithReasonCount}
+                          </td>
+                          <td className="py-2 px-1 sm:px-2 font-mono tabular-nums font-bold whitespace-nowrap">
+                            {isAllClear ? (
+                              <span className="inline-flex items-center justify-center gap-0.5 text-emerald-700 dark:text-emerald-400">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>0</span>
+                              </span>
+                            ) : (
+                              <span
+                                className={
+                                  row.remainingAfterAll > 0
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-slate-500 dark:text-slate-400'
+                                }
+                              >
+                                {row.remainingAfterAll}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+
+                  {delegateDailyRouteReasonSummary.length > 1 && (
+                    <tr
+                      className={`font-black border-t-2 ${
+                        isDarkMode
+                          ? 'bg-slate-950 text-emerald-300 border-emerald-500/40'
+                          : 'bg-emerald-50/90 text-emerald-900 border-emerald-300'
+                      }`}
+                    >
+                      {!hideDelegateNameCol && (
+                        <td className="py-2 px-1.5 sm:px-3 text-right">الإجمالي</td>
+                      )}
+                      <td className="py-2 px-1 sm:px-2 font-mono tabular-nums whitespace-nowrap">
+                        {delegateDailyRouteReasonTotals.routeCount}
+                      </td>
+                      <td className="py-2 px-1 sm:px-2 font-mono tabular-nums whitespace-nowrap">
+                        {delegateDailyRouteReasonTotals.invoicesToday}
+                      </td>
+                      <td className="py-2 px-1 sm:px-2 font-mono tabular-nums whitespace-nowrap text-amber-700 dark:text-amber-400">
+                        {delegateDailyRouteReasonTotals.unvisitedWithReasonCount}
+                      </td>
+                      <td
+                        className={`py-2 px-1 sm:px-2 font-mono tabular-nums whitespace-nowrap ${
+                          delegateDailyRouteReasonTotals.remainingAfterAll > 0
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        {delegateDailyRouteReasonTotals.remainingAfterAll}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         );
       })()}
 
-      {/* Per-Delegate Today Breakdown (Admin / Data Entry View) */}
-      {(currentUser?.isAdmin || isDataEntry) && delegateTodayBreakdown.length > 0 && (
-        <div className={`p-2.5 sm:p-4 rounded-2xl border shadow-sm space-y-2 ${isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}>
-          <h4 className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2">
-            <span>إحصائيات المناديب اليوم ({currentDay})</span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 shrink-0 tabular-nums">
-              {delegateTodayBreakdown.length} مندوب نشط
-            </span>
-          </h4>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
-            <table className="w-full table-fixed sm:table-auto text-right text-[10.5px] sm:text-xs">
-              <thead className={`font-black ${isDarkMode ? 'bg-slate-900 text-slate-300' : 'bg-slate-100 text-slate-700'}`}>
-                <tr>
-                  <th className="w-[43%] sm:w-auto px-2 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700">اسم المندوب</th>
-                  <th className="w-[19%] sm:w-auto px-1 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700 text-center">زبائن اليوم</th>
-                  <th className="w-[19%] sm:w-auto px-1 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700 text-center">فواتير اليوم</th>
-                  <th className="w-[19%] sm:w-auto px-1 sm:px-3 py-1.5 sm:py-2 border-b dark:border-slate-700 text-center">المتبقي</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y ${isDarkMode ? 'divide-slate-700 bg-slate-800/60 text-slate-200' : 'divide-slate-200 bg-white text-slate-800'}`}>
-                {delegateTodayBreakdown.map((d, idx) => (
-                  <tr key={`del-breakdown-${idx}`} className={`hover:${isDarkMode ? 'bg-slate-800' : 'bg-slate-50'} transition-colors`}>
-                    <td className="px-2 sm:px-3 py-1.5 font-black text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span className="truncate">{d.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-1 sm:px-3 py-1.5 font-black text-center font-mono tabular-nums">{d.scheduledToday}</td>
-                    <td className="px-1 sm:px-3 py-1.5 font-black text-center font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{d.invoicesToday}</td>
-                    <td className="px-1 sm:px-3 py-1.5 font-black text-center font-mono tabular-nums text-amber-600 dark:text-amber-400">{d.remainingToday}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className={`font-black border-t-2 ${isDarkMode ? 'border-slate-700 bg-slate-900/90 text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-900'}`}>
-                <tr>
-                  <td className="px-2 sm:px-3 py-2 font-black text-slate-900 dark:text-white">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
-                      <span className="truncate">المجموع ({delegateTodayBreakdown.length})</span>
-                    </div>
-                  </td>
-                  <td className="px-1 sm:px-3 py-2 font-black text-center font-mono tabular-nums text-[11px] sm:text-sm text-slate-900 dark:text-white">
-                    {delegateTodayBreakdown.reduce((sum, d) => sum + (d.scheduledToday || 0), 0)}
-                  </td>
-                  <td className="px-1 sm:px-3 py-2 font-black text-center font-mono tabular-nums text-[11px] sm:text-sm text-emerald-600 dark:text-emerald-400">
-                    {delegateTodayBreakdown.reduce((sum, d) => sum + (d.invoicesToday || 0), 0)}
-                  </td>
-                  <td className="px-1 sm:px-3 py-2 font-black text-center font-mono tabular-nums text-[11px] sm:text-sm text-amber-600 dark:text-amber-400">
-                    {delegateTodayBreakdown.reduce((sum, d) => sum + (d.remainingToday || 0), 0)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>
-      )}
-      
       {isAdminOrDataEntryViewer ? (
         <AdminUnifiedRoutesSection
           isDarkMode={isDarkMode}
@@ -6261,7 +6502,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                       onClick={() => handleRowClick(r)}
                       className={`group relative rounded-xl border p-1.5 shadow-2xs cursor-pointer transition-all space-y-0.5 ${
                         visitedBySale
-                          ? (isDarkMode ? 'bg-emerald-950/40 border-emerald-700/60' : 'bg-emerald-50/90 border-emerald-300')
+                          ? (isDarkMode ? 'bg-emerald-900/75 border-emerald-500' : 'bg-emerald-200 border-emerald-600')
                           : isCustomerInDebtTable
                           ? (isDarkMode ? 'bg-rose-950/45 border-rose-700/60' : 'bg-red-50/90 border-red-300')
                           : unsuccessfulToday
@@ -6271,8 +6512,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                           : (isDarkMode ? 'bg-slate-900 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-slate-300')
                       }`}
                     >
-                      {/* Top Row: Customer Name, Code & Action Buttons */}
-                      <div className="flex items-center justify-between gap-1.5">
+                      {/* Row 1: Customer Name, Code & Invoice Button */}
+                      <div className="flex items-center justify-between gap-1.5 min-h-[22px]">
                         <div className="flex items-center gap-1 min-w-0 flex-1">
                           <span className="inline-flex items-center justify-center px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px] font-black text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
                             {r.customerCode}
@@ -6291,7 +6532,33 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                           ) : null}
                         </div>
 
-                        {/* Top Right: Distance / Add Location + Invoice Button */}
+                        {!visitedBySale && (isAdminUser || !hasShopCoordinates || isRouteLocationExempt(r)) && canCreateInvoiceOnMap(r) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOrderClick(r);
+                            }}
+                            className="shrink-0 inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
+                            title="خيارات الفاتورة والملاحظة"
+                          >
+                            <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
+                            <span>فاتورة</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Row 2: Address Bar opposite Distance / Add Location + Note Icon */}
+                      <div className="flex items-center justify-between gap-1.5 min-h-[20px]">
+                        <div className="flex items-center gap-1 min-w-0 flex-1 text-[9.5px] font-medium text-slate-600 dark:text-slate-300 leading-tight">
+                          {r.customerAddress && (
+                            <>
+                              <MapPin className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span className="truncate">{r.customerAddress}</span>
+                            </>
+                          )}
+                        </div>
+
                         <div className="shrink-0 flex items-center gap-1">
                           {hasShopCoordinates ? (
                             <div
@@ -6350,37 +6617,14 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                               e.stopPropagation();
                               handleNoteClick(r);
                             }}
-                            className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
+                            className="inline-flex items-center justify-center w-6 h-[20px] rounded bg-blue-600 hover:bg-blue-500 active:scale-95 text-white shadow-xs cursor-pointer transition-all shrink-0"
                             title="تسجيل ملاحظة للزبون"
+                            aria-label="تسجيل ملاحظة للزبون"
                           >
-                            <FileText className="w-2.5 h-2.5 shrink-0" />
-                            <span>ملاحظة</span>
+                            <FileText className="w-3 h-3 shrink-0" />
                           </button>
-
-                          {!visitedBySale && (isAdminUser || !hasShopCoordinates || isRouteLocationExempt(r)) && canCreateInvoiceOnMap(r) && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOrderClick(r);
-                              }}
-                              className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black whitespace-nowrap shadow-xs cursor-pointer transition-all"
-                              title="خيارات الفاتورة والملاحظة"
-                            >
-                              <ShoppingBag className="w-2.5 h-2.5 shrink-0" />
-                              <span>فاتورة</span>
-                            </button>
-                          )}
                         </div>
                       </div>
-
-                      {/* Address Bar */}
-                      {r.customerAddress && (
-                        <div className="flex items-center gap-1 text-[9.5px] font-medium text-slate-600 dark:text-slate-300 leading-tight">
-                          <MapPin className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                          <span className="truncate">{r.customerAddress}</span>
-                        </div>
-                      )}
 
                       {/* Bottom Footer Bar: Route Path, Type, Phone, Weight, Delegate, Status */}
                       <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-200/60 dark:border-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 flex-wrap">
@@ -6571,7 +6815,7 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
                         onClick={() => handleRowClick(r)}
                         className={`cursor-pointer transition-all ${
                           visitedBySale
-                            ? (isDarkMode ? 'bg-emerald-950/50' : 'bg-emerald-50/90')
+                            ? (isDarkMode ? 'bg-emerald-900/75' : 'bg-emerald-200')
                             : isCustomerInDebtTable
                             ? (isDarkMode ? 'bg-rose-950/45 hover:bg-rose-900/55' : 'bg-red-100/85 hover:bg-red-100')
                             : unsuccessfulToday
@@ -6771,8 +7015,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
 
 
-      {/* Debts Table rendered first */}
-      <div className="mt-8">
+      {/* Debts Table rendered below */}
+      <div className="mt-6">
         {renderDebtsTable()}
       </div>
 
@@ -8394,6 +8638,10 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
         currentUsername={currentUser?.username}
         isDarkMode={isDarkMode}
         onNotify={(title, message, type) => addToast?.({ title, message, type: type || 'info' })}
+        onEditRejected={(rec) => {
+          setEditingNewCustomerDef(rec);
+          setShowNewCustomerDefModal(true);
+        }}
       />
 
       {/* Shared Customer Issues Section at Bottom of Routes Page (Admin & Data Entry ONLY) */}
@@ -8413,14 +8661,21 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
       {/* New Customer Definition Modal (تعريف جديد) */}
       <NewCustomerDefinitionModal
         isOpen={showNewCustomerDefModal}
-        onClose={() => setShowNewCustomerDefModal(false)}
+        onClose={() => {
+          setShowNewCustomerDefModal(false);
+          setEditingNewCustomerDef(null);
+        }}
         currentUser={currentUser}
         effectiveDelegateCode={effectiveDelegateCode}
         isDarkMode={isDarkMode}
-        onSuccess={(rec) => {
+        editingRecord={editingNewCustomerDef}
+        onSuccess={(rec, isResubmit) => {
+          setEditingNewCustomerDef(null);
           addToast?.({
-            title: 'تم إرسال تعريف المحل الجديد ✅',
-            message: `تم إرسال بيانات (${rec.shopSignName}) بنجاح إلى الأدمن.`,
+            title: isResubmit ? 'تم تعديل الطلب وإعادة إرساله ✅' : 'تم إرسال تعريف المحل الجديد ✅',
+            message: isResubmit
+              ? `تم تصحيح بيانات (${rec.shopSignName}) وإعادة إرسالها للمراجعة من جديد.`
+              : `تم إرسال بيانات (${rec.shopSignName}) بنجاح إلى الأدمن.`,
             type: 'success',
             delegateName: rec.delegateName,
           });

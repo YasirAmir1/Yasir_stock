@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useSales, DEFAULT_CATEGORIES_LIST, isExcludedDelegateCategory } from '../context/SalesContext';
 import { db } from '../lib/firebase';
 import { collection, doc, query, setDoc, where, writeBatch, deleteDoc } from 'firebase/firestore';
-import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully } from '../lib/firestoreUtils';
+import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully, cleanFirestoreData } from '../lib/firestoreUtils';
 import { formatWithCommas } from '../utils/numberUtils';
-import { Check, Clock, CheckCircle2, AlertTriangle, Users, Pencil, ChevronDown, X, User, Unlock } from 'lucide-react';
+import { Check, Clock, CheckCircle2, AlertTriangle, AlertCircle, Users, Pencil, ChevronDown, X, User, Unlock, MapPin, Loader2, Save } from 'lucide-react';
 import { REPORT_11_CATEGORIES, isMatchingReport11Category, calculateRemainingWorkingDaysInMonth } from './Report11Screen';
 import { deactivateRepLiveLocation, getRepTrackingId, normalizeTrackingText, getActiveBaghdadRouteDay } from '../lib/fleetTrackingService';
-import { formatEnglishTime } from '../utils/dateUtils';
+import { formatEnglishTime, formatEnglishDate, getFormattedWeekday } from '../utils/dateUtils';
 import { getEffectiveRouteDay } from '../utils/routeUtils';
 import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { Report11Config, UnsuccessfulVisit, RouteItem } from '../types';
@@ -69,6 +70,10 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
   const [isCompletedLoaded, setIsCompletedLoaded] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showUnvisitedShopsModal, setShowUnvisitedShopsModal] = useState(false);
+  const [unvisitedReasons, setUnvisitedReasons] = useState<Record<string, string>>({});
+  const [unvisitedSubmitAttempted, setUnvisitedSubmitAttempted] = useState(false);
+  const [unvisitedValidationError, setUnvisitedValidationError] = useState('');
+  const [isSavingUnvisitedReasons, setIsSavingUnvisitedReasons] = useState(false);
   const [unsuccessfulVisits, setUnsuccessfulVisits] = useState<UnsuccessfulVisit[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [countdownText, setCountdownText] = useState('00:00:00');
@@ -1000,96 +1005,384 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
   const completedCount = Object.keys(completedDelegates).length;
   const totalDelegatesCount = delegatesList.length || 0;
 
+  const UNVISITED_QUICK_REASONS = [
+    'المحل مغلق',
+    'صاحب المحل غير موجود',
+    'البراد ممتلئ',
+    'لديه بضاعة متوفرة',
+    'طلب مؤجل / سيولة',
+    'رفض الشراء',
+  ];
+
+  const getUnvisitedShopKey = (r: RouteItem, idx: number): string =>
+    String(r.id || r.customerCode || `${r.customerName || 'shop'}_${idx}`).trim();
+
+  const filledUnvisitedCount = activeDelegateUnvisitedShops.reduce((count, r, idx) => {
+    const key = getUnvisitedShopKey(r, idx);
+    return count + ((unvisitedReasons[key] || '').trim().length > 0 ? 1 : 0);
+  }, 0);
+  const missingUnvisitedCount = Math.max(0, activeDelegateUnvisitedShops.length - filledUnvisitedCount);
+  const unvisitedProgressPct =
+    activeDelegateUnvisitedShops.length > 0
+      ? Math.round((filledUnvisitedCount / activeDelegateUnvisitedShops.length) * 100)
+      : 100;
+
+  const handleSaveUnvisitedReasonsAndContinue = async () => {
+    if (isSavingUnvisitedReasons) return;
+
+    const missingEntry = activeDelegateUnvisitedShops
+      .map((r, idx) => ({ r, key: getUnvisitedShopKey(r, idx) }))
+      .find(({ key }) => !(unvisitedReasons[key] || '').trim());
+
+    if (missingEntry) {
+      setUnvisitedSubmitAttempted(true);
+      setUnvisitedValidationError(
+        `يرجى إدخال سبب عدم أخذ فاتورة لجميع الزبائن (متبقٍ ${missingUnvisitedCount})`
+      );
+      const el = document.getElementById(`unvisited-reason-${missingEntry.key}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+      return;
+    }
+
+    setUnvisitedValidationError('');
+    setIsSavingUnvisitedReasons(true);
+
+    try {
+      const now = new Date();
+      const dateFormatted = formatEnglishDate(now);
+      const timeFormatted = formatEnglishTime(now);
+      const timestamp = now.getTime();
+      const createdAt = now.toISOString();
+
+      const records: UnsuccessfulVisit[] = activeDelegateUnvisitedShops.map((r, idx) => {
+        const key = getUnvisitedShopKey(r, idx);
+        const delegateName =
+          r.delegateName || activeDelegateName || currentUser?.name || currentUser?.delegateName || 'مندوب';
+        const delegateCode = r.delegateCode || currentUser?.delegateCode || '';
+        const visitId = `uv_eod_${timestamp}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
+
+        return {
+          id: visitId,
+          customerCode: String(r.customerCode || '').trim(),
+          customerName: r.customerName,
+          customerAddress: r.customerAddress || '',
+          customerType: r.customerType || 'مفرد',
+          delegateName,
+          delegateCode,
+          routeDay: r.path || activeTodayDayName || getFormattedWeekday(now),
+          date: dateFormatted,
+          timeFormatted,
+          timestamp,
+          refrigeratorPhoto: '',
+          reason: (unvisitedReasons[key] || '').trim(),
+          latitude: r.latitude !== null && r.latitude !== undefined ? Number(r.latitude) : undefined,
+          longitude: r.longitude !== null && r.longitude !== undefined ? Number(r.longitude) : undefined,
+          recordedBy: currentUser?.username || currentUser?.name || delegateName,
+          createdAt,
+        };
+      });
+
+      // Chunk writes safely under Firestore's 500-op batch limit
+      for (let i = 0; i < records.length; i += 400) {
+        const batch = writeBatch(db);
+        records.slice(i, i + 400).forEach((rec) => {
+          batch.set(doc(db, 'unsuccessful_visits', rec.id), cleanFirestoreData(rec));
+        });
+        await batch.commit();
+      }
+
+      // Mirror into local backup used by unsuccessful visits view
+      try {
+        const localKey = 'unsuccessful_visits_backup';
+        const cached = JSON.parse(localStorage.getItem(localKey) || '[]');
+        localStorage.setItem(localKey, JSON.stringify([...records, ...cached].slice(0, 100)));
+      } catch {}
+
+      addToast({
+        message: `تم حفظ أسباب عدم أخذ فاتورة لعدد ${records.length} زبون بنجاح`,
+        type: 'success',
+        delegateName: activeDelegateName,
+        title: 'حفظ أسباب عدم الزيارة',
+        percentage: 100,
+      });
+
+      setUnvisitedReasons({});
+      setUnvisitedSubmitAttempted(false);
+      setUnvisitedValidationError('');
+      setShowUnvisitedShopsModal(false);
+      setShowConfirmModal(true);
+    } catch (err) {
+      console.error('Error saving unvisited shop reasons:', err);
+      setUnvisitedValidationError('حدث خطأ أثناء حفظ الأسباب. يرجى التحقق من الاتصال والمحاولة مرة أخرى.');
+    } finally {
+      setIsSavingUnvisitedReasons(false);
+    }
+  };
+
   return (
     <>
-      {/* Unvisited Shops Warning Modal */}
-      {showUnvisitedShopsModal && (
+      {/* Unvisited Shops Modal (Per-Customer Reason Required) */}
+      {showUnvisitedShopsModal && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black/65 backdrop-blur-sm animate-in fade-in duration-150"
           dir="rtl"
-          onClick={() => setShowUnvisitedShopsModal(false)}
+          onClick={() => !isSavingUnvisitedReasons && setShowUnvisitedShopsModal(false)}
         >
           <div
-            className={`w-full max-w-lg rounded-2xl p-5 shadow-2xl border text-right space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto ${
+            className={`w-full max-w-2xl rounded-xl sm:rounded-2xl shadow-2xl border overflow-hidden flex flex-col max-h-[82dvh] sm:max-h-[88dvh] text-right ${
               isDarkMode
-                ? 'bg-slate-900 border-amber-500/40 text-white'
-                : 'bg-white border-amber-200 text-slate-900'
+                ? 'bg-slate-900 border-slate-700 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-900'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
+            {/* Compact Header + Progress */}
+            <div className={`shrink-0 border-b ${isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-slate-50/70'}`}>
+              <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                      missingUnvisitedCount === 0
+                        ? isDarkMode
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-emerald-50 text-emerald-700'
+                        : isDarkMode
+                        ? 'bg-amber-500/15 text-amber-400'
+                        : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {missingUnvisitedCount === 0 ? (
+                      <CheckCircle2 className="w-4 h-4" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                        المحلات غير المزارة اليوم
+                      </h3>
+                      <span className="text-[11px] font-mono tabular-nums font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                        {filledUnvisitedCount}/{activeDelegateUnvisitedShops.length}
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate leading-tight">
+                      أدخل سبب عدم أخذ فاتورة لكل زبون
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-black">المحلات غير المزارة اليوم (🔴 ضمن المسار)</h3>
-                  <p className="text-xs text-amber-600 dark:text-amber-400 font-bold">
-                    لديك {activeDelegateUnvisitedShops.length} محل لم تتم زيارته ضمن مسار اليوم
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  disabled={isSavingUnvisitedReasons}
+                  onClick={() => setShowUnvisitedShopsModal(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                  aria-label="إغلاق النافذة"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowUnvisitedShopsModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+
+              {/* Thin Completion Progress Line */}
+              <div className={`h-0.5 w-full ${isDarkMode ? 'bg-slate-800' : 'bg-slate-200/80'}`}>
+                <div
+                  className={`h-full transition-all duration-200 ${
+                    missingUnvisitedCount === 0 ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                  style={{ width: `${unvisitedProgressPct}%` }}
+                />
+              </div>
             </div>
 
-            <div className="overflow-x-auto max-h-[50vh] rounded-xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full min-w-[420px] text-xs text-right border-collapse">
-                <thead className={isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'}>
-                  <tr>
-                    <th className="p-2.5">اسم المحل</th>
-                    <th className="p-2.5">الكود</th>
-                    <th className="p-2.5">العنوان / المسار</th>
-                    <th className="p-2.5 text-center">الحالة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {activeDelegateUnvisitedShops.map((r, idx) => (
-                    <tr key={r.id || idx} className={isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}>
-                      <td className="p-2.5 font-bold">{r.customerName}</td>
-                      <td className="p-2.5 font-mono">{r.customerCode || '-'}</td>
-                      <td className="p-2.5 text-slate-500 dark:text-slate-400">{r.customerAddress || r.path || '-'}</td>
-                      <td className="p-2.5 text-center whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-black border border-rose-500/30">
-                          🔴 لم يُزار بعد
+            {/* Compact Scrollable Per-Customer Reason List */}
+            <div className={`flex-1 min-h-0 overflow-y-auto divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-100'}`}>
+              {activeDelegateUnvisitedShops.map((r, idx) => {
+                const key = getUnvisitedShopKey(r, idx);
+                const reasonVal = unvisitedReasons[key] || '';
+                const hasReason = reasonVal.trim().length > 0;
+                const isMissingError = unvisitedSubmitAttempted && !hasReason;
+                const matchedPreset = UNVISITED_QUICK_REASONS.includes(reasonVal.trim())
+                  ? reasonVal.trim()
+                  : '';
+
+                return (
+                  <div
+                    key={key}
+                    className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 space-y-1.5 transition-colors ${
+                      isMissingError
+                        ? isDarkMode
+                          ? 'bg-rose-950/25'
+                          : 'bg-rose-50/70'
+                        : hasReason
+                        ? isDarkMode
+                          ? 'bg-emerald-950/10'
+                          : 'bg-emerald-50/25'
+                        : ''
+                    }`}
+                  >
+                    {/* Line 1: Single-line Customer Name + Code + Compact Status */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className="text-[11px] font-mono tabular-nums font-bold text-slate-400 shrink-0">
+                          {idx + 1}.
                         </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <span
+                          className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate"
+                          title={r.customerName}
+                        >
+                          {r.customerName}
+                        </span>
+                        {r.customerCode && (
+                          <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
+                            · {r.customerCode}
+                          </span>
+                        )}
+                        {(r.customerAddress || r.path) && (
+                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10.5px] text-slate-400 truncate max-w-[160px]">
+                            <span>·</span>
+                            <MapPin className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">{r.customerAddress || r.path}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {hasReason && (
+                        <span className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                          <Check className="w-3 h-3 shrink-0" />
+                          <span>تم</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Line 2: Compact Quick-Reason Select + Mandatory Reason Input Side-by-Side */}
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor={`unvisited-preset-${key}`} className="sr-only">
+                        اختيار سبب سريع للزبون {r.customerName}
+                      </label>
+                      <select
+                        id={`unvisited-preset-${key}`}
+                        value={matchedPreset}
+                        onChange={(e) => {
+                          const picked = e.target.value;
+                          if (!picked) return;
+                          setUnvisitedReasons((prev) => ({ ...prev, [key]: picked }));
+                          if (unvisitedValidationError) setUnvisitedValidationError('');
+                        }}
+                        className={`w-[116px] sm:w-[152px] h-[34px] px-1.5 rounded-lg border text-[11px] font-semibold shrink-0 cursor-pointer focus:outline-none focus:ring-2 ${
+                          isDarkMode
+                            ? 'bg-slate-800 border-slate-700 text-slate-200 focus:border-amber-500 focus:ring-amber-500/20'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 focus:border-amber-500 focus:ring-amber-500/20'
+                        }`}
+                      >
+                        <option value="">سبب سريع...</option>
+                        {UNVISITED_QUICK_REASONS.map((preset) => (
+                          <option key={preset} value={preset}>
+                            {preset}
+                          </option>
+                        ))}
+                      </select>
+
+                      <label htmlFor={`unvisited-reason-${key}`} className="sr-only">
+                        سبب عدم أخذ فاتورة للزبون {r.customerName}
+                      </label>
+                      <input
+                        id={`unvisited-reason-${key}`}
+                        type="text"
+                        value={reasonVal}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setUnvisitedReasons((prev) => ({ ...prev, [key]: nextVal }));
+                          if (unvisitedValidationError && nextVal.trim()) {
+                            setUnvisitedValidationError('');
+                          }
+                        }}
+                        placeholder="أو اكتب السبب هنا..."
+                        className={`flex-1 min-w-0 h-[34px] px-2.5 rounded-lg border text-xs font-medium transition-colors focus:outline-none focus:ring-2 ${
+                          isMissingError
+                            ? 'border-rose-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-rose-500/25 placeholder:text-rose-400'
+                            : hasReason
+                            ? isDarkMode
+                              ? 'border-emerald-700/70 bg-slate-800/80 text-white focus:border-emerald-500 focus:ring-emerald-500/25'
+                              : 'border-emerald-300 bg-white text-slate-900 focus:border-emerald-600 focus:ring-emerald-500/20'
+                            : isDarkMode
+                            ? 'border-slate-700 bg-slate-800/80 text-white focus:border-amber-500 focus:ring-amber-500/20 placeholder:text-slate-400'
+                            : 'border-slate-200 bg-white text-slate-900 focus:border-amber-500 focus:ring-amber-500/20 placeholder:text-slate-400'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowUnvisitedShopsModal(false)}
-                className={`flex-1 py-2.5 rounded-xl font-black text-xs border transition-colors cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
-                }`}
-              >
-                العودة للزيارات
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowUnvisitedShopsModal(false);
-                  setShowConfirmModal(true);
-                }}
-                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
-              >
-                متابعة وتأكيد إكمال المبيعات رغم وجود محلات غير مزارة
-              </button>
+            {/* Clean Wrapped Notice + Balanced Footer Actions */}
+            <div
+              className={`shrink-0 border-t px-3 py-2.5 sm:px-4 sm:py-3 space-y-2 ${
+                isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50/90'
+              }`}
+            >
+              {unvisitedValidationError && (
+                <div
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold leading-snug flex items-center justify-center gap-1.5 text-center ${
+                    isDarkMode
+                      ? 'bg-rose-950/60 border-rose-800 text-rose-200'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{unvisitedValidationError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSavingUnvisitedReasons}
+                  onClick={handleSaveUnvisitedReasonsAndContinue}
+                  className={`flex-1 min-w-0 min-h-[40px] py-2 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60 leading-tight ${
+                    missingUnvisitedCount === 0
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950'
+                  }`}
+                >
+                  {isSavingUnvisitedReasons ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>جاري الحفظ...</span>
+                    </>
+                  ) : missingUnvisitedCount === 0 ? (
+                    <>
+                      <Save className="w-3.5 h-3.5 shrink-0" />
+                      <span>حفظ ومتابعة المبيعات</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span className="tabular-nums">
+                        أكمل الأسباب (متبقٍ {missingUnvisitedCount})
+                      </span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingUnvisitedReasons}
+                  onClick={() => setShowUnvisitedShopsModal(false)}
+                  className={`px-4 min-h-[40px] py-2 rounded-xl font-bold text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                    isDarkMode
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                  }`}
+                >
+                  العودة
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Confirmation Modal */}
@@ -1721,13 +2014,6 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   </p>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => handleOpenActivationModal()}
-                className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-xl shadow transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 border border-amber-600"
-              >
-                <span>⚙️ إدارة وتفعيل مبيعات ومؤقتات المندوبين</span>
-              </button>
             </div>
 
             {/* Mobile Zero-Horizontal-Scroll Cards View */}

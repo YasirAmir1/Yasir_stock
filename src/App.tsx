@@ -263,7 +263,7 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen flex flex-col dir-rtl transition-colors duration-300 w-full max-w-[100vw] overflow-x-clip ${isDarkMode ? 'dark bg-[#020617] text-slate-100' : 'bg-slate-100 text-slate-900'}`}
+      className={`min-h-screen flex flex-col dir-rtl transition-colors duration-300 w-full max-w-[100vw] overflow-x-clip ${isDarkMode ? 'dark bg-[#020617] text-slate-100' : 'bg-slate-200 text-slate-900'}`}
     >
       {isLoading && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 dark:bg-black/55 backdrop-blur-md">

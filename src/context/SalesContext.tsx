@@ -5570,28 +5570,36 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { success: false, error: 'يرجى كتابة اسم المستخدم والرمز السري' };
     }
 
-    // 0. Server-side brute-force rate limit check
-    try {
-      const rlRes = await fetch('/api/auth/login-check', {
-        method: 'POST',
-        headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
-        credentials: 'same-origin',
-        body: JSON.stringify({ username: u }),
-      });
-      if (rlRes.status === 429) {
-        logSecurityEvent({
-          action: 'LOGIN_RATE_LIMITED',
-          actorUsername: u,
-          outcome: 'blocked',
-        });
-        return {
-          success: false,
-          error: 'محاولات تسجيل دخول كثيرة جداً. يرجى الانتظار والمحاولة لاحقاً.',
-        };
-      }
-    } catch {
-      // Proceed if server endpoint is temporarily unreachable during offline preview
-    }
+    const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      return Promise.race([
+        promise.finally(() => {
+          if (timer) clearTimeout(timer);
+        }),
+        new Promise<T>((resolve) => {
+          timer = setTimeout(() => resolve(fallback), ms);
+        }),
+      ]);
+    };
+
+    // 0. Run server-side brute-force rate-limit check IN PARALLEL with short timeout
+    const rateLimitPromise: Promise<boolean> = withTimeout(
+      (async () => {
+        try {
+          const rlRes = await fetch('/api/auth/login-check', {
+            method: 'POST',
+            headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
+            credentials: 'same-origin',
+            body: JSON.stringify({ username: u }),
+          });
+          return rlRes.status === 429;
+        } catch {
+          return false;
+        }
+      })(),
+      1500,
+      false
+    );
 
     let matched: DelegateAccount | null = null;
     let matchedDocId: string | null = null;
@@ -5609,57 +5617,81 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return false;
     };
 
-    // 1. Verify against live Firestore first so password changes/revocations apply immediately
-    try {
-      const docRef = doc(db, 'delegate_accounts', u);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        await tryMatchAccount(docSnap.data() as DelegateAccount, docSnap.id);
-      } else {
-        const q = query(collection(db, 'delegate_accounts'), where('username', '==', u));
-        const querySnap = await getDocs(q);
-        if (!querySnap.empty) {
-          await tryMatchAccount(querySnap.docs[0].data() as DelegateAccount, querySnap.docs[0].id);
+    // 1. Fast path: verify immediately against the live delegateAccounts snapshot already in memory (0ms network wait)
+    const exactLocal = delegateAccounts.filter(
+      (it) => it?.password && it.username?.toLowerCase() === u
+    );
+    const nameLocal =
+      exactLocal.length > 0
+        ? []
+        : delegateAccounts.filter(
+            (it) => it?.password && it.delegateName?.toLowerCase() === u
+          );
+    const localCandidates = exactLocal.length > 0 ? exactLocal : nameLocal;
+    for (const candidate of localCandidates) {
+      if (await tryMatchAccount(candidate, candidate.username.toLowerCase())) break;
+    }
+
+    // 2. Fallback to live Firestore only if not matched locally (e.g., fresh password change or empty cache)
+    if (!matched) {
+      try {
+        const docRef = doc(db, 'delegate_accounts', u);
+        const docSnap = await withTimeout(getDoc(docRef), 3500, null);
+        if (docSnap && docSnap.exists()) {
+          await tryMatchAccount(docSnap.data() as DelegateAccount, docSnap.id);
         } else {
-          // Allow login by Arabic display name if username doc ID differs
-          const nameSnap = await getDocs(collection(db, 'delegate_accounts'));
-          for (const d of nameSnap.docs) {
-            const data = d.data() as DelegateAccount;
-            if (
-              data?.username?.toLowerCase() === u ||
-              data?.delegateName?.toLowerCase() === u
-            ) {
-              if (await tryMatchAccount(data, d.id)) break;
+          const q = query(collection(db, 'delegate_accounts'), where('username', '==', u));
+          const querySnap = await withTimeout(getDocs(q), 3500, null);
+          if (querySnap && !querySnap.empty) {
+            await tryMatchAccount(querySnap.docs[0].data() as DelegateAccount, querySnap.docs[0].id);
+          } else if (delegateAccounts.length === 0) {
+            // Full collection lookup only if local snapshot hasn't loaded yet
+            const nameSnap = await withTimeout(getDocs(collection(db, 'delegate_accounts')), 3500, null);
+            if (nameSnap) {
+              for (const d of nameSnap.docs) {
+                const data = d.data() as DelegateAccount;
+                if (
+                  data?.username?.toLowerCase() === u ||
+                  data?.delegateName?.toLowerCase() === u
+                ) {
+                  if (await tryMatchAccount(data, d.id)) break;
+                }
+              }
             }
           }
         }
+      } catch (err) {
+        console.error('Firestore lookup error during login:', err);
       }
-    } catch (err) {
-      console.error('Firestore lookup error during login:', err);
     }
 
-    // 2. Offline/cached fallback against already-loaded accounts (no hardcoded passwords)
-    if (!matched) {
-      const localCandidates = delegateAccounts.filter(
-        (it) =>
-          it.password &&
-          (it.username.toLowerCase() === u || it.delegateName.toLowerCase() === u)
-      );
-      for (const candidate of localCandidates) {
-        if (await tryMatchAccount(candidate)) break;
-      }
+    // Enforce server brute-force rate limit if it responded 429
+    const isRateLimited = await rateLimitPromise;
+    if (isRateLimited) {
+      logSecurityEvent({
+        action: 'LOGIN_RATE_LIMITED',
+        actorUsername: u,
+        outcome: 'blocked',
+      });
+      return {
+        success: false,
+        error: 'محاولات تسجيل دخول كثيرة جداً. يرجى الانتظار والمحاولة لاحقاً.',
+      };
     }
 
     if (matched) {
       const acc = matched as DelegateAccount;
-      // Seamlessly upgrade legacy plaintext passwords to salted PBKDF2-SHA-256 hash
+
+      // Upgrade legacy plaintext passwords to salted PBKDF2-SHA-256 in the background (non-blocking)
       if (needsRehash && matchedDocId) {
-        try {
-          const hashed = await hashPassword(p);
-          await setDoc(doc(db, 'delegate_accounts', matchedDocId), { password: hashed }, { merge: true });
-        } catch (rehashErr) {
-          console.error('Password hash migration error:', rehashErr);
-        }
+        const docIdForRehash = matchedDocId;
+        hashPassword(p)
+          .then((hashed) =>
+            setDoc(doc(db, 'delegate_accounts', docIdForRehash), { password: hashed }, { merge: true })
+          )
+          .catch((rehashErr) => {
+            console.error('Password hash migration error:', rehashErr);
+          });
       }
 
       const isSauce =
@@ -5681,23 +5713,26 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         delegateCode: isSauce ? undefined : acc.delegateCode,
       };
 
-      // Create signed HttpOnly server session cookie
-      try {
-        await fetch('/api/auth/session', {
-          method: 'POST',
-          headers: await csrfHeaders({ 'Content-Type': 'application/json' }),
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            username: userAcc.username,
-            name: userAcc.name,
-            role: userAcc.role,
-            isAdmin: userAcc.isAdmin,
-            delegateCode: userAcc.delegateCode,
-          }),
+      // Create signed HttpOnly server session cookie in the background (non-blocking)
+      csrfHeaders({ 'Content-Type': 'application/json' })
+        .then((headers) =>
+          fetch('/api/auth/session', {
+            method: 'POST',
+            headers,
+            credentials: 'same-origin',
+            keepalive: true,
+            body: JSON.stringify({
+              username: userAcc.username,
+              name: userAcc.name,
+              role: userAcc.role,
+              isAdmin: userAcc.isAdmin,
+              delegateCode: userAcc.delegateCode,
+            }),
+          })
+        )
+        .catch(() => {
+          // non-blocking if server endpoint is offline
         });
-      } catch {
-        // non-blocking if server endpoint is offline
-      }
 
       logSecurityEvent({
         action: 'LOGIN_SUCCESS',

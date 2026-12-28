@@ -16,8 +16,10 @@ import {
   getDoc as fsGetDoc,
   getDocs as fsGetDocs,
   setDoc as fsSetDoc,
+  updateDoc as fsUpdateDoc,
   deleteDoc as fsDeleteDoc,
   query as fsQuery,
+  where as fsWhere,
   limit as fsLimit,
   Firestore as ServerFirestore,
 } from "firebase/firestore";
@@ -1480,11 +1482,130 @@ async function startServer() {
     res.status(500).json({ success: false, error: "Internal server error" });
   });
 
+  // Background 2-hour Web Push reminder scheduler for rejected new customer definitions
+  const REJECTED_NEW_CUST_REMINDER_MS = 2 * 60 * 60 * 1000;
+  const REJECTED_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+  let isCheckingRejectedDefs = false;
+
+  const runRejectedNewCustomerReminderCheck = async () => {
+    if (isCheckingRejectedDefs || !isWebPushConfigured()) return;
+    const db = getPushDb();
+    if (!db) return;
+    isCheckingRejectedDefs = true;
+
+    try {
+      const rejectedSnap = await fsGetDocs(
+        fsQuery(
+          fsCollection(db, "new_customer_definitions"),
+          fsWhere("status", "==", "rejected"),
+          fsLimit(200)
+        )
+      );
+      if (rejectedSnap.empty) return;
+
+      const now = Date.now();
+      const dueDocs = rejectedSnap.docs.filter((d) => {
+        const data = d.data();
+        const reviewedMs = typeof data?.reviewedAt === "string" ? new Date(data.reviewedAt).getTime() : 0;
+        const safeReviewedMs = Number.isFinite(reviewedMs) ? reviewedMs : 0;
+        const baseline = Math.max(
+          Number(data?.lastRejectionReminderAt || 0),
+          Number(data?.rejectedAt || 0),
+          safeReviewedMs,
+          Number(data?.timestamp || 0)
+        );
+        return baseline > 0 && now - baseline >= REJECTED_NEW_CUST_REMINDER_MS;
+      });
+      if (dueDocs.length === 0) return;
+
+      const subsSnap = await fsGetDocs(fsQuery(fsCollection(db, "push_subscriptions"), fsLimit(500)));
+      if (subsSnap.empty) return;
+
+      for (const reqDoc of dueDocs) {
+        const data = reqDoc.data();
+        const targetName = normalizePushIdentity(data?.delegateName);
+        const targetCode = normalizePushIdentity(data?.delegateCode);
+        const targetUser = normalizePushIdentity(data?.submittedByUsername);
+        if (!targetName && !targetCode && !targetUser) continue;
+
+        const matchingSubs = subsSnap.docs.filter((sd) => {
+          const s = sd.data();
+          if (!s?.endpoint || !s?.keys?.p256dh || !s?.keys?.auth) return false;
+          const docUser = normalizePushIdentity(s.username);
+          const docCode = normalizePushIdentity(s.delegateCode);
+          const docName = normalizePushIdentity(s.delegateName);
+          if (targetUser && docUser && targetUser === docUser) return true;
+          if (targetCode && docCode && targetCode === docCode) return true;
+          if (targetName && docName && targetName === docName) return true;
+          return false;
+        });
+
+        const shopName = String(data?.shopSignName || "محل جديد").trim().slice(0, 80);
+        const reason = String(data?.rejectionReason || "").trim().slice(0, 200);
+        const pushPayload = JSON.stringify({
+          title: "تذكير: طلب تعريف محل مرفوض ⚠️",
+          body: `الطلب (${shopName}) مرفوض${reason ? ` — السبب: ${reason}` : ""}. يرجى تعديل الطلب وتصحيح سبب الرفض وإعادة إرساله.`,
+          url: "/",
+          tag: `new-cust-reject-${reqDoc.id}`,
+          icon: "/logo.png",
+          badge: "/favicon.png",
+          timestamp: now,
+        });
+
+        await Promise.all(
+          matchingSubs.map(async (subDoc) => {
+            const subData = subDoc.data();
+            try {
+              await webPush.sendNotification(
+                {
+                  endpoint: String(subData.endpoint),
+                  keys: {
+                    p256dh: String(subData.keys.p256dh),
+                    auth: String(subData.keys.auth),
+                  },
+                },
+                pushPayload,
+                { TTL: 60 * 60 * 2 }
+              );
+            } catch (err: unknown) {
+              const statusCode = Number((err as { statusCode?: number })?.statusCode || 0);
+              if (statusCode === 404 || statusCode === 410) {
+                try {
+                  await fsDeleteDoc(subDoc.ref);
+                } catch {
+                  // ignore cleanup failure
+                }
+              }
+            }
+          })
+        );
+
+        try {
+          await fsUpdateDoc(reqDoc.ref, { lastRejectionReminderAt: now });
+        } catch {
+          // ignore update failure
+        }
+      }
+    } catch {
+      // silent background check error
+    } finally {
+      isCheckingRejectedDefs = false;
+    }
+  };
+
+  const rejectedReminderTimer = setInterval(() => {
+    void runRejectedNewCustomerReminderCheck();
+  }, REJECTED_CHECK_INTERVAL_MS);
+
   const httpServer = app.listen(PORT, "0.0.0.0", () => {
     console.info(`Server running on http://localhost:${PORT}`);
+    setTimeout(() => {
+      void runRejectedNewCustomerReminderCheck();
+    }, 30000);
   });
 
   const shutdown = () => {
+    clearInterval(rejectedReminderTimer);
     httpServer.close(() => {
       if (viteServer) {
         viteServer.close().finally(() => process.exit(0));

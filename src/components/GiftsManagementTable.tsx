@@ -61,6 +61,7 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
   const [isExpanded, setIsExpanded] = useState(false);
   const [activePromoTab, setActivePromoTab] = useState<'discounts' | 'gifts'>('discounts');
   const [discountTypeFilter, setDiscountTypeFilter] = useState<'الكل' | 'مفرد' | 'جملة'>('الكل');
+  const [isEditMode, setIsEditMode] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingGift, setEditingGift] = useState<GiftPromotion | null>(null);
 
@@ -621,7 +622,22 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
         </div>
 
         {isAdmin && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsEditMode((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 shadow-xs cursor-pointer active:scale-95 transition-all border ${
+                isEditMode
+                  ? 'bg-amber-500 text-slate-950 border-amber-500 ring-2 ring-amber-400/50'
+                  : isDarkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/40'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+              }`}
+              title={isEditMode ? 'إنهاء وضع التعديل' : 'تفعيل وضع تعديل العروض (للأدمن فقط)'}
+            >
+              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEditMode ? 'إيقاف التعديل' : 'تعديل العروض'}</span>
+            </button>
             {activePromoTab === 'discounts' && onAddDiscount && (
               <button
                 type="button"
@@ -645,6 +661,30 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
           </div>
         )}
       </div>
+
+      {isAdmin && isEditMode && (
+        <div
+          className={`px-3 py-2 rounded-xl border text-[11px] font-black flex items-center justify-between gap-2 ${
+            isDarkMode
+              ? 'bg-amber-950/50 border-amber-600/60 text-amber-200'
+              : 'bg-amber-50 border-amber-300 text-amber-900'
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <Edit3 className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              وضع التعديل مفعّل (للأدمن فقط): اضغط على أي عرض أو زر «تعديل» لتعديل بياناته مباشرة.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsEditMode(false)}
+            className="text-[10px] underline cursor-pointer shrink-0"
+          >
+            إغلاق
+          </button>
+        </div>
+      )}
 
       {activePromoTab === 'discounts' ? (
         <div className="space-y-3">
@@ -787,7 +827,12 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                   return (
                     <div
                       key={disc.id}
-                      className={`p-3 rounded-xl border space-y-2 shadow-2xs ${
+                      onClick={() => {
+                        if (isAdmin && isEditMode) handleOpenEditDiscount(disc);
+                      }}
+                      className={`p-3 rounded-xl border space-y-2 shadow-2xs transition-all ${
+                        isAdmin && isEditMode ? 'cursor-pointer ring-1 ring-amber-400/70 hover:ring-2 hover:ring-amber-500' : ''
+                      } ${
                         isDarkMode
                           ? (statusInfo.isEffectiveActive
                               ? (isWholesaleDisc ? 'bg-slate-800/80 border-purple-700/40 text-white' : 'bg-slate-800/80 border-emerald-700/40 text-white')
@@ -902,7 +947,16 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                       <th rowSpan={2} className="py-2 px-3 border border-slate-300/70 dark:border-slate-700">النوع</th>
                       <th rowSpan={2} className="py-2 px-3 border border-slate-300/70 dark:border-slate-700">فترة العرض (من — إلى)</th>
                       <th rowSpan={2} className="py-2 px-3 border border-slate-300/70 dark:border-slate-700">الحالة</th>
-                      {isAdmin && <th rowSpan={2} className="py-2 px-3 border border-slate-300/70 dark:border-slate-700">الإجراءات</th>}
+                      {isAdmin && (
+                        <th
+                          rowSpan={2}
+                          className={`py-2 px-3 border border-slate-300/70 dark:border-slate-700 sticky left-0 z-10 ${
+                            isDarkMode ? 'bg-slate-800' : 'bg-orange-100'
+                          }`}
+                        >
+                          الإجراءات
+                        </th>
+                      )}
                     </tr>
                     <tr className={`border-b text-[11px] font-black whitespace-nowrap ${
                       isDarkMode ? 'bg-slate-800/80 text-slate-200 border-slate-700' : 'bg-orange-100/70 text-slate-800 border-orange-200'
@@ -919,7 +973,12 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                       return (
                         <tr
                           key={disc.id}
+                          onClick={() => {
+                            if (isAdmin && isEditMode) handleOpenEditDiscount(disc);
+                          }}
                           className={`transition-colors ${
+                            isAdmin && isEditMode ? 'cursor-pointer ring-1 ring-inset ring-amber-400/60' : ''
+                          } ${
                             isDarkMode
                               ? (statusInfo.isEffectiveActive ? 'hover:bg-slate-800/75 bg-slate-900/40' : 'bg-slate-950/40 opacity-65')
                               : (statusInfo.isEffectiveActive ? (isWholesaleDisc ? 'hover:bg-purple-50/40 bg-white' : 'hover:bg-emerald-50/40 bg-white') : 'bg-slate-50 opacity-65')
@@ -991,15 +1050,21 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                             </button>
                           </td>
                           {isAdmin && (
-                            <td className="py-2 px-3 border border-slate-200 dark:border-slate-800">
+                            <td
+                              onClick={(e) => e.stopPropagation()}
+                              className={`py-2 px-2.5 border border-slate-200 dark:border-slate-800 sticky left-0 z-10 whitespace-nowrap ${
+                                isDarkMode ? 'bg-slate-900' : 'bg-white'
+                              }`}
+                            >
                               <div className="inline-flex items-center justify-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditDiscount(disc)}
-                                  className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 hover:bg-amber-200 transition-colors flex items-center justify-center cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 hover:bg-amber-200 transition-colors inline-flex items-center gap-1 text-[11px] font-black cursor-pointer"
                                   title="تعديل نسبة التخفيض والتاريخ"
                                 >
-                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>تعديل</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1072,7 +1137,12 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                   return (
                     <div 
                       key={gift.id}
-                      className={`p-3.5 rounded-2xl border space-y-3 shadow-sm ${
+                      onClick={() => {
+                        if (isAdmin && isEditMode) handleOpenEdit(gift);
+                      }}
+                      className={`p-3.5 rounded-2xl border space-y-3 shadow-sm transition-all ${
+                        isAdmin && isEditMode ? 'cursor-pointer ring-1 ring-amber-400/70 hover:ring-2 hover:ring-amber-500' : ''
+                      } ${
                         isDarkMode 
                           ? (isActive ? 'bg-slate-800/80 border-amber-600/30 text-white' : 'bg-slate-950/60 border-slate-800 text-slate-400 opacity-75') 
                           : (isActive ? 'bg-white border-amber-300 text-slate-900' : 'bg-slate-50 border-slate-200 text-slate-600 opacity-75')
@@ -1263,7 +1333,15 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                       <th className="py-2.5 px-2.5 text-center">كمية الهدية (بالقطع)</th>
                       <th className="py-2.5 px-3">تاريخ التنفيذ</th>
                       <th className="py-2.5 px-2.5 text-center">الحالة</th>
-                      {isAdmin && <th className="py-2.5 px-2.5 text-center">الإجراءات</th>}
+                      {isAdmin && (
+                        <th
+                          className={`py-2.5 px-2.5 text-center sticky left-0 z-10 ${
+                            isDarkMode ? 'bg-slate-800' : 'bg-slate-100'
+                          }`}
+                        >
+                          الإجراءات
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-semibold">
@@ -1280,7 +1358,12 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
                       return (
                         <tr 
                           key={gift.id} 
+                          onClick={() => {
+                            if (isAdmin && isEditMode) handleOpenEdit(gift);
+                          }}
                           className={`transition-colors ${
+                            isAdmin && isEditMode ? 'cursor-pointer ring-1 ring-inset ring-amber-400/60' : ''
+                          } ${
                             isDarkMode 
                               ? (isActive ? 'hover:bg-slate-800/75 bg-slate-900/40' : 'bg-slate-950/40 opacity-70') 
                               : (isActive ? 'hover:bg-amber-50/50 bg-white' : 'bg-slate-50 opacity-70')
@@ -1441,15 +1524,21 @@ export const GiftsManagementTable: React.FC<GiftsManagementTableProps> = ({
 
                           {/* الإجراءات (أدمن) */}
                           {isAdmin && (
-                            <td className="py-2.5 px-2.5 text-center align-middle whitespace-nowrap">
+                            <td
+                              onClick={(e) => e.stopPropagation()}
+                              className={`py-2.5 px-2.5 text-center align-middle whitespace-nowrap sticky left-0 z-10 ${
+                                isDarkMode ? 'bg-slate-900' : 'bg-white'
+                              }`}
+                            >
                               <div className="inline-flex items-center justify-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEdit(gift)}
-                                  className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 hover:bg-amber-200 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                                  className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 hover:bg-amber-200 transition-colors inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0"
                                   title="تعديل عرض الهدية"
                                 >
-                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>تعديل</span>
                                 </button>
                                 <button
                                   type="button"

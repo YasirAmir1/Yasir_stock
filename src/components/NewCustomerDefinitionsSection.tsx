@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Loader2,
   MapPin,
+  Pencil,
   Phone,
   Search,
   Store,
@@ -25,6 +26,7 @@ import { db } from '../lib/firebase';
 import { NewCustomerDefinition } from '../types';
 import { formatEnglishDateTime } from '../utils/dateUtils';
 import { generateNewCustomerPhotosPdf, generateSinglePhotoPdf } from '../utils/newCustomerPdf';
+import { sendAdminWebPush } from '../utils/webPush';
 
 interface NewCustomerDefinitionsSectionProps {
   definitions: NewCustomerDefinition[];
@@ -35,6 +37,7 @@ interface NewCustomerDefinitionsSectionProps {
   currentUsername?: string;
   isDarkMode: boolean;
   onNotify?: (title: string, message: string, type?: 'success' | 'info') => void;
+  onEditRejected?: (rec: NewCustomerDefinition) => void;
 }
 
 const normalizeStr = (val?: string | null): string =>
@@ -55,6 +58,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
   currentUsername,
   isDarkMode,
   onNotify,
+  onEditRejected,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [delegateFilter, setDelegateFilter] = useState('');
@@ -134,14 +138,21 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
       reviewedAt: nowIso,
     };
 
+    const nowMs = Date.now();
     if (nextStatus === 'approved') {
       updatePayload.approvedBy = reviewerName;
       updatePayload.approvedAt = nowIso;
       updatePayload.rejectionReason = '';
+      updatePayload.rejectedAt = 0;
+      updatePayload.lastRejectionReminderAt = 0;
     } else if (nextStatus === 'rejected') {
       updatePayload.rejectionReason = trimmedReason;
+      updatePayload.rejectedAt = nowMs;
+      updatePayload.lastRejectionReminderAt = nowMs;
     } else {
       updatePayload.rejectionReason = '';
+      updatePayload.rejectedAt = 0;
+      updatePayload.lastRejectionReminderAt = 0;
     }
 
     try {
@@ -176,7 +187,7 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
             : nextStatus === 'rejected'
             ? `تم رفض طلب تعريف المحل (${rec.shopSignName}) للمشتري (${rec.buyerFullName}) من قبل الإدارة (${reviewerName}).${
                 trimmedReason ? `\nسبب الرفض: ${trimmedReason}` : ''
-              }`
+              }\nيرجى تعديل الطلب وتصحيح سبب الرفض وإعادة إرساله (سيتم تذكيرك كل ساعتين).`
             : `تمت إعادة طلب تعريف المحل (${rec.shopSignName}) للمشتري (${rec.buyerFullName}) إلى قيد المراجعة من قبل (${reviewerName}).`;
 
         await setDoc(doc(db, 'admin_notifications', notifId), {
@@ -192,8 +203,21 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
           targetUsername: rec.submittedByUsername || '',
           title: notifTitle,
           text: notifText,
-          timestamp: Date.now(),
+          timestamp: nowMs,
         });
+
+        // Fire-and-forget Web Push notification so the delegate receives an immediate alert even if app is closed
+        if (nextStatus === 'rejected') {
+          void sendAdminWebPush({
+            title: notifTitle,
+            body: `طلب (${rec.shopSignName}) مرفوض${trimmedReason ? ` — السبب: ${trimmedReason}` : ''}. يرجى التعديل وإعادة الإرسال (تذكير كل ساعتين).`,
+            url: '/',
+            tag: `new-cust-reject-${rec.id}`,
+            targetDelegateName: rec.delegateName || '',
+            targetDelegateCode: rec.delegateCode || '',
+            targetUsername: rec.submittedByUsername || '',
+          }).catch(() => {});
+        }
       } catch (notifErr) {
         console.error('Error sending delegate status notification:', notifErr);
       }
@@ -555,16 +579,48 @@ export const NewCustomerDefinitionsSection: React.FC<NewCustomerDefinitionsSecti
                     </div>
                   </div>
 
-                  {/* Rejection Reason Banner (if rejected with reason) */}
-                  {isRejected && rec.rejectionReason && (
+                  {/* Rejection Reason Banner (if rejected) */}
+                  {isRejected && (
                     <div
-                      className={`p-2 rounded-xl border text-[11px] font-bold ${
+                      className={`p-2 rounded-xl border text-[11px] font-bold space-y-1.5 ${
                         isDarkMode
                           ? 'bg-rose-900/40 border-rose-700/60 text-rose-200'
                           : 'bg-rose-100/70 border-rose-300 text-rose-800'
                       }`}
                     >
-                      سبب الرفض: {rec.rejectionReason}
+                      <div>
+                        سبب الرفض: {rec.rejectionReason?.trim() || 'لم يُحدد سبب — يرجى مراجعة البيانات والصور وإعادة الإرسال.'}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-rose-300/60 dark:border-rose-700/60">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-700 dark:text-rose-300">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>تذكير للمندوب كل ساعتين حتى التعديل</span>
+                        </span>
+                        {onEditRejected && !isAdminViewer && (
+                          <button
+                            type="button"
+                            onClick={() => onEditRejected(rec)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-[10px] font-black shadow-xs cursor-pointer transition-all"
+                          >
+                            <Pencil className="w-3 h-3 shrink-0" />
+                            <span>تعديل وإعادة إرسال</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Resubmitted notice when pending after a previous rejection */}
+                  {!isApproved && !isRejected && Number(rec.resubmittedCount || 0) > 0 && (
+                    <div
+                      className={`p-2 rounded-xl border text-[10.5px] font-bold ${
+                        isDarkMode
+                          ? 'bg-sky-950/50 border-sky-700/60 text-sky-200'
+                          : 'bg-sky-50 border-sky-300 text-sky-800'
+                      }`}
+                    >
+                      تم تعديل الطلب وإعادة إرساله للمراجعة (المحاولة #{Number(rec.resubmittedCount) + 1})
+                      {rec.previousRejectionReason ? ` — سبب الرفض السابق: ${rec.previousRejectionReason}` : ''}
                     </div>
                   )}
 

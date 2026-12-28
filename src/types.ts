@@ -546,6 +546,11 @@ export interface NewCustomerDefinition {
   reviewedBy?: string;
   reviewedAt?: string;
   rejectionReason?: string;
+  rejectedAt?: number;
+  lastRejectionReminderAt?: number;
+  previousRejectionReason?: string;
+  resubmittedAt?: string;
+  resubmittedCount?: number;
   timestamp: number;
   createdAt: string;
   dateString: string;

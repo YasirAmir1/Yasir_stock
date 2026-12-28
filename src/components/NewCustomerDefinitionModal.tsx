@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import {
   Camera,
   Crosshair,
@@ -41,7 +41,8 @@ interface NewCustomerDefinitionModalProps {
   currentUser: UserAccount | null;
   effectiveDelegateCode?: string;
   isDarkMode: boolean;
-  onSuccess?: (record: NewCustomerDefinition) => void;
+  editingRecord?: NewCustomerDefinition | null;
+  onSuccess?: (record: NewCustomerDefinition, isResubmit?: boolean) => void;
 }
 
 const VISIT_WEEK_DAYS = [
@@ -116,8 +117,10 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
   currentUser,
   effectiveDelegateCode,
   isDarkMode,
+  editingRecord,
   onSuccess,
 }) => {
+  const isEditingRejected = Boolean(editingRecord?.id);
   const [shopSignName, setShopSignName] = useState('');
   const [buyerFullName, setBuyerFullName] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
@@ -189,10 +192,48 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
     );
   };
 
-  // Reset form when opened; only auto-capture GPS if permission is already granted
+  // Reset or pre-fill form when opened; only auto-capture GPS for new requests when permission is already granted
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+    setFormError(null);
+    setGpsError(null);
+
+    if (editingRecord) {
+      setShopSignName(editingRecord.shopSignName || '');
+      setBuyerFullName(editingRecord.buyerFullName || '');
+      setBuyerAddress(editingRecord.buyerAddress || '');
+      setPhone1(editingRecord.phone1 || '');
+      setPhone2(editingRecord.phone2 || '');
+      const existingVisitText =
+        editingRecord.visitDays || (editingRecord.visitDaysList?.join('، ') || '');
+      setVisitDaysInput(existingVisitText);
+      setSelectedVisitDays(
+        editingRecord.visitDaysList && editingRecord.visitDaysList.length > 0
+          ? editingRecord.visitDaysList
+          : parseVisitDaysFromText(existingVisitText)
+      );
+      setCustomerType(editingRecord.customerType === 'جملة' ? 'جملة' : 'مفرد');
+
+      const hasCoords =
+        Number.isFinite(Number(editingRecord.latitude)) &&
+        Number.isFinite(Number(editingRecord.longitude));
+      if (hasCoords) {
+        const lat = Number(Number(editingRecord.latitude).toFixed(6));
+        const lng = Number(Number(editingRecord.longitude).toFixed(6));
+        setCapturedLatLng({ lat, lng });
+        setGpsInput(editingRecord.gpsLocation || formatShopLocationString(lat, lng));
+      } else {
+        setCapturedLatLng(null);
+        setGpsInput(editingRecord.gpsLocation || '');
+      }
+
+      setExteriorSignImage(editingRecord.exteriorSignImage || '');
+      setIdCardFrontImage(editingRecord.idCardFrontImage || '');
+      setIdCardBackImage(editingRecord.idCardBackImage || '');
+      return;
+    }
+
     setShopSignName('');
     setBuyerFullName('');
     setBuyerAddress('');
@@ -203,11 +244,9 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
     setCustomerType('مفرد');
     setGpsInput('');
     setCapturedLatLng(null);
-    setGpsError(null);
     setExteriorSignImage('');
     setIdCardFrontImage('');
     setIdCardBackImage('');
-    setFormError(null);
 
     void checkGeolocationPermissionState().then((state) => {
       if (cancelled) return;
@@ -219,7 +258,7 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, editingRecord]);
 
   // Auto-resolve short Google Maps URLs pasted into GPS input
   useEffect(() => {
@@ -360,11 +399,76 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
     setIsSubmitting(true);
     try {
       const now = new Date();
-      const id = `newdef_${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`;
       const latRounded = Number(finalLat.toFixed(6));
       const lngRounded = Number(finalLng.toFixed(6));
-
       const trimmedVisitDays = visitDaysInput.trim();
+      const gpsLocation = formatShopLocationString(latRounded, lngRounded);
+
+      if (editingRecord?.id) {
+        const prevReason = (editingRecord.rejectionReason || '').trim();
+        const nextResubmittedCount = Number(editingRecord.resubmittedCount || 0) + 1;
+        const updatePayload: Record<string, any> = {
+          shopSignName: shopSignName.trim(),
+          buyerFullName: buyerFullName.trim(),
+          buyerAddress: buyerAddress.trim(),
+          phone1: cleanPhone1,
+          phone2: cleanPhone2,
+          visitDays: trimmedVisitDays,
+          visitDaysList: selectedVisitDays,
+          customerType,
+          latitude: latRounded,
+          longitude: lngRounded,
+          gpsLocation,
+          exteriorSignImage,
+          idCardFrontImage: customerType === 'جملة' ? idCardFrontImage : '',
+          idCardBackImage: customerType === 'جملة' ? idCardBackImage : '',
+          status: 'pending',
+          rejectionReason: '',
+          previousRejectionReason: prevReason || editingRecord.previousRejectionReason || '',
+          rejectedAt: 0,
+          lastRejectionReminderAt: 0,
+          resubmittedAt: now.toISOString(),
+          resubmittedCount: nextResubmittedCount,
+          timestamp: now.getTime(),
+          dateString: now.toISOString().split('T')[0],
+        };
+
+        await updateDoc(doc(db, 'new_customer_definitions', editingRecord.id), cleanFirestoreData(updatePayload));
+
+        try {
+          localStorage.removeItem(`rejected_new_cust_last_alert_${editingRecord.id}`);
+        } catch {
+          // ignore storage errors
+        }
+
+        // Notify admin / data entry that the rejected request was corrected and resubmitted
+        try {
+          const noteId = `newdef_resubmit_${editingRecord.id}_${now.getTime()}`;
+          await setDoc(doc(db, 'admin_data_entry_notes', noteId), {
+            id: noteId,
+            delegateName: editingRecord.delegateName || currentUser?.name || currentUser?.delegateName || 'مندوب',
+            customerName: shopSignName.trim(),
+            note: `تم تعديل وتصحيح طلب تعريف محل مرفوض وإعادة إرساله للمراجعة (${shopSignName.trim()})`,
+            timestamp: now.getTime(),
+            createdAt: now.toISOString(),
+            type: 'new_customer_resubmit',
+            requestId: editingRecord.id,
+          });
+        } catch {
+          // ignore notification errors so resubmission still succeeds
+        }
+
+        const updatedRecord: NewCustomerDefinition = {
+          ...editingRecord,
+          ...updatePayload,
+          id: editingRecord.id,
+        };
+        onSuccess?.(updatedRecord, true);
+        onClose();
+        return;
+      }
+
+      const id = `newdef_${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`;
       const record: NewCustomerDefinition = {
         id,
         shopSignName: shopSignName.trim(),
@@ -377,7 +481,7 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
         customerType,
         latitude: latRounded,
         longitude: lngRounded,
-        gpsLocation: formatShopLocationString(latRounded, lngRounded),
+        gpsLocation,
         exteriorSignImage,
         ...(customerType === 'جملة'
           ? {
@@ -395,7 +499,7 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
       };
 
       await setDoc(doc(db, 'new_customer_definitions', id), cleanFirestoreData(record));
-      onSuccess?.(record);
+      onSuccess?.(record, false);
       onClose();
     } catch (err) {
       console.error('Error submitting new customer definition:', err);
@@ -514,10 +618,12 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
             </div>
             <div>
               <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white">
-                تعريف محل جديد وإرساله للإدارة
+                {isEditingRejected ? 'تعديل وتصحيح طلب تعريف مرفوض' : 'تعريف محل جديد وإرساله للإدارة'}
               </h3>
               <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                المندوب: {currentUser?.name || currentUser?.delegateName || '-'} • جميع الحقول مطلوبة
+                {isEditingRejected
+                  ? 'صحح سبب الرفض وأعد إرسال الطلب للمراجعة من جديد'
+                  : `المندوب: ${currentUser?.name || currentUser?.delegateName || '-'} • جميع الحقول مطلوبة`}
               </p>
             </div>
           </div>
@@ -530,6 +636,22 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {isEditingRejected && (
+          <div className={`p-3 rounded-2xl border-2 text-xs font-black space-y-1 ${
+            isDarkMode
+              ? 'bg-rose-950/60 border-rose-600/80 text-rose-200'
+              : 'bg-rose-50 border-rose-400 text-rose-800'
+          }`}>
+            <div className="flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              <span>سبب الرفض المطلوب تصحيحه:</span>
+            </div>
+            <p className="font-bold pr-5">
+              {editingRecord?.rejectionReason?.trim() || 'لم يُذكر سبب محدد — يرجى مراجعة البيانات والصور والموقع ثم إعادة الإرسال.'}
+            </p>
+          </div>
+        )}
 
         {formError && (
           <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs font-black flex items-start gap-2">
@@ -840,12 +962,12 @@ export const NewCustomerDefinitionModal: React.FC<NewCustomerDefinitionModalProp
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري الإرسال للأدمن...</span>
+                  <span>{isEditingRejected ? 'جاري إعادة الإرسال...' : 'جاري الإرسال للأدمن...'}</span>
                 </>
               ) : (
                 <>
                   <Save className="w-4 h-4" />
-                  <span>إرسال تعريف المحل الجديد للأدمن</span>
+                  <span>{isEditingRejected ? 'حفظ التعديلات وإعادة الإرسال للمراجعة' : 'إرسال تعريف المحل الجديد للأدمن'}</span>
                 </>
               )}
             </button>
