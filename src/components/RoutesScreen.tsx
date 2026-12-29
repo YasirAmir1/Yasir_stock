@@ -9,6 +9,13 @@ import { parseArabicDigits } from '../utils/numberUtils';
 import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, ArrowRight, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, ChevronLeft, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
 import { getEffectiveRouteDay, isRouteOverrideActive, isStandaloneLocationExemptActive, isRouteLocationExempt, shiftCustomerRouteTemporarily, revertCustomerRouteOverride, toggleCustomerLocationExemption } from '../utils/routeUtils';
+import {
+  WeeklyClosingSchedule,
+  createDefaultWeeklySchedule,
+  parseClosingScheduleFromDoc,
+  getEffectiveClosingForDate,
+  formatClosingTime12hEn,
+} from '../utils/closingSchedule';
 import { SaladinFleetMap } from './SaladinFleetMap';
 import { AdminUnifiedRoutesSection, UnifiedRouteItem } from './AdminUnifiedRoutesSection';
 import { NewCustomerDefinitionModal } from './NewCustomerDefinitionModal';
@@ -1241,7 +1248,9 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
 
 
   // Configurable auto-lock closing time (default 21:00 / 9:00 PM) & real-time clock tick
-  const [targetAutoLockTime, setTargetAutoLockTime] = useState<string>('21:00');
+  const [weeklySchedule, setWeeklySchedule] = useState<WeeklyClosingSchedule>(() =>
+    createDefaultWeeklySchedule('21:00')
+  );
   const [delegateCustomTimes, setDelegateCustomTimes] = useState<Record<string, { customTime: string; durationMinutes?: number; expireAtTimestamp?: number; active: boolean }>>({});
   const [timeTick, setTimeTick] = useState<number>(Date.now());
 
@@ -1249,8 +1258,8 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     const unsub = safeOnSnapshot(
       doc(db, 'settings', 'auto_lock_time'),
       (docSnap: any) => {
-        if (docSnap.exists() && (docSnap.data()?.time || docSnap.data()?.targetTime)) {
-          setTargetAutoLockTime(docSnap.data().time || docSnap.data().targetTime);
+        if (docSnap.exists()) {
+          setWeeklySchedule(parseClosingScheduleFromDoc(docSnap.data(), '21:00'));
         }
       },
       (err: any) => {
@@ -1296,60 +1305,22 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
     return () => clearInterval(interval);
   }, []);
 
-  // Format targetAutoLockTime for English display (e.g. 15:00 -> 03:00 PM)
-  const formattedTargetTime = useMemo(() => {
-    try {
-      const [hStr, mStr] = targetAutoLockTime.split(':');
-      let h = parseInt(hStr || '15', 10);
-      const m = mStr || '00';
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      h = h % 12;
-      h = h ? h : 12;
-      return `${h.toString().padStart(2, '0')}:${m} ${ampm}`;
-    } catch {
-      return '03:00 PM';
-    }
-  }, [targetAutoLockTime]);
-
-  // Current Baghdad date info & whether official closing time has been reached
+  // Current Baghdad date info & whether today's official closing time has been reached
   const baghdadStatus = useMemo(() => {
-    try {
-      const now = new Date();
-      const formatter = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Baghdad',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      });
-      const todayBaghdad = formatter.format(now); // "YYYY-MM-DD"
+    const effective = getEffectiveClosingForDate(weeklySchedule, timeTick);
+    return {
+      todayBaghdad: effective.todayStr,
+      isPastClosing: effective.isPastClosing,
+      enabled: effective.enabled,
+      time: effective.time,
+    };
+  }, [weeklySchedule, timeTick]);
 
-      const timeFormatter = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Baghdad',
-        hour12: false,
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-      });
-      const parts = timeFormatter.formatToParts(now);
-      const hour = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
-      const minute = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-      const second = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10);
-
-      const currentSeconds = hour * 3600 + minute * 60 + second;
-
-      const [hStr, mStr] = targetAutoLockTime.split(':');
-      const targetHours = parseInt(hStr || '15', 10);
-      const targetMinutes = parseInt(mStr || '00', 10);
-      const targetSeconds = targetHours * 3600 + targetMinutes * 60;
-
-      const isPastClosing = currentSeconds >= targetSeconds;
-
-      return { todayBaghdad, isPastClosing };
-    } catch {
-      const todayBaghdad = new Date().toISOString().split('T')[0];
-      return { todayBaghdad, isPastClosing: false };
-    }
-  }, [targetAutoLockTime, timeTick]);
+  // Format today's effective closing time for English display (e.g. 13:30 -> 01:30 PM)
+  const formattedTargetTime = useMemo(() => {
+    if (!baghdadStatus.enabled || !baghdadStatus.time) return 'OFF';
+    return formatClosingTime12hEn(baghdadStatus.time);
+  }, [baghdadStatus.enabled, baghdadStatus.time]);
 
   // Check if a representative has marked today's sales as completed
   const isDelegateCompletedToday = (delName?: string, delCode?: string) => {

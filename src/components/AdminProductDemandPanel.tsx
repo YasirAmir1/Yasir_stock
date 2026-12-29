@@ -1,5 +1,17 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  query,
+  where,
+  orderBy,
+  startAfter,
+  limit,
+  type DocumentData,
+  type Query,
+  type QueryDocumentSnapshot,
+  type QuerySnapshot,
+} from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 import {
   TrendingUp,
@@ -26,8 +38,26 @@ import {
   X
 } from 'lucide-react';
 import { db } from '../lib/firebase';
-import { isGlobalQuotaExceeded, logFirestoreErrorGracefully, withTimeout, dedupeInFlight } from '../lib/firestoreUtils';
+import {
+  isGlobalQuotaExceeded,
+  isOfflineOrNetworkError,
+  isQuotaExceededError,
+  logFirestoreErrorGracefully,
+  withTimeout,
+  dedupeInFlight,
+} from '../lib/firestoreUtils';
 import { ProductItem, SalesEntry } from '../types';
+
+const DEMAND_PAGE_SIZE = 300;
+const DEMAND_MAX_PAGES = 60;
+const DEMAND_PAGE_TIMEOUT_MS = 25000;
+const DEMAND_MAX_RETRIES = 2;
+const DEMAND_CACHE_TTL_MS = 3 * 60 * 1000;
+const demandRangeCache = new Map<string, { entries: SalesEntry[]; fetchedAt: number }>();
+
+const isTimeoutErr = (err: any): boolean =>
+  err?.code === 'deadline-exceeded' ||
+  String(err?.message || '').toLowerCase().includes('timed out');
 
 interface LiveStockInfo {
   totalUnits: number;
@@ -217,24 +247,21 @@ export const AdminProductDemandPanel: React.FC<AdminProductDemandPanelProps> = (
         });
       };
 
+      const cacheKey = `${start}::${end}`;
+      const cached = demandRangeCache.get(cacheKey);
+      if (cached && Date.now() - cached.fetchedAt < DEMAND_CACHE_TTL_MS) {
+        mergeWithLocalFallback(cached.entries, 'firestore');
+        setIsSearching(false);
+        return;
+      }
+
       if (!navigator.onLine || isGlobalQuotaExceeded()) {
-        mergeWithLocalFallback([], 'cache');
+        mergeWithLocalFallback(cached?.entries || [], 'cache');
         setIsSearching(false);
         return;
       }
 
       try {
-        const activeQuery = query(
-          collection(db, 'sales_entries'),
-          where('dateString', '>=', start),
-          where('dateString', '<=', end)
-        );
-        const archiveQuery = query(
-          collection(db, 'sales_entries_archive'),
-          where('dateString', '>=', start),
-          where('dateString', '<=', end)
-        );
-
         const projectDemandEntry = (raw: any, docId: string): SalesEntry => ({
           id: raw?.id || docId,
           dateString: raw?.dateString || '',
@@ -255,46 +282,127 @@ export const AdminProductDemandPanel: React.FC<AdminProductDemandPanelProps> = (
           timestamp: raw?.timestamp || '',
         });
 
-        const [activeRes, archiveRes] = await Promise.allSettled([
+        const fetchCollectionPaginated = async (
+          collectionName: 'sales_entries' | 'sales_entries_archive',
+          label: string
+        ): Promise<{ entries: SalesEntry[]; completedCleanly: boolean; succeededAny: boolean }> => {
+          const colRef = collection(db, collectionName);
+          const acc = new Map<string, SalesEntry>();
+          let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+          let pageSize = DEMAND_PAGE_SIZE;
+          let pageCount = 0;
+          let completedCleanly = false;
+          let succeededAny = false;
+
+          while (pageCount < DEMAND_MAX_PAGES) {
+            pageCount += 1;
+            let snap: QuerySnapshot<DocumentData> | null = null;
+            let usedSize = pageSize;
+            let lastErr: any = null;
+
+            for (let attempt = 0; attempt <= DEMAND_MAX_RETRIES; attempt++) {
+              try {
+                const qPage: Query<DocumentData> = cursor
+                  ? query(
+                      colRef,
+                      where('dateString', '>=', start),
+                      where('dateString', '<=', end),
+                      orderBy('dateString', 'desc'),
+                      startAfter(cursor),
+                      limit(usedSize)
+                    )
+                  : query(
+                      colRef,
+                      where('dateString', '>=', start),
+                      where('dateString', '<=', end),
+                      orderBy('dateString', 'desc'),
+                      limit(usedSize)
+                    );
+                snap = await withTimeout(getDocs(qPage), DEMAND_PAGE_TIMEOUT_MS, label);
+                lastErr = null;
+                break;
+              } catch (err: any) {
+                lastErr = err;
+                const timeout = isTimeoutErr(err);
+                const retryable = timeout || isOfflineOrNetworkError(err);
+                if (!retryable || isQuotaExceededError(err) || attempt === DEMAND_MAX_RETRIES) {
+                  break;
+                }
+                if (timeout) {
+                  usedSize = Math.max(75, Math.floor(usedSize / 2));
+                }
+                await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+              }
+            }
+
+            if (lastErr || !snap) {
+              if (isTimeoutErr(lastErr)) {
+                console.warn(`[Firestore Timeout] ${label} timed out after retries; keeping ${acc.size} loaded entries.`);
+              } else if (lastErr) {
+                logFirestoreErrorGracefully(lastErr, label);
+              }
+              break;
+            }
+
+            pageSize = usedSize;
+            succeededAny = true;
+
+            if (snap.empty) {
+              completedCleanly = true;
+              break;
+            }
+
+            snap.forEach((docSnap) => {
+              const projected = projectDemandEntry(docSnap.data(), docSnap.id);
+              if (projected.id) acc.set(projected.id, projected);
+            });
+
+            if (snap.docs.length < usedSize) {
+              completedCleanly = true;
+              break;
+            }
+            cursor = snap.docs[snap.docs.length - 1];
+          }
+
+          return {
+            entries: Array.from(acc.values()),
+            completedCleanly,
+            succeededAny,
+          };
+        };
+
+        const [activeRes, archiveRes] = await Promise.all([
           dedupeInFlight(`demand:active:${start}:${end}`, () =>
-            withTimeout(getDocs(activeQuery), 15000, 'admin_demand_active')
+            fetchCollectionPaginated('sales_entries', 'admin_demand_active')
           ),
           dedupeInFlight(`demand:archive:${start}:${end}`, () =>
-            withTimeout(getDocs(archiveQuery), 15000, 'admin_demand_archive')
+            fetchCollectionPaginated('sales_entries_archive', 'admin_demand_archive')
           ),
         ]);
 
         const combinedRemote = new Map<string, SalesEntry>();
-        let anySucceeded = false;
+        archiveRes.entries.forEach((e) => combinedRemote.set(e.id, e));
+        activeRes.entries.forEach((e) => combinedRemote.set(e.id, e));
 
-        if (archiveRes.status === 'fulfilled') {
-          anySucceeded = true;
-          archiveRes.value.forEach((docSnap) => {
-            const projected = projectDemandEntry(docSnap.data(), docSnap.id);
-            combinedRemote.set(projected.id, projected);
-          });
-        } else {
-          logFirestoreErrorGracefully(archiveRes.reason, 'admin_demand_archive');
-        }
-
-        if (activeRes.status === 'fulfilled') {
-          anySucceeded = true;
-          activeRes.value.forEach((docSnap) => {
-            const projected = projectDemandEntry(docSnap.data(), docSnap.id);
-            combinedRemote.set(projected.id, projected);
-          });
-        } else {
-          logFirestoreErrorGracefully(activeRes.reason, 'admin_demand_active');
-        }
+        const anySucceeded = activeRes.succeededAny || archiveRes.succeededAny;
+        const allClean = activeRes.completedCleanly && archiveRes.completedCleanly;
 
         if (anySucceeded) {
-          mergeWithLocalFallback(Array.from(combinedRemote.values()), 'firestore');
+          const list = Array.from(combinedRemote.values());
+          if (allClean) {
+            demandRangeCache.set(cacheKey, { entries: list, fetchedAt: Date.now() });
+          }
+          mergeWithLocalFallback(list, 'firestore');
         } else {
-          mergeWithLocalFallback([], 'cache');
+          mergeWithLocalFallback(cached?.entries || [], 'cache');
         }
       } catch (err) {
-        logFirestoreErrorGracefully(err, 'admin_demand_search');
-        mergeWithLocalFallback([], 'cache');
+        if (isTimeoutErr(err)) {
+          console.warn('[Firestore Timeout] admin_demand_search timed out; showing local cache.');
+        } else {
+          logFirestoreErrorGracefully(err, 'admin_demand_search');
+        }
+        mergeWithLocalFallback(cached?.entries || [], 'cache');
       } finally {
         setIsSearching(false);
       }

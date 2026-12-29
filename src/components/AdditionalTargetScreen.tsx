@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { PullToRefresh } from './PullToRefresh';
 import { FamilyMilkTable, SmallMilkTable } from './FamilyMilkTable';
+import { YogurtFridgeRentalSection } from './YogurtFridgeRentalSection';
 import {
   checkSupabaseSchemaStatus,
   configureSupabaseStorageBuckets,
@@ -283,8 +284,10 @@ export const AdditionalTargetScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    verifyStorageBuckets();
-  }, []);
+    if (isStrictAdmin) {
+      verifyStorageBuckets();
+    }
+  }, [isStrictAdmin]);
 
   // Excel Upload Input Refs
   const excelUploadRef = useRef<HTMLInputElement>(null);
@@ -604,9 +607,9 @@ export const AdditionalTargetScreen: React.FC = () => {
     }
   }, [userMessage]);
 
-  // Sync Target Configs with Firestore
+  // Sync Target Configs with Firestore (Admin only)
   useEffect(() => {
-    if (isGlobalQuotaExceeded()) return;
+    if (!isStrictAdmin || isGlobalQuotaExceeded()) return;
     const unsub = safeOnSnapshot(
       collection(db, 'additional_target_configs'),
       (snap: any) => {
@@ -623,11 +626,11 @@ export const AdditionalTargetScreen: React.FC = () => {
       'additional_target_configs'
     );
     return () => unsub();
-  }, []);
+  }, [isStrictAdmin]);
 
-  // Sync Monthly Sales Entries with Firestore
+  // Sync Monthly Sales Entries with Firestore (Admin only)
   useEffect(() => {
-    if (isGlobalQuotaExceeded()) return;
+    if (!isStrictAdmin || isGlobalQuotaExceeded()) return;
     const q = query(
       collection(db, 'additional_target_sales'),
       where('monthString', '==', activeMonthStr)
@@ -648,7 +651,7 @@ export const AdditionalTargetScreen: React.FC = () => {
       'additional_target_sales'
     );
     return () => unsub();
-  }, [activeMonthStr]);
+  }, [activeMonthStr, isStrictAdmin]);
 
   // Helper to fetch target config for a delegate
   const getDelegateConfig = (delName: string): AdditionalTargetConfig => {
@@ -1689,6 +1692,12 @@ export const AdditionalTargetScreen: React.FC = () => {
           </div>
         )}
 
+        {/* NEW TOP SECTION (VISIBLE TO ALL REPRESENTATIVES & ADMIN): Yogurt Fridge Door Rental */}
+        <YogurtFridgeRentalSection isStrictAdmin={isStrictAdmin} />
+
+        {/* ALL EXISTING ADDITIONAL TARGET SECTIONS — STRICTLY ADMIN ONLY */}
+        {isStrictAdmin && (
+          <>
         {/* 1. Header Banner */}
         <div
           className={`p-4 sm:p-6 rounded-3xl border shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all duration-300 ${
@@ -3909,6 +3918,8 @@ export const AdditionalTargetScreen: React.FC = () => {
               </div>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </PullToRefresh>

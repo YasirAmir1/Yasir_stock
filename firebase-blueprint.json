@@ -504,6 +504,85 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["endpoint", "keys", "username", "delegateName", "createdAt", "updatedAt"]
+    },
+    "admin_account": {
+      "title": "Database Admin Allowlist Entry",
+      "description": "Server/console-managed Firebase Auth UID allowlist entry granting database-level admin access",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 240 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "role"]
+    },
+    "forecast_import": {
+      "title": "Forecast Excel Import Metadata",
+      "description": "Admin-only imported Forecast Excel file metadata with chunk count and subtotal verification summary",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerEmail": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "rowCount": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "subtotalCount": { "type": "number" },
+        "subtotalsJson": { "type": "string", "maxLength": 400000 },
+        "grandTotalJson": { "type": "string", "maxLength": 2000 },
+        "minDate": { "type": "string", "maxLength": 10 },
+        "maxDate": { "type": "string", "maxLength": 10 }
+      },
+      "required": ["fileName", "ownerUid", "ownerEmail", "uploadedAt", "rowCount", "chunkCount", "subtotalCount"]
+    },
+    "forecast_import_chunk": {
+      "title": "Forecast Import Rows Chunk",
+      "description": "Bounded JSON chunk of parsed Forecast Excel rows stored under forecast_imports/{importId}/chunks",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rowCount": { "type": "number" },
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 850000 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["index", "ownerUid", "rowCount", "payloadJson", "updatedAt"]
+    },
+    "yogurt_fridge_rental": {
+      "title": "Yogurt Fridge Door Rental Request",
+      "description": "Representative request for exclusive Kaleh yogurt fridge door rental for eligible B2C customers (40,000-50,000 IQD)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delegateName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "delegateCode": { "type": "string", "maxLength": 64 },
+        "submittedByUsername": { "type": "string", "maxLength": 120 },
+        "customerCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "customerOwnerName": { "type": "string", "maxLength": 200 },
+        "customerPhone": { "type": "string", "maxLength": 64 },
+        "customerAddress": { "type": "string", "maxLength": 300 },
+        "routePath": { "type": "string", "maxLength": 200 },
+        "routeDelegateName": { "type": "string", "maxLength": 160 },
+        "region": { "type": "string", "maxLength": 64 },
+        "customerType": { "type": "string", "enum": ["مفرد"] },
+        "rentAmount": { "type": "number" },
+        "durationMonths": { "type": "number" },
+        "minMonthlyWeightKg": { "type": "number" },
+        "yogurtSoldWeightKgSnapshot": { "type": "number" },
+        "payoutEligible": { "type": "boolean" },
+        "exclusivityAgreed": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "monthString": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "delegateName", "customerCode", "customerName", "customerType", "rentAmount", "exclusivityAgreed", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -730,6 +809,34 @@
         "read": "true",
         "write": "true"
       }
+    },
+    "/admins/{uid}": {
+      "schema": "admin_account",
+      "description": "Firebase Auth UID allowlist for database-level admin enforcement (read own doc only, console-managed)",
+      "allow": {
+        "read": "request.auth != null && request.auth.uid == uid",
+        "write": "false"
+      }
+    },
+    "/forecast_imports/{importId}": {
+      "schema": "forecast_import",
+      "description": "App-admin Forecast Excel import metadata",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/forecast_imports/{importId}/chunks/{chunkId}": {
+      "schema": "forecast_import_chunk",
+      "description": "App-admin chunked Forecast Excel rows",
+      "allow": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/yogurt_fridge_rentals/{requestId}": {
+      "schema": "yogurt_fridge_rental",
+      "description": "Per-delegate 1-month requests for Kaleh yogurt full fridge door rental (40,000-50,000 IQD, >200 kg monthly yogurt sales, >=1 carton per item)"
     }
   }
 }

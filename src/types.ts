@@ -7,6 +7,7 @@ export type AppTab =
   | 'returns'
   | 'forecast'
   | 'additional_target'
+  | 'target_distribution'
   | 'item_tracking'
   | 'old_invoices'
   | 'qc'

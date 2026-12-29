@@ -5635,27 +5635,41 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // 2. Fallback to live Firestore only if not matched locally (e.g., fresh password change or empty cache)
     if (!matched) {
       try {
-        const docRef = doc(db, 'delegate_accounts', u);
-        const docSnap = await withTimeout(getDoc(docRef), 3500, null);
-        if (docSnap && docSnap.exists()) {
-          await tryMatchAccount(docSnap.data() as DelegateAccount, docSnap.id);
-        } else {
-          const q = query(collection(db, 'delegate_accounts'), where('username', '==', u));
+        const trimmedRaw = usernameInput.trim();
+        const candidateIds = Array.from(
+          new Set([u, trimmedRaw, u.toUpperCase()].filter(Boolean))
+        );
+        for (const cid of candidateIds) {
+          const docRef = doc(db, 'delegate_accounts', cid);
+          const docSnap = await withTimeout(getDoc(docRef), 3500, null);
+          if (docSnap && docSnap.exists()) {
+            if (await tryMatchAccount(docSnap.data() as DelegateAccount, docSnap.id)) {
+              break;
+            }
+          }
+        }
+
+        if (!matched && candidateIds.length > 0) {
+          const q = query(collection(db, 'delegate_accounts'), where('username', 'in', candidateIds));
           const querySnap = await withTimeout(getDocs(q), 3500, null);
           if (querySnap && !querySnap.empty) {
-            await tryMatchAccount(querySnap.docs[0].data() as DelegateAccount, querySnap.docs[0].id);
-          } else if (delegateAccounts.length === 0) {
-            // Full collection lookup only if local snapshot hasn't loaded yet
-            const nameSnap = await withTimeout(getDocs(collection(db, 'delegate_accounts')), 3500, null);
-            if (nameSnap) {
-              for (const d of nameSnap.docs) {
-                const data = d.data() as DelegateAccount;
-                if (
-                  data?.username?.toLowerCase() === u ||
-                  data?.delegateName?.toLowerCase() === u
-                ) {
-                  if (await tryMatchAccount(data, d.id)) break;
-                }
+            for (const d of querySnap.docs) {
+              if (await tryMatchAccount(d.data() as DelegateAccount, d.id)) break;
+            }
+          }
+        }
+
+        if (!matched) {
+          const nameSnap = await withTimeout(getDocs(collection(db, 'delegate_accounts')), 3500, null);
+          if (nameSnap) {
+            for (const d of nameSnap.docs) {
+              const data = d.data() as DelegateAccount;
+              if (
+                d.id.toLowerCase() === u ||
+                data?.username?.toLowerCase() === u ||
+                data?.delegateName?.toLowerCase() === u
+              ) {
+                if (await tryMatchAccount(data, d.id)) break;
               }
             }
           }

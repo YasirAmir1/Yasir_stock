@@ -12,6 +12,19 @@ import { formatEnglishTime, formatEnglishDate, getFormattedWeekday } from '../ut
 import { getEffectiveRouteDay } from '../utils/routeUtils';
 import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { Report11Config, UnsuccessfulVisit, RouteItem } from '../types';
+import {
+  ORDERED_WEEKDAYS,
+  WeekdayKey,
+  WeeklyClosingSchedule,
+  createDefaultWeeklySchedule,
+  parseClosingScheduleFromDoc,
+  getEffectiveClosingForDate,
+  getBaghdadNowInfo,
+  formatClosingTime12hAr,
+  formatClosingTime12hEn,
+  validateWeeklySchedule,
+  buildAutoLockFirestorePayload,
+} from '../utils/closingSchedule';
 
 export const formatTo12HourArabic = (timeStr?: string): string => {
   if (!timeStr) return '';
@@ -161,11 +174,20 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     return result;
   }, [routes, salesEntries, unsuccessfulVisits, selectedDelegate, currentUser?.isAdmin, currentUser?.name, todayIsoDate, activeTodayDayName]);
 
-  // Configurable auto-lock time (default 21:00 / 9:00 PM)
-  const [targetAutoLockTime, setTargetAutoLockTime] = useState('21:00');
+  // Configurable 7-day Asia/Baghdad auto-lock schedule (default 21:00 for all days)
+  const [weeklySchedule, setWeeklySchedule] = useState<WeeklyClosingSchedule>(() =>
+    createDefaultWeeklySchedule('21:00')
+  );
+  const [draftWeeklySchedule, setDraftWeeklySchedule] = useState<WeeklyClosingSchedule>(() =>
+    createDefaultWeeklySchedule('21:00')
+  );
   const [showEditTimeModal, setShowEditTimeModal] = useState(false);
-  const [newTimeInput, setNewTimeInput] = useState('21:00');
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [scheduleSuccess, setScheduleSuccess] = useState<string | null>(null);
   const [isUpdatingTime, setIsUpdatingTime] = useState(false);
+  const [isTodayAutoCloseEnabled, setIsTodayAutoCloseEnabled] = useState(true);
+  const [todayWeekdayAr, setTodayWeekdayAr] = useState<string>(() => getBaghdadNowInfo().weekdayAr);
+  const [todayClosingTime, setTodayClosingTime] = useState<string | null>('21:00');
 
   // Activation Modal State
   const [showActivationModal, setShowActivationModal] = useState(false);
@@ -271,15 +293,15 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     return () => unsub();
   }, []);
 
-  // Real-time listener for configurable auto_lock_time setting
+  // Real-time listener for configurable 7-day auto_lock_time setting
   useEffect(() => {
     const unsub = safeOnSnapshot(
       doc(db, 'settings', 'auto_lock_time'),
       (docSnap: any) => {
-        if (docSnap.exists() && docSnap.data()?.time) {
-          const t = docSnap.data().time;
-          setTargetAutoLockTime(t);
-          setNewTimeInput(t);
+        if (docSnap.exists()) {
+          const parsed = parseClosingScheduleFromDoc(docSnap.data(), '21:00');
+          setWeeklySchedule(parsed);
+          setDraftWeeklySchedule((prev) => (showEditTimeModal ? prev : parsed));
         }
       },
       (err: any) => {
@@ -288,7 +310,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
       'CompletionBar-auto-lock'
     );
     return () => unsub();
-  }, []);
+  }, [showEditTimeModal]);
 
   // Real-time listener for report11_targets (monthly target Warnings)
   useEffect(() => {
@@ -337,26 +359,24 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     return () => unsub();
   }, []);
 
-  // Format targetAutoLockTime for English 12h display (e.g. 15:00 -> 03:00 PM)
+  // Format today's effective closing time for display (Asia/Baghdad)
   const formattedTargetTime = useMemo(() => {
-    try {
-      const [hStr, mStr] = targetAutoLockTime.split(':');
-      let h = parseInt(hStr || '15', 10);
-      const m = mStr || '00';
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      h = h % 12;
-      h = h ? h : 12;
-      return `${h.toString().padStart(2, '0')}:${m} ${ampm}`;
-    } catch {
-      return '03:00 PM';
+    if (!isTodayAutoCloseEnabled || !todayClosingTime) {
+      return 'موقوف اليوم';
     }
-  }, [targetAutoLockTime]);
+    return formatClosingTime12hEn(todayClosingTime);
+  }, [isTodayAutoCloseEnabled, todayClosingTime]);
 
-  // Countdown timer calculation (Asia/Baghdad) - accounts for per-delegate custom lock timers & expireAtTimestamp
+  // Countdown timer calculation (Asia/Baghdad) - uses today's weekday schedule & per-delegate custom lock timers
   useEffect(() => {
     const calculateCountdown = () => {
       try {
         const nowMs = Date.now();
+        const effective = getEffectiveClosingForDate(weeklySchedule, nowMs);
+        setTodayWeekdayAr(effective.weekdayAr);
+        setIsTodayAutoCloseEnabled(effective.enabled);
+        setTodayClosingTime(effective.time);
+
         const activeCustomInfo = activeDelegateName ? delegateCustomTimes[activeDelegateName] : null;
 
         if (activeCustomInfo && activeCustomInfo.active && activeCustomInfo.expireAtTimestamp) {
@@ -369,7 +389,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
 
             // Trigger automatic completion button click for active delegate when countdown hits 0!
             if (isCompletedLoaded && activeDelegateName && !completedDelegates[activeDelegateName]) {
-              const today = new Date().toISOString().split('T')[0];
+              const today = effective.todayStr;
               const alertKey = `daily_custom_auto_complete_${today}_${activeDelegateName}`;
               if (!localStorage.getItem(alertKey)) {
                 localStorage.setItem(alertKey, 'true');
@@ -384,29 +404,14 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
             const pad = (n: number) => n.toString().padStart(2, '0');
             setCountdownText(`${pad(h)}:${pad(m)}:${pad(s)}`);
           }
+        } else if (!effective.enabled || effective.diffSeconds === null) {
+          // Today's auto-close is turned OFF — never auto-close today
+          setIsPastTargetTime(false);
+          setSecondsRemaining(Number.MAX_SAFE_INTEGER);
+          setCountdownText('--:--:--');
         } else {
-          // Standard auto lock time calculation
-          const now = new Date();
-          const formatter = new Intl.DateTimeFormat('en-US', {
-            timeZone: 'Asia/Baghdad',
-            hour12: false,
-            hour: 'numeric',
-            minute: 'numeric',
-            second: 'numeric',
-          });
-          const parts = formatter.formatToParts(now);
-          const hour = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
-          const minute = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-          const second = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10);
-
-          const currentSeconds = hour * 3600 + minute * 60 + second;
-
-          const [hStr, mStr] = targetAutoLockTime.split(':');
-          const targetHours = parseInt(hStr || '21', 10);
-          const targetMinutes = parseInt(mStr || '00', 10);
-          const targetSeconds = targetHours * 3600 + targetMinutes * 60;
-
-          const diff = targetSeconds - currentSeconds;
+          // Standard Asia/Baghdad auto-lock calculation for today's weekday
+          const diff = effective.diffSeconds;
           setSecondsRemaining(diff);
 
           if (diff <= 0) {
@@ -414,7 +419,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
             setCountdownText('00:00:00');
 
             if (isCompletedLoaded) {
-              const today = new Date().toISOString().split('T')[0];
+              const today = effective.todayStr;
               const alertKey = `daily_auto_completion_alert_all_${today}`;
               if (!localStorage.getItem(alertKey)) {
                 localStorage.setItem(alertKey, 'true');
@@ -435,7 +440,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
         Object.entries(delegateCustomTimes).forEach(([del, info]) => {
           if (info && info.active && info.expireAtTimestamp && Date.now() >= info.expireAtTimestamp) {
             if (isCompletedLoaded && !completedDelegates[del]) {
-              const today = new Date().toISOString().split('T')[0];
+              const today = effective.todayStr;
               const alertKey = `daily_custom_auto_complete_${today}_${del}`;
               if (!localStorage.getItem(alertKey)) {
                 localStorage.setItem(alertKey, 'true');
@@ -452,7 +457,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     calculateCountdown();
     const interval = setInterval(calculateCountdown, 1000);
     return () => clearInterval(interval);
-  }, [activeDelegateName, completedDelegates, isCompletedLoaded, targetAutoLockTime, delegatesList, delegateCustomTimes]);
+  }, [activeDelegateName, completedDelegates, isCompletedLoaded, weeklySchedule, delegatesList, delegateCustomTimes]);
 
   // Today's summary totals for active delegate
   const { totalWeight, totalPrice } = useMemo(() => {
@@ -473,29 +478,20 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     return { totalWeight: weight, totalPrice: price };
   }, [salesEntries, activeDelegateName, productsList, currentUser]);
 
-  // Auto completion trigger for ALL delegates when sales closing time expires
+  // Auto completion trigger for ALL delegates when today's Asia/Baghdad closing time expires
   const triggerAutoCompletionAll = async () => {
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const effective = getEffectiveClosingForDate(weeklySchedule);
+      if (!effective.enabled || !effective.isPastClosing) return;
+
+      const today = effective.todayStr;
       const standardDelegates = ['بكر بدران', 'فيصل فؤاد', 'خلدون جمال', 'محمد جاسم', 'ناجي خلف', 'محمود يوسف'];
       const allDelegatesToComplete = new Set<string>([
         ...delegatesList.filter(d => d && d !== 'الكل' && d !== 'الأدمن' && !d.includes('شرقاط')),
         ...standardDelegates
       ]);
 
-      const now = new Date();
-      const formatter = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Baghdad',
-        hour12: false,
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-      });
-      const parts = formatter.formatToParts(now);
-      const hour = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
-      const minute = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-      const second = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10);
-      const currentSeconds = hour * 3600 + minute * 60 + second;
+      const currentSeconds = effective.currentSeconds;
 
       const batch = writeBatch(db);
       let count = 0;
@@ -654,28 +650,70 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
     }
   };
 
-  // Save configurable auto lock time (Admin Only, disabled for data entry / Rafat)
+  // Save configurable 7-day auto lock schedule (Admin Only, disabled for data entry / Rafat)
+  const handleUpdateDraftDay = (
+    dayKey: WeekdayKey,
+    patch: Partial<{ enabled: boolean; time: string }>
+  ) => {
+    setScheduleError(null);
+    setScheduleSuccess(null);
+    setDraftWeeklySchedule((prev) => ({
+      ...prev,
+      [dayKey]: {
+        enabled: patch.enabled !== undefined ? patch.enabled : prev[dayKey].enabled,
+        time: patch.time !== undefined ? patch.time : prev[dayKey].time,
+      },
+    }));
+  };
+
   const handleSaveAutoLockTime = async () => {
-    if (!newTimeInput || isUpdatingTime || isRafat) return;
+    if (isUpdatingTime || !currentUser?.isAdmin || isRafat) return;
+    setScheduleError(null);
+    setScheduleSuccess(null);
+
+    const validation = validateWeeklySchedule(draftWeeklySchedule);
+    if (!validation.valid) {
+      setScheduleError(validation.error || 'يرجى التحقق من الأوقات المدخلة.');
+      return;
+    }
+
     setIsUpdatingTime(true);
     try {
-      await setDoc(doc(db, 'settings', 'auto_lock_time'), {
-        time: newTimeInput,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentUser?.name || 'Admin',
-      });
+      const payload = buildAutoLockFirestorePayload(
+        draftWeeklySchedule,
+        currentUser?.name || 'Admin'
+      );
+      await setDoc(doc(db, 'settings', 'auto_lock_time'), payload);
+      const nextSchedule = parseClosingScheduleFromDoc(payload, '21:00');
+      setWeeklySchedule(nextSchedule);
+      const todayEff = getEffectiveClosingForDate(nextSchedule);
+      const summaryMsg = todayEff.enabled
+        ? `تم حفظ جدول الإغلاق الأسبوعي بنجاح — توقيت اليوم (${todayEff.weekdayAr}): ${formatClosingTime12hAr(todayEff.time)}`
+        : `تم حفظ جدول الإغلاق الأسبوعي بنجاح — الإغلاق التلقائي موقوف ليوم ${todayEff.weekdayAr}`;
+      setScheduleSuccess(summaryMsg);
       addToast({
-        message: `تم تحديث وقت الإغلاق التلقائي بنجاح إلى (${formattedTargetTime}) ✅`,
+        message: summaryMsg,
         type: 'success',
-        title: 'تحديث التوقيت',
+        title: 'تحديث التوقيت الأسبوعي',
         percentage: 0,
         delegateName: currentUser?.name || 'Admin',
       });
-      setUserMessage(`تم تحديث وقت الإغلاق التلقائي للمبيعات إلى (${newTimeInput}) بنجاح ✅`);
-      setShowEditTimeModal(false);
+      setUserMessage(summaryMsg);
+      setTimeout(() => {
+        setShowEditTimeModal(false);
+        setScheduleSuccess(null);
+      }, 650);
     } catch (err) {
-      console.error('Error saving auto lock time:', err);
-      alert('حدث خطأ أثناء حفظ التوقيت الجديد. يرجى المحاولة مرة أخرى.');
+      console.error('Error saving weekly auto lock schedule:', err);
+      const errMsg = 'حدث خطأ أثناء حفظ جدول أوقات الإغلاق. يرجى المحاولة مرة أخرى.';
+      setScheduleError(errMsg);
+      addToast({
+        message: errMsg,
+        type: 'reminder',
+        title: 'خطأ في الحفظ',
+        percentage: 0,
+        delegateName: currentUser?.name || 'Admin',
+      });
     } finally {
       setIsUpdatingTime(false);
     }
@@ -1463,55 +1501,149 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
         </div>
       )}
 
-      {/* Edit Auto Lock Time Modal (Admin Only, hidden for Rafat) */}
+      {/* Edit Auto Lock Time Modal — 7-day Asia/Baghdad Schedule (Admin Only, hidden for Rafat) */}
       {showEditTimeModal && currentUser?.isAdmin && !isRafat && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
           dir="rtl"
           onClick={() => !isUpdatingTime && setShowEditTimeModal(false)}
         >
           <div
-            className={`w-full max-w-sm rounded-2xl p-5 shadow-2xl border text-right space-y-4 animate-in zoom-in-95 duration-200 ${
+            className={`w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl p-4 sm:p-5 shadow-2xl border text-right space-y-3.5 animate-in zoom-in-95 duration-200 ${
               isDarkMode
                 ? 'bg-slate-900 border-amber-500/40 text-white'
                 : 'bg-white border-amber-200 text-slate-900'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5" />
+            <div className="flex items-start justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black leading-snug">تعديل وقت الإغلاق التلقائي للمبيعات</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+                    حدد توقيت الإغلاق لكل يوم بتوقيت بغداد (مثال: الخميس 01:30 م)
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-black">تعديل وقت الإغلاق التلقائي للمبيعات</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
-                  يُطبق فوراً على جميع المندوبين
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-black text-slate-600 dark:text-slate-300">
-                اختر وقت الإغلاق التلقائي الجديد:
-              </label>
-              <input
-                type="time"
-                value={newTimeInput}
-                onChange={(e) => setNewTimeInput(e.target.value)}
-                className={`w-full p-3 rounded-xl border text-base font-black font-mono text-center focus:outline-none focus:ring-2 focus:ring-amber-500 ${
-                  isDarkMode
-                    ? 'bg-slate-800 border-slate-700 text-white'
-                    : 'bg-slate-50 border-slate-300 text-slate-900'
-                }`}
-              />
-            </div>
-
-            <div className="flex gap-2 pt-2">
               <button
                 type="button"
                 disabled={isUpdatingTime}
                 onClick={() => setShowEditTimeModal(false)}
-                className={`flex-1 py-2.5 rounded-xl font-black text-xs border transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                  isDarkMode
+                    ? 'hover:bg-slate-800 text-slate-400 hover:text-white'
+                    : 'hover:bg-slate-100 text-slate-500 hover:text-slate-900'
+                }`}
+                aria-label="إغلاق النافذة"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 overflow-y-auto pl-0.5 pr-0.5 flex-1">
+              {ORDERED_WEEKDAYS.map(({ key, arLabel }) => {
+                const dayCfg = draftWeeklySchedule[key];
+                const isToday = todayWeekdayAr === arLabel;
+                return (
+                  <div
+                    key={key}
+                    className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                      dayCfg.enabled
+                        ? isToday
+                          ? isDarkMode
+                            ? 'bg-amber-950/30 border-amber-500/50'
+                            : 'bg-amber-50/80 border-amber-300'
+                          : isDarkMode
+                          ? 'bg-slate-800/80 border-slate-700'
+                          : 'bg-slate-50 border-slate-200'
+                        : isDarkMode
+                        ? 'bg-slate-900/60 border-slate-800 opacity-75'
+                        : 'bg-slate-100/70 border-slate-200 opacity-80'
+                    }`}
+                  >
+                    {/* Arabic day name & on/off toggle */}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={dayCfg.enabled}
+                        aria-label={`تفعيل الإغلاق التلقائي ليوم ${arLabel}`}
+                        disabled={isUpdatingTime}
+                        onClick={() => handleUpdateDraftDay(key, { enabled: !dayCfg.enabled })}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                          dayCfg.enabled
+                            ? 'justify-start bg-amber-500'
+                            : isDarkMode
+                            ? 'justify-end bg-slate-700'
+                            : 'justify-end bg-slate-300'
+                        }`}
+                      >
+                        <span className="inline-block h-5 w-5 rounded-full bg-white shadow-sm" />
+                      </button>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-black truncate">{arLabel}</span>
+                          {isToday && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-500/20 text-amber-600 dark:text-amber-300 leading-none">
+                              اليوم
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`text-[10.5px] font-bold block leading-tight mt-0.5 ${
+                            dayCfg.enabled
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {dayCfg.enabled ? formatClosingTime12hAr(dayCfg.time) : 'بدون إغلاق تلقائي'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Time input */}
+                    <input
+                      type="time"
+                      dir="ltr"
+                      value={dayCfg.time}
+                      disabled={!dayCfg.enabled || isUpdatingTime}
+                      aria-label={`وقت الإغلاق ليوم ${arLabel}`}
+                      onChange={(e) => handleUpdateDraftDay(key, { time: e.target.value })}
+                      className={`w-[122px] sm:w-[132px] py-2 px-2 rounded-lg border text-sm font-black font-mono text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${
+                        isDarkMode
+                          ? 'bg-slate-900 border-slate-600 text-white'
+                          : 'bg-white border-slate-300 text-slate-900'
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {scheduleError && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs font-bold shrink-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{scheduleError}</span>
+              </div>
+            )}
+
+            {scheduleSuccess && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold shrink-0">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{scheduleSuccess}</span>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-1 shrink-0">
+              <button
+                type="button"
+                disabled={isUpdatingTime}
+                onClick={() => setShowEditTimeModal(false)}
+                className={`flex-1 py-2.5 rounded-xl font-black text-xs border transition-colors cursor-pointer disabled:opacity-50 ${
                   isDarkMode
                     ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
@@ -1525,7 +1657,7 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                 onClick={handleSaveAutoLockTime}
                 className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
-                {isUpdatingTime ? 'جاري الحفظ...' : 'حفظ التوقيت'}
+                {isUpdatingTime ? 'جاري الحفظ...' : 'حفظ التوقيت الأسبوعي'}
               </button>
             </div>
           </div>
@@ -1909,11 +2041,11 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                   </div>
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300 leading-none whitespace-nowrap">
-                      توقيت الإغلاق
+                      توقيت الإغلاق ({todayWeekdayAr})
                     </div>
                     <div className="flex items-center gap-1 mt-0.5">
                       <span
-                        dir="ltr"
+                        dir={isTodayAutoCloseEnabled ? 'ltr' : 'rtl'}
                         className="font-mono tabular-nums font-black text-xs text-slate-900 dark:text-white tracking-tight leading-none"
                       >
                         {formattedTargetTime}
@@ -1922,11 +2054,13 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
                         <button
                           type="button"
                           onClick={() => {
-                            setNewTimeInput(targetAutoLockTime);
+                            setDraftWeeklySchedule(weeklySchedule);
+                            setScheduleError(null);
+                            setScheduleSuccess(null);
                             setShowEditTimeModal(true);
                           }}
                           className="p-0.5 rounded text-amber-600 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer shrink-0"
-                          title="تعديل وقت الإغلاق التلقائي"
+                          title="تعديل أوقات الإغلاق التلقائي لكل يوم"
                         >
                           <Pencil className="w-3 h-3" />
                         </button>
@@ -1944,14 +2078,20 @@ export const DailySalesCompletionBar: React.FC<DailySalesCompletionBarProps> = (
               >
                 <span
                   className={`text-[11px] font-black whitespace-nowrap ${
-                    isPastTargetTime
+                    !isTodayAutoCloseEnabled
+                      ? 'text-slate-500 dark:text-slate-400'
+                      : isPastTargetTime
                       ? 'text-amber-600 dark:text-amber-300'
                       : secondsRemaining < 1800
                       ? 'text-rose-600 dark:text-rose-300'
                       : 'text-emerald-600 dark:text-emerald-300'
                   }`}
                 >
-                  {isPastTargetTime ? 'انتهى وقت الإغلاق' : 'الوقت المتبقي'}
+                  {!isTodayAutoCloseEnabled
+                    ? 'إغلاق تلقائي موقوف'
+                    : isPastTargetTime
+                    ? 'انتهى وقت الإغلاق'
+                    : 'الوقت المتبقي'}
                 </span>
 
                 <div

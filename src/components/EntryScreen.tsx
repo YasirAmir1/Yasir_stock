@@ -10,6 +10,12 @@ import { DelegateLoginModal } from './DelegateLoginModal';
 import { parseArabicDigits, parseArabicNumber, formatWithCommas, getInvoiceKey } from '../utils/numberUtils';
 import { getFormattedWeekday } from '../utils/dateUtils';
 import { getEffectiveRouteDay } from '../utils/routeUtils';
+import {
+  WeeklyClosingSchedule,
+  createDefaultWeeklySchedule,
+  parseClosingScheduleFromDoc,
+  getEffectiveClosingForDate,
+} from '../utils/closingSchedule';
 import { PullToRefresh } from './PullToRefresh';
 import { markCustomerVisitedToday } from '../lib/fleetTrackingService';
 import logoImg from '../assets/images/logo.png';
@@ -144,6 +150,9 @@ export const EntryScreen: React.FC = () => {
   const [completedDelegates, setCompletedDelegates] = useState<Record<string, boolean>>({});
   const [showCustomExportModal, setShowCustomExportModal] = useState(false);
   const [selectedDelegatesForExport, setSelectedDelegatesForExport] = useState<Set<string>>(new Set());
+  const [weeklySchedule, setWeeklySchedule] = useState<WeeklyClosingSchedule>(() =>
+    createDefaultWeeklySchedule('21:00')
+  );
   const [targetAutoLockTime, setTargetAutoLockTime] = useState<string>('21:00');
   const [isPastClosing, setIsPastClosing] = useState<boolean>(false);
 
@@ -153,8 +162,11 @@ export const EntryScreen: React.FC = () => {
     const unsub = safeOnSnapshot(
       doc(db, 'settings', 'auto_lock_time'),
       (snap: any) => {
-        if (snap.exists() && (snap.data()?.time || snap.data()?.targetTime)) {
-          setTargetAutoLockTime(snap.data().time || snap.data().targetTime);
+        if (snap.exists()) {
+          const parsed = parseClosingScheduleFromDoc(snap.data(), '21:00');
+          setWeeklySchedule(parsed);
+          const eff = getEffectiveClosingForDate(parsed);
+          setTargetAutoLockTime(eff.enabled && eff.time ? eff.time : '');
         }
       },
       (err: any) => console.error('Error listening to auto_lock_time in EntryScreen:', err),
@@ -195,36 +207,24 @@ export const EntryScreen: React.FC = () => {
       try {
         const delName = currentUser?.name || currentUser?.delegateName || '';
         const customInfo = delName ? delegateCustomTimes[delName] : null;
+        const effective = getEffectiveClosingForDate(weeklySchedule);
+        setTargetAutoLockTime(effective.enabled && effective.time ? effective.time : '');
 
         if (customInfo && customInfo.active && customInfo.expireAtTimestamp) {
           setIsPastClosing(Date.now() >= customInfo.expireAtTimestamp);
           return;
         }
 
-        const now = new Date();
-        const timeFormatter = new Intl.DateTimeFormat('en-US', {
-          timeZone: 'Asia/Baghdad',
-          hour: 'numeric',
-          minute: 'numeric',
-          second: 'numeric',
-          hour12: false,
-        });
-        const parts = timeFormatter.formatToParts(now);
-        const hour = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
-        const minute = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-        const second = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10);
-        const currentSeconds = hour * 3600 + minute * 60 + second;
+        if (customInfo && customInfo.active && customInfo.customTime) {
+          const [hStr, mStr] = customInfo.customTime.split(':');
+          const targetHours = parseInt(hStr || '21', 10);
+          const targetMinutes = parseInt(mStr || '00', 10);
+          const targetSeconds = targetHours * 3600 + targetMinutes * 60;
+          setIsPastClosing(effective.currentSeconds >= targetSeconds);
+          return;
+        }
 
-        const effectiveLockTime = (customInfo && customInfo.active && customInfo.customTime)
-          ? customInfo.customTime
-          : targetAutoLockTime;
-
-        const [hStr, mStr] = effectiveLockTime.split(':');
-        const targetHours = parseInt(hStr || '21', 10);
-        const targetMinutes = parseInt(mStr || '00', 10);
-        const targetSeconds = targetHours * 3600 + targetMinutes * 60;
-
-        setIsPastClosing(currentSeconds >= targetSeconds);
+        setIsPastClosing(effective.isPastClosing);
       } catch {
         setIsPastClosing(false);
       }
@@ -232,7 +232,7 @@ export const EntryScreen: React.FC = () => {
     checkClosing();
     const timer = setInterval(checkClosing, 1000);
     return () => clearInterval(timer);
-  }, [targetAutoLockTime, delegateCustomTimes, currentUser]);
+  }, [weeklySchedule, delegateCustomTimes, currentUser]);
 
   useEffect(() => {
     if (isGlobalQuotaExceeded()) return;

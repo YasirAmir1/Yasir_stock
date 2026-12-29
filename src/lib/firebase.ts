@@ -1,9 +1,15 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { 
-  initializeFirestore, 
-  getFirestore, 
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import {
+  initializeFirestore,
+  getFirestore,
   memoryLocalCache,
-  setLogLevel
+  setLogLevel,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -32,8 +38,15 @@ try {
 } catch (e) {
   try {
     firestoreDb = databaseId
-      ? initializeFirestore(app, { experimentalForceLongPolling: true, ignoreUndefinedProperties: true }, databaseId)
-      : initializeFirestore(app, { experimentalForceLongPolling: true, ignoreUndefinedProperties: true });
+      ? initializeFirestore(
+          app,
+          { experimentalForceLongPolling: true, ignoreUndefinedProperties: true },
+          databaseId
+        )
+      : initializeFirestore(app, {
+          experimentalForceLongPolling: true,
+          ignoreUndefinedProperties: true,
+        });
   } catch (e2) {
     firestoreDb = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   }
@@ -41,4 +54,10 @@ try {
 
 export const db = firestoreDb;
 export const storage = getStorage(app);
+export const auth = getAuth(app);
 
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const signInAdminWithGoogle = () => signInWithPopup(auth, googleProvider);
+export const signOutAdminAuth = () => signOut(auth);

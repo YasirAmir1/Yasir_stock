@@ -1,15 +1,22 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { DailySalesCompletionBar } from './DailySalesCompletionBar';
 import { PullToRefresh } from './PullToRefresh';
 import { useSales, getFixedDelegatePhone, isExcludedReportDelegate } from '../context/SalesContext';
 import { db, storage } from '../lib/firebase';
 import { collection, doc, setDoc, writeBatch, query, where } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully, isGlobalQuotaExceeded } from '../lib/firestoreUtils';
+import { safeOnSnapshot, sharedOnSnapshot, logFirestoreErrorGracefully, isGlobalQuotaExceeded, withTimeout } from '../lib/firestoreUtils';
 import { SalesEntry, Report11CategoryTarget, Report11Config } from '../types';
 import { formatWithCommas, parseArabicDigits } from '../utils/numberUtils';
 import { getEffectiveEntryUnitPrice } from '../utils/discountUtils';
 import { showConfirm } from '../utils/dialogService';
+import {
+  WeeklyClosingSchedule,
+  createDefaultWeeklySchedule,
+  parseClosingScheduleFromDoc,
+  getEffectiveClosingForDate,
+} from '../utils/closingSchedule';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
 import { uploadExcelToSupabaseStorage, uploadReportImageToStorage } from '../lib/supabaseService';
@@ -690,6 +697,7 @@ export const Report11Screen: React.FC = () => {
   const retailWholesaleSummaryRef = useRef<HTMLDivElement>(null);
   const [isSendingTotalDelegatesWhatsApp, setIsSendingTotalDelegatesWhatsApp] = useState(false);
   const [isSendingRetailWholesaleWhatsApp, setIsSendingRetailWholesaleWhatsApp] = useState(false);
+  const shareModalRequestIdRef = useRef(0);
   const [reportShareModalData, setReportShareModalData] = useState<{
     imageUrl: string;
     previewUrl: string;
@@ -697,6 +705,8 @@ export const Report11Screen: React.FC = () => {
     caption: string;
     blob: Blob;
     createdAtLabel: string;
+    isUploadingLink?: boolean;
+    uploadError?: string;
   } | null>(null);
   const [shareRecipientMode, setShareRecipientMode] = useState<string>('picker');
   const [shareCustomPhone, setShareCustomPhone] = useState<string>('');
@@ -1033,57 +1043,133 @@ export const Report11Screen: React.FC = () => {
         hour12: true,
       });
 
-      let publicImageUrl = '';
+      const requestId = ++shareModalRequestIdRef.current;
 
-      try {
-        const supaRes = await uploadReportImageToStorage(blob, `retail_wholesale_${todayDateString}`);
-        if (supaRes.success && supaRes.publicUrl) {
-          publicImageUrl = supaRes.publicUrl;
-        }
-      } catch (supaErr) {
-        console.warn('Supabase retail/wholesale report image upload fallback:', supaErr);
-      }
-
-      if (!publicImageUrl) {
-        try {
-          const snapKey = `retail_wholesale_${todayDateString}_${Date.now()}.png`;
-          const fbRef = storageRef(storage, `report_snapshots/${snapKey}`);
-          await uploadBytes(fbRef, blob, { contentType: 'image/png' });
-          publicImageUrl = await getDownloadURL(fbRef);
-        } catch (fbStorageErr) {
-          console.warn('Firebase Storage retail/wholesale report image upload fallback:', fbStorageErr);
-        }
-      }
-
-      if (!publicImageUrl) {
-        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        const snapshotId = `rep_rw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        await setDoc(doc(db, 'report_snapshots', snapshotId), {
-          id: snapshotId,
-          title: 'تقرير مبيعات المفرد والجملة (اليوم الحالي)',
-          dateString: todayDateString,
-          imageDataUrl: jpegDataUrl,
-          createdAt: Date.now(),
-          createdBy: currentUser?.name || 'الأدمن',
-        });
-        const baseOrigin =
-          typeof window !== 'undefined' && window.location?.origin
-            ? window.location.origin
-            : '';
-        publicImageUrl = `${baseOrigin}/?reportSnapshot=${encodeURIComponent(snapshotId)}`;
-      }
-
+      // Open the WhatsApp share modal immediately so it never gets blocked by slow/failing uploads
       setReportShareModalData({
-        imageUrl: publicImageUrl,
+        imageUrl: '',
         previewUrl,
         fileName,
         caption,
         blob,
         createdAtLabel,
+        isUploadingLink: true,
       });
       setShareRecipientMode('picker');
       setCopiedShareType(null);
-      setUserMessage('تم تحميل صورة التقرير وتجهيز رابط الإرسال إلى واتساب بنجاح 📥📲');
+      setIsSendingRetailWholesaleWhatsApp(false);
+      setUserMessage('تم تحميل صورة التقرير — جاري إنشاء رابط الإرسال إلى واتساب... 📥📲');
+
+      // Generate permanent public URL asynchronously with strict timeouts and Firestore-safe compression
+      const buildCompressedSnapshotDataUrl = (sourceCanvas: HTMLCanvasElement): string => {
+        const MAX_DATA_URL_LEN = 850000;
+        const qualities = [0.82, 0.68, 0.55, 0.42];
+        for (const q of qualities) {
+          const candidate = sourceCanvas.toDataURL('image/jpeg', q);
+          if (candidate.length <= MAX_DATA_URL_LEN) return candidate;
+        }
+        // Downscale if still too large for a single Firestore document
+        const scaleFactor = 0.65;
+        const smallCanvas = document.createElement('canvas');
+        smallCanvas.width = Math.max(400, Math.round(sourceCanvas.width * scaleFactor));
+        smallCanvas.height = Math.max(250, Math.round(sourceCanvas.height * scaleFactor));
+        const ctx = smallCanvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = isDarkMode ? '#0f172a' : '#ffffff';
+          ctx.fillRect(0, 0, smallCanvas.width, smallCanvas.height);
+          ctx.drawImage(sourceCanvas, 0, 0, smallCanvas.width, smallCanvas.height);
+          for (const q of [0.75, 0.55, 0.4]) {
+            const candidate = smallCanvas.toDataURL('image/jpeg', q);
+            if (candidate.length <= MAX_DATA_URL_LEN) return candidate;
+          }
+        }
+        return smallCanvas.toDataURL('image/jpeg', 0.35);
+      };
+
+      void (async () => {
+        let publicImageUrl = '';
+
+        // 1. Supabase Storage (10s timeout)
+        try {
+          const supaRes = await withTimeout(
+            uploadReportImageToStorage(blob, `retail_wholesale_${todayDateString}`),
+            10000,
+            'supabase_rw_report_image'
+          );
+          if (supaRes?.success && supaRes.publicUrl) {
+            publicImageUrl = supaRes.publicUrl;
+          }
+        } catch (supaErr) {
+          console.warn('Supabase retail/wholesale report image upload fallback:', supaErr);
+        }
+
+        // 2. Firebase Storage (10s timeout)
+        if (!publicImageUrl) {
+          try {
+            const snapKey = `retail_wholesale_${todayDateString}_${Date.now()}.png`;
+            const fbRef = storageRef(storage, `report_snapshots/${snapKey}`);
+            publicImageUrl = await withTimeout(
+              uploadBytes(fbRef, blob, { contentType: 'image/png' }).then(() => getDownloadURL(fbRef)),
+              10000,
+              'firebase_storage_rw_report_image'
+            );
+          } catch (fbStorageErr) {
+            console.warn('Firebase Storage retail/wholesale report image upload fallback:', fbStorageErr);
+          }
+        }
+
+        // 3. Firestore compressed JPEG snapshot fallback (10s timeout, guaranteed < 1MB)
+        if (!publicImageUrl) {
+          try {
+            const jpegDataUrl = buildCompressedSnapshotDataUrl(canvas);
+            if (jpegDataUrl.length <= 920000) {
+              const snapshotId = `rep_rw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+              await withTimeout(
+                setDoc(doc(db, 'report_snapshots', snapshotId), {
+                  id: snapshotId,
+                  title: 'تقرير مبيعات المفرد والجملة (اليوم الحالي)',
+                  dateString: todayDateString,
+                  imageDataUrl: jpegDataUrl,
+                  createdAt: Date.now(),
+                  createdBy: currentUser?.name || 'الأدمن',
+                }),
+                10000,
+                'firestore_rw_report_snapshot'
+              );
+              const baseOrigin =
+                typeof window !== 'undefined' && window.location?.origin
+                  ? window.location.origin
+                  : '';
+              publicImageUrl = `${baseOrigin}/?reportSnapshot=${encodeURIComponent(snapshotId)}`;
+            }
+          } catch (fsErr) {
+            console.warn('Firestore retail/wholesale snapshot fallback failed:', fsErr);
+          }
+        }
+
+        if (shareModalRequestIdRef.current !== requestId) return;
+
+        if (publicImageUrl) {
+          setReportShareModalData((prev) =>
+            prev
+              ? { ...prev, imageUrl: publicImageUrl, isUploadingLink: false, uploadError: undefined }
+              : prev
+          );
+          setUserMessage('تم تحميل صورة التقرير وتجهيز رابط الإرسال إلى واتساب بنجاح 📥📲');
+        } else {
+          setReportShareModalData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  isUploadingLink: false,
+                  uploadError:
+                    'تعذر إنشاء رابط سحابي للصورة — تم تنزيل الصورة على جهازك ويمكنك مشاركتها مباشرة أو إرسال الملخص النصي عبر واتساب.',
+                }
+              : prev
+          );
+          setUserMessage('تم تحميل صورة التقرير — تعذر إنشاء الرابط السحابي.');
+        }
+      })();
     } catch (err) {
       console.error('Error capturing retail/wholesale report image:', err);
       setUserMessage('حدث خطأ أثناء تحميل صورة تقرير المفرد والجملة.');
@@ -1134,7 +1220,9 @@ export const Report11Screen: React.FC = () => {
 
   // Completed delegates state from daily_sales_completion
   const [completedDelegatesMap, setCompletedDelegatesMap] = useState<Record<string, boolean>>({});
-  const [targetAutoLockTime, setTargetAutoLockTime] = useState<string>('21:00');
+  const [weeklySchedule, setWeeklySchedule] = useState<WeeklyClosingSchedule>(() =>
+    createDefaultWeeklySchedule('21:00')
+  );
   const [isPastClosingTime, setIsPastClosingTime] = useState<boolean>(false);
   const [delegateCustomTimes, setDelegateCustomTimes] = useState<Record<string, { customTime: string; active: boolean }>>({});
 
@@ -1167,26 +1255,8 @@ export const Report11Screen: React.FC = () => {
   useEffect(() => {
     const checkClosingTime = () => {
       try {
-        const now = new Date();
-        const formatter = new Intl.DateTimeFormat('en-US', {
-          timeZone: 'Asia/Baghdad',
-          hour12: false,
-          hour: 'numeric',
-          minute: 'numeric',
-          second: 'numeric',
-        });
-        const parts = formatter.formatToParts(now);
-        const hour = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
-        const minute = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-        const second = parseInt(parts.find((p) => p.type === 'second')?.value || '0', 10);
-        const currentSeconds = hour * 3600 + minute * 60 + second;
-
-        const [hStr, mStr] = targetAutoLockTime.split(':');
-        const targetHours = parseInt(hStr || '21', 10);
-        const targetMinutes = parseInt(mStr || '00', 10);
-        const targetSeconds = targetHours * 3600 + targetMinutes * 60;
-
-        setIsPastClosingTime(currentSeconds >= targetSeconds);
+        const effective = getEffectiveClosingForDate(weeklySchedule);
+        setIsPastClosingTime(effective.isPastClosing);
       } catch (err) {
         console.error('Error checking closing time in Report11Screen:', err);
       }
@@ -1194,7 +1264,7 @@ export const Report11Screen: React.FC = () => {
     checkClosingTime();
     const interval = setInterval(checkClosingTime, 10000);
     return () => clearInterval(interval);
-  }, [targetAutoLockTime]);
+  }, [weeklySchedule]);
 
   const isDelegateCompleted = useCallback((name: string): boolean => {
     if (!name) return false;
@@ -1497,8 +1567,8 @@ export const Report11Screen: React.FC = () => {
     const unsubAutoLockTime = safeOnSnapshot(
       doc(db, 'settings', 'auto_lock_time'),
       (docSnap: any) => {
-        if (docSnap.exists() && docSnap.data()?.time) {
-          setTargetAutoLockTime(docSnap.data().time);
+        if (docSnap.exists()) {
+          setWeeklySchedule(parseClosingScheduleFromDoc(docSnap.data(), '21:00'));
         }
       },
       (err: any) => logFirestoreErrorGracefully(err, 'auto_lock_time'),
@@ -6621,7 +6691,9 @@ export const Report11Screen: React.FC = () => {
             ? selectedAccount.name
             : '';
 
-        const whatsappText = `${reportShareModalData.caption}\n🖼️ رابط صورة التقرير الثابتة:\n${reportShareModalData.imageUrl}`;
+        const whatsappText = reportShareModalData.imageUrl
+          ? `${reportShareModalData.caption}\n🖼️ رابط صورة التقرير الثابتة:\n${reportShareModalData.imageUrl}`
+          : reportShareModalData.caption;
         const whatsappHref = formattedTargetPhone
           ? `https://api.whatsapp.com/send?phone=${formattedTargetPhone}&text=${encodeURIComponent(whatsappText)}`
           : `https://api.whatsapp.com/send?text=${encodeURIComponent(whatsappText)}`;
@@ -6645,13 +6717,19 @@ export const Report11Screen: React.FC = () => {
           setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
         };
 
-        const canNativeShareFile =
-          typeof navigator !== 'undefined' &&
-          typeof navigator.share === 'function' &&
-          typeof navigator.canShare === 'function' &&
-          navigator.canShare({
-            files: [new File([reportShareModalData.blob], reportShareModalData.fileName, { type: 'image/png' })],
-          });
+        let canNativeShareFile = false;
+        try {
+          canNativeShareFile = Boolean(
+            typeof navigator !== 'undefined' &&
+              typeof navigator.share === 'function' &&
+              typeof navigator.canShare === 'function' &&
+              navigator.canShare({
+                files: [new File([reportShareModalData.blob], reportShareModalData.fileName, { type: 'image/png' })],
+              })
+          );
+        } catch {
+          canNativeShareFile = false;
+        }
 
         const handleNativeFileShare = async () => {
           try {
@@ -6664,10 +6742,13 @@ export const Report11Screen: React.FC = () => {
           } catch {}
         };
 
-        return (
+        const modalNode = (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200"
-            onClick={() => setReportShareModalData(null)}
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200"
+            onClick={() => {
+              shareModalRequestIdRef.current += 1;
+              setReportShareModalData(null);
+            }}
             dir="rtl"
           >
             <div
@@ -6695,7 +6776,10 @@ export const Report11Screen: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setReportShareModalData(null)}
+                  onClick={() => {
+                    shareModalRequestIdRef.current += 1;
+                    setReportShareModalData(null);
+                  }}
                   className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
@@ -6734,29 +6818,42 @@ export const Report11Screen: React.FC = () => {
                     <Link2 className="w-3.5 h-3.5 text-emerald-500" />
                     <span>رابط الصورة الثابتة:</span>
                   </span>
-                  <div className="flex items-center gap-1.5">
-                    <a
-                      href={reportShareModalData.imageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-[11px] font-black transition-colors"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>فتح</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyText(reportShareModalData.imageUrl, 'image')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-colors cursor-pointer"
-                    >
-                      {copiedShareType === 'image' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedShareType === 'image' ? 'تم النسخ' : 'نسخ رابط الصورة'}</span>
-                    </button>
+                  {reportShareModalData.imageUrl && (
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={reportShareModalData.imageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-[11px] font-black transition-colors"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>فتح</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(reportShareModalData.imageUrl, 'image')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-colors cursor-pointer"
+                      >
+                        {copiedShareType === 'image' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedShareType === 'image' ? 'تم النسخ' : 'نسخ رابط الصورة'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {reportShareModalData.isUploadingLink ? (
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>جاري رفع الصورة وإنشاء رابط ثابت للمشاركة...</span>
                   </div>
-                </div>
-                <div className="text-[11px] font-mono break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-600 dark:text-slate-300" dir="ltr">
-                  {reportShareModalData.imageUrl}
-                </div>
+                ) : reportShareModalData.imageUrl ? (
+                  <div className="text-[11px] font-mono break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-600 dark:text-slate-300" dir="ltr">
+                    {reportShareModalData.imageUrl}
+                  </div>
+                ) : (
+                  <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-2.5 py-2">
+                    {reportShareModalData.uploadError || 'تعذر إنشاء الرابط السحابي حالياً — يمكنك إرسال الملخص النصي أو مشاركة ملف الصورة مباشرة.'}
+                  </div>
+                )}
               </div>
 
               {/* Choose Recipient WhatsApp Account */}
@@ -6888,6 +6985,8 @@ export const Report11Screen: React.FC = () => {
             </div>
           </div>
         );
+
+        return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
       })()}
     </div>
     </PullToRefresh>

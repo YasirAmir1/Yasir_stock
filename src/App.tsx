@@ -92,6 +92,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 const EntryScreen = lazyWithRetry(() => import('./components/EntryScreen').then(m => ({ default: m.EntryScreen })), '/src/components/EntryScreen.tsx', 'EntryScreen');
 const Report11Screen = lazyWithRetry(() => import('./components/Report11Screen').then(m => ({ default: m.Report11Screen })), '/src/components/Report11Screen.tsx', 'Report11Screen');
 const AdditionalTargetScreen = lazyWithRetry(() => import('./components/AdditionalTargetScreen').then(m => ({ default: m.AdditionalTargetScreen })), '/src/components/AdditionalTargetScreen.tsx', 'AdditionalTargetScreen');
+const TargetDistributionScreen = lazyWithRetry(() => import('./components/TargetDistributionScreen').then(m => ({ default: m.TargetDistributionScreen })), '/src/components/TargetDistributionScreen.tsx', 'TargetDistributionScreen');
 const AdminScreen = lazyWithRetry(() => import('./components/AdminScreen').then(m => ({ default: m.AdminScreen })), '/src/components/AdminScreen.tsx', 'AdminScreen');
 const ProductsScreen = lazyWithRetry(() => import('./components/ProductsScreen').then(m => ({ default: m.ProductsScreen })), '/src/components/ProductsScreen.tsx', 'ProductsScreen');
 const RoutesScreen = lazyWithRetry(() => import('./components/RoutesScreen').then(m => ({ default: m.RoutesScreen })), '/src/components/RoutesScreen.tsx', 'RoutesScreen');
@@ -132,6 +133,7 @@ import {
   Database,
   TrendingUp,
   Award,
+  PieChart,
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
@@ -218,18 +220,18 @@ const MainAppContent: React.FC = () => {
   useEffect(() => {
     if (isSauceUser && activeTab !== 'products' && activeTab !== 'item_tracking') {
       setActiveTab('item_tracking');
-    } else if (!currentUser?.isAdmin && (activeTab === 'old_invoices' || activeTab === 'admin' || activeTab === 'forecast' || activeTab === 'additional_target')) {
+    } else if (!currentUser?.isAdmin && (activeTab === 'old_invoices' || activeTab === 'admin' || activeTab === 'forecast' || activeTab === 'target_distribution')) {
       setActiveTab(!isDataEntryUser ? 'penalties' : 'report_11');
-    } else if (!isStrictAdmin && (activeTab === 'admin' || activeTab === 'forecast' || activeTab === 'additional_target')) {
+    } else if (!isStrictAdmin && (activeTab === 'admin' || activeTab === 'forecast' || activeTab === 'target_distribution')) {
       setActiveTab(!isDataEntryUser ? 'penalties' : 'report_11');
     }
   }, [isSauceUser, currentUser?.isAdmin, isStrictAdmin, isDataEntryUser, activeTab, setActiveTab]);
 
   const handleTabChange = (tab: string) => {
-    if (!currentUser?.isAdmin && (tab === 'old_invoices' || tab === 'admin' || tab === 'forecast' || tab === 'additional_target')) {
+    if (!currentUser?.isAdmin && (tab === 'old_invoices' || tab === 'admin' || tab === 'forecast' || tab === 'target_distribution')) {
       return;
     }
-    if (!isStrictAdmin && (tab === 'admin' || tab === 'forecast' || tab === 'additional_target')) {
+    if (!isStrictAdmin && (tab === 'admin' || tab === 'forecast' || tab === 'target_distribution')) {
       return;
     }
     if (tab === 'routes' && typeof window !== 'undefined') {
@@ -238,6 +240,35 @@ const MainAppContent: React.FC = () => {
     setIsLoading(true);
     setActiveTab(tab as any);
     setTimeout(() => setIsLoading(false), 500);
+  };
+
+  // Distinct styling for admin-only pages in the top header (applied strictly for admin)
+  const getAdminOnlyTabClasses = (isActive: boolean): string => {
+    if (!isStrictAdmin) {
+      if (isActive) {
+        return isDarkMode
+          ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
+          : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105';
+      }
+      return isDarkMode
+        ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
+        : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold';
+    }
+    if (isActive) {
+      return isDarkMode
+        ? 'border-amber-400 text-amber-200 bg-amber-900/70 shadow-sm scale-105'
+        : 'border-amber-600 text-amber-950 bg-amber-200/90 shadow-sm scale-105';
+    }
+    return isDarkMode
+      ? 'border-amber-500/40 bg-amber-950/40 text-amber-300 hover:text-amber-200 hover:bg-amber-900/50 hover:border-amber-400/70 font-bold'
+      : 'border-amber-300/90 bg-amber-50 text-amber-900 hover:text-amber-950 hover:bg-amber-100 hover:border-amber-400 font-bold';
+  };
+
+  const getAdminOnlyIconClass = (isActive: boolean): string => {
+    if (!isStrictAdmin) {
+      return isActive ? 'text-emerald-600 dark:text-emerald-400' : '';
+    }
+    return isActive ? 'text-amber-700 dark:text-amber-300' : 'text-amber-600 dark:text-amber-400';
   };
 
   const tabInfoMap: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -250,6 +281,7 @@ const MainAppContent: React.FC = () => {
     qc: { label: 'تعويضات', icon: AlertTriangle },
     forecast: { label: 'فوركاست', icon: TrendingUp },
     additional_target: { label: 'الاضافي', icon: Target },
+    target_distribution: { label: 'التاركت', icon: PieChart },
     item_tracking: { label: 'الصلصات', icon: Layers },
     old_invoices: { label: 'الارشفة', icon: History },
     admin: { label: 'الإدارة', icon: Shield },
@@ -1200,31 +1232,8 @@ const MainAppContent: React.FC = () => {
             </button>
           )}
 
-          {/* FORECAST TAB (فوركاست) - STRICTLY ADMIN ONLY */}
-          {isStrictAdmin && (
-            <button
-              onClick={() => {
-                setShowQuickAdd(false);
-                handleTabChange('forecast');
-              }}
-              onMouseEnter={() => prefetchModule(() => import('./components/ForecastScreen'))}
-              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[70px] ${
-                activeTab === 'forecast'
-                  ? isDarkMode
-                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
-                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
-                  : isDarkMode
-                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
-              }`}
-            >
-              <TrendingUp className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'forecast' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
-              <span>فوركاست</span>
-            </button>
-          )}
-
-          {/* ADDITIONAL TARGET TAB (الاضافي) - STRICTLY ADMIN ONLY */}
-          {isStrictAdmin && (
+          {/* ADDITIONAL TARGET TAB (الاضافي) - DIRECTLY ADJACENT TO QC / COMPENSATIONS (تعويضات) */}
+          {!isSauceUser && (
             <button
               onClick={() => handleTabChange('additional_target')}
               onMouseEnter={() => prefetchModule(() => import('./components/AdditionalTargetScreen'))}
@@ -1243,7 +1252,7 @@ const MainAppContent: React.FC = () => {
             </button>
           )}
 
-          {/* ITEM TRACKING TAB (الصلصات) - AFTER FORECAST */}
+          {/* ITEM TRACKING TAB (الصلصات) - BEFORE FORECAST */}
           {isAllowedItemTracking && (
             <button
               onClick={() => handleTabChange('item_tracking')}
@@ -1263,22 +1272,41 @@ const MainAppContent: React.FC = () => {
             </button>
           )}
 
+          {/* FORECAST TAB (فوركاست) - STRICTLY ADMIN ONLY */}
+          {isStrictAdmin && (
+            <button
+              onClick={() => {
+                setShowQuickAdd(false);
+                handleTabChange('forecast');
+              }}
+              onMouseEnter={() => prefetchModule(() => import('./components/ForecastScreen'))}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[70px] ${getAdminOnlyTabClasses(activeTab === 'forecast')}`}
+            >
+              <TrendingUp className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${getAdminOnlyIconClass(activeTab === 'forecast')}`} />
+              <span>فوركاست</span>
+            </button>
+          )}
+
+          {/* TARGET DISTRIBUTION TAB (التاركت) - STRICTLY ADMIN ONLY */}
+          {isStrictAdmin && (
+            <button
+              onClick={() => handleTabChange('target_distribution')}
+              onMouseEnter={() => prefetchModule(() => import('./components/TargetDistributionScreen'))}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[75px] ${getAdminOnlyTabClasses(activeTab === 'target_distribution')}`}
+            >
+              <PieChart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${getAdminOnlyIconClass(activeTab === 'target_distribution')}`} />
+              <span>التاركت</span>
+            </button>
+          )}
+
           {/* OLD INVOICES TAB (الارشفة) - DIRECTLY ADJACENT TO FORECAST - STRICTLY ADMIN ONLY */}
           {currentUser?.isAdmin && !isSauceUser && (
             <button
               onClick={() => handleTabChange('old_invoices')}
               onMouseEnter={() => prefetchModule(() => import('./components/OldInvoicesScreen'))}
-              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[75px] ${
-                activeTab === 'old_invoices'
-                  ? isDarkMode
-                    ? 'border-emerald-400 text-emerald-300 bg-emerald-950/80 shadow-sm scale-105'
-                    : 'border-emerald-700 text-emerald-900 bg-emerald-50 shadow-sm scale-105'
-                  : isDarkMode
-                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
-              }`}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[75px] ${getAdminOnlyTabClasses(activeTab === 'old_invoices')}`}
             >
-              <History className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'old_invoices' ? 'text-emerald-600 dark:text-emerald-400' : ''}`} />
+              <History className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${getAdminOnlyIconClass(activeTab === 'old_invoices')}`} />
               <span>الارشفة</span>
             </button>
           )}
@@ -1291,17 +1319,9 @@ const MainAppContent: React.FC = () => {
             <button
               onClick={() => handleTabChange('admin')}
               onMouseEnter={() => prefetchModule(() => import('./components/AdminScreen'))}
-              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[65px] ${
-                activeTab === 'admin'
-                  ? isDarkMode
-                    ? 'border-amber-400 text-amber-300 bg-amber-950/80 shadow-sm scale-105'
-                    : 'border-amber-600 text-amber-950 bg-amber-100 shadow-sm scale-105'
-                  : isDarkMode
-                  ? 'border-slate-800/80 bg-slate-800/40 text-slate-200 hover:text-white hover:bg-slate-800 hover:border-slate-600 font-bold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold'
-              }`}
+              className={`flex-1 py-1.5 px-2 text-[10px] sm:text-xs font-black flex items-center justify-center gap-1.5 rounded-xl border-2 transition-all min-w-[65px] ${getAdminOnlyTabClasses(activeTab === 'admin')}`}
             >
-              <Shield className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'admin' ? 'text-amber-500' : ''}`} />
+              <Shield className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${getAdminOnlyIconClass(activeTab === 'admin')}`} />
               <span>الإدارة</span>
             </button>
           )}
@@ -1404,7 +1424,8 @@ const MainAppContent: React.FC = () => {
                 {activeTab === 'routes' && <RoutesScreen />}
 
                 {activeTab === 'report_11' && <Report11Screen />}
-                {activeTab === 'additional_target' && isStrictAdmin && <AdditionalTargetScreen />}
+                {activeTab === 'additional_target' && <AdditionalTargetScreen />}
+                {activeTab === 'target_distribution' && isStrictAdmin && <TargetDistributionScreen />}
                 {activeTab === 'products' && <ProductsScreen />}
                 {activeTab === 'returns' && <ReturnsScreen />}
                 {activeTab === 'penalties' && <PenaltiesScreen />}

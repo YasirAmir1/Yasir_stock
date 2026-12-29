@@ -23,6 +23,10 @@ import {
   MonthlyDelegateReturn,
 } from '../types';
 import {
+  parseClosingScheduleFromDoc,
+  getEffectiveClosingForDate,
+} from '../utils/closingSchedule';
+import {
   computeDelegatesEvaluation,
   DelegateEvaluationSummary,
   formatDateShort,
@@ -311,8 +315,10 @@ export const DelegateEvaluationSection: React.FC<DelegateEvaluationSectionProps>
     const unsubAutoLock = safeOnSnapshot(
       doc(db, 'settings', 'auto_lock_time'),
       (docSnap: any) => {
-        if (docSnap.exists() && docSnap.data()?.time) {
-          setAutoLockTime(String(docSnap.data().time));
+        if (docSnap.exists()) {
+          const parsed = parseClosingScheduleFromDoc(docSnap.data(), '16:30');
+          const eff = getEffectiveClosingForDate(parsed);
+          setAutoLockTime(eff.enabled && eff.time ? eff.time : '23:59');
         }
       },
       (err: any) => logFirestoreErrorGracefully(err, 'Eval-auto-lock'),

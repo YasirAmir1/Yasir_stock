@@ -19,6 +19,10 @@ import {
   normalizeEvalText,
 } from './evaluationEngine';
 import { formatWithCommas } from './numberUtils';
+import {
+  parseClosingScheduleFromDoc,
+  getEffectiveClosingForDate,
+} from './closingSchedule';
 import { safeSetItem } from './safeStorage';
 import {
   DelegateAccount,
@@ -194,8 +198,10 @@ export const loadRuntimeEvaluationExtras = async (
     }
 
     if (lockRes.status === 'fulfilled') {
-      if (lockRes.value.exists() && lockRes.value.data()?.time) {
-        autoLockTime = String(lockRes.value.data().time);
+      if (lockRes.value.exists()) {
+        const parsed = parseClosingScheduleFromDoc(lockRes.value.data(), '16:30');
+        const eff = getEffectiveClosingForDate(parsed);
+        autoLockTime = eff.enabled && eff.time ? eff.time : '';
       }
     } else {
       logFirestoreErrorGracefully(lockRes.reason, 'Eval-runtime-extras');
@@ -626,11 +632,14 @@ export const runEndOfDayCheckForCurrentUser = async (params: {
       timeZone: 'Asia/Baghdad',
     }).format(new Date());
     const [ch, cm] = nowBaghdadHm.split(':').map((n) => parseInt(n, 10));
-    const [lh, lm] = (extras.autoLockTime || '16:30').split(':').map((n) => parseInt(n, 10));
+    const hasClosingTime = Boolean(extras.autoLockTime && extras.autoLockTime.includes(':'));
+    const [lh, lm] = (hasClosingTime ? extras.autoLockTime : '23:59')
+      .split(':')
+      .map((n) => parseInt(n, 10));
     const nowMins = (isNaN(ch) ? 0 : ch) * 60 + (isNaN(cm) ? 0 : cm);
-    const lockMins = (isNaN(lh) ? 16 : lh) * 60 + (isNaN(lm) ? 30 : lm);
+    const lockMins = (isNaN(lh) ? 23 : lh) * 60 + (isNaN(lm) ? 59 : lm);
 
-    if (params.forceBest || nowMins >= lockMins) {
+    if (params.forceBest || (hasClosingTime && nowMins >= lockMins)) {
       bestSent = await sendBestDelegateTodayNotification(baghdadToday, undefined, {
         force: params.forceBest,
       });

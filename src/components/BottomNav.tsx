@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { FileText, BarChart2, Package, MapPin, History, RotateCcw, Layers, Shield, AlertTriangle, FileSpreadsheet, Target, TrendingUp, Award } from 'lucide-react';
+import { FileText, BarChart2, Package, MapPin, History, RotateCcw, Layers, Shield, AlertTriangle, FileSpreadsheet, Target, TrendingUp, Award, PieChart } from 'lucide-react';
 import { AppTab } from '../types';
 
 interface BottomNavProps {
@@ -45,9 +45,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         { id: 'products', label: 'المنتجات', icon: Package },
         { id: 'returns', label: 'المرتجعات', icon: RotateCcw },
         { id: 'qc', label: 'تعويضات', icon: AlertTriangle },
-        ...((isStrictAdmin ?? isAdmin) ? [{ id: 'forecast', label: 'فوركاست', icon: TrendingUp }] : []),
-        ...(isStrictAdmin ? [{ id: 'additional_target', label: 'الاضافي', icon: Target }] : []),
+        { id: 'additional_target', label: 'الاضافي', icon: Target },
         ...(canAccessItemTracking ? [{ id: 'item_tracking', label: 'الأصناف', icon: Layers }] : []),
+        ...((isStrictAdmin ?? isAdmin) ? [{ id: 'forecast', label: 'فوركاست', icon: TrendingUp }] : []),
+        ...(isStrictAdmin ? [{ id: 'target_distribution', label: 'التاركت', icon: PieChart }] : []),
         ...(isAdmin ? [{ id: 'old_invoices', label: 'الارشفة', icon: History }] : []),
         ...((isStrictAdmin ?? isAdmin) ? [{ id: 'admin', label: 'الإدارة', icon: Shield }] : []),
       ];

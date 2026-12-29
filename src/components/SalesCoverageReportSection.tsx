@@ -14,8 +14,11 @@ import {
   ArrowRight,
   Loader2,
   Archive,
-  RefreshCw
+  ArchiveX,
+  RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { db } from '../lib/firebase';
 import {
   collection,
@@ -108,11 +111,36 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
   // View mode: 'table' or 'cards' (cards view is ideal for mobile with zero horizontal scroll)
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
 
+  // Toggle to enable/disable loading and merging archived invoices from Firestore 'sales_entries_archive'
+  // Always defaults to OFF (false) unless explicitly turned ON by the user
+  const [includeArchive, setIncludeArchive] = useState<boolean>(false);
+
+  // Ensure any previously saved archive preference is cleared so default is always OFF
+  useEffect(() => {
+    try {
+      localStorage.removeItem('sales_coverage_archive_enabled');
+    } catch {}
+  }, []);
+
   // State for archived invoices loaded from Firestore 'sales_entries_archive'
   const [archivedEntries, setArchivedEntries] = useState<any[]>([]);
-  const [isArchiveLoading, setIsArchiveLoading] = useState<boolean>(true);
+  const [isArchiveLoading, setIsArchiveLoading] = useState<boolean>(false);
+  const [isArchiveFinished, setIsArchiveFinished] = useState<boolean>(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [archiveRefreshNonce, setArchiveRefreshNonce] = useState<number>(0);
+
+  const handleToggleArchive = () => {
+    setIncludeArchive((prev) => {
+      const next = !prev;
+      if (!next) {
+        setArchivedEntries([]);
+        setIsArchiveLoading(false);
+        setIsArchiveFinished(false);
+        setArchiveError(null);
+      }
+      return next;
+    });
+  };
 
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
@@ -142,8 +170,10 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
   // Cursor-paginated fetcher for archived invoices in `sales_entries_archive` across the entire current month.
   // Uses smaller pages (300 docs, adaptive halving on timeout) to stay well within long-polling limits.
   useEffect(() => {
-    if (!isPermittedViewer) {
+    if (!isPermittedViewer || !includeArchive) {
       setIsArchiveLoading(false);
+      setIsArchiveFinished(false);
+      setArchiveError(null);
       return;
     }
 
@@ -158,6 +188,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
         setArchivedEntries(cached.entries);
         setArchiveError(null);
         setIsArchiveLoading(false);
+        setIsArchiveFinished(true);
         return;
       }
     }
@@ -167,6 +198,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
       if (cached) setArchivedEntries(cached.entries);
       setArchiveError('لا يوجد اتصال بالإنترنت — يتم عرض البيانات المحفوظة');
       setIsArchiveLoading(false);
+      setIsArchiveFinished(false);
       return;
     }
 
@@ -175,10 +207,12 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
       if (cached) setArchivedEntries(cached.entries);
       setArchiveError(null);
       setIsArchiveLoading(false);
+      setIsArchiveFinished(false);
       return;
     }
 
     setIsArchiveLoading(true);
+    setIsArchiveFinished(false);
     setArchiveError(null);
 
     const buildArchivePageQuery = (
@@ -319,11 +353,13 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
 
         if (!isCancelled) {
           const finalList = Array.from(accumulatedMap.values());
-          if (completedCleanly || pageCount >= ARCHIVE_MAX_PAGES) {
+          const finishedCleanly = completedCleanly || pageCount >= ARCHIVE_MAX_PAGES;
+          if (finishedCleanly) {
             monthArchiveCache.set(archiveCacheKey, { entries: finalList, fetchedAt: Date.now() });
           }
           setArchivedEntries(finalList);
           setArchiveError(null);
+          setIsArchiveFinished(finishedCleanly);
         }
       } catch (err: any) {
         if (!isCancelled) {
@@ -341,6 +377,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
             const partialList = Array.from(accumulatedMap.values());
             setArchivedEntries(partialList);
           }
+          setIsArchiveFinished(false);
         }
       } finally {
         if (!isCancelled) {
@@ -354,7 +391,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     return () => {
       isCancelled = true;
     };
-  }, [currentMonth, scopedDelegateName, archiveCacheKey, isPermittedViewer, archiveRefreshNonce]);
+  }, [currentMonth, scopedDelegateName, archiveCacheKey, isPermittedViewer, includeArchive, archiveRefreshNonce]);
 
   // 1. Determine which delegates to display:
   // Admin & DataEntry see all delegates (or filtered by activeDelegate if in specific delegate view).
@@ -464,10 +501,12 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     (allSalesEntries || []).forEach(e => { if (e && e.id) map.set(e.id, e); });
     (salesEntries || []).forEach(e => { if (e && e.id) map.set(e.id, e); });
     (salesPool || []).forEach(e => { if (e && e.id) map.set(e.id, e); });
-    // Add archived old invoices for past days (including 1-12)
-    (archivedEntries || []).forEach(e => { if (e && e.id) map.set(e.id, e); });
+    // Add archived old invoices for past days (including 1-12) only when archive is enabled
+    if (includeArchive) {
+      (archivedEntries || []).forEach(e => { if (e && e.id) map.set(e.id, e); });
+    }
     return Array.from(map.values());
-  }, [allSalesEntries, salesEntries, salesPool, archivedEntries]);
+  }, [allSalesEntries, salesEntries, salesPool, archivedEntries, includeArchive]);
 
   // 5. Historical daily sales weight map: delegateName -> dateStr -> totalSalesWeightKg
   const delegateDailySalesMap = useMemo(() => {
@@ -679,6 +718,283 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
     }
   };
 
+  // Export ALL coverage data (full month daily matrix, delegate summary, and month entries) to Excel
+  const handleExportAllToExcel = () => {
+    try {
+      const wb = XLSX.utils.book_new();
+      wb.Workbook = { Views: [{ RTL: true }] };
+
+      // Sheet 1: Full-month coverage matrix (mirrors the table across ALL working days in the month)
+      const dayHeaders = allMonthDaysList.map((d) => `${d.dayNum} ${d.dayName} (${d.dateStr})`);
+      const matrixRows: (string | number)[][] = [
+        [
+          'المندوب',
+          `التاركت الشهري (${workingDaysInMonth} يوم) كغم`,
+          'معدل المبيعات اليومي كغم',
+          'إجمالي المبيعات لحد الآن كغم',
+          'البيان',
+          ...dayHeaders,
+        ],
+      ];
+
+      computedDelegatesData.forEach((delData) => {
+        const salesValues = delData.fullMonthDaysData.map((d) =>
+          d.canShowSales ? Math.round(d.daySales * 100) / 100 : 'قيد العمل'
+        );
+        const targetValues = delData.fullMonthDaysData.map((d) =>
+          d.dailyTarget > 0 ? Math.round(d.dailyTarget * 100) / 100 : 0
+        );
+        const pctValues = delData.fullMonthDaysData.map((d) =>
+          d.canShowSales && d.dailyTarget > 0 ? `${d.pct}%` : '—'
+        );
+
+        matrixRows.push([
+          delData.delName,
+          delData.monthlyTarget,
+          delData.averageDailySales,
+          Math.round(delData.totalMonthSalesSoFar * 100) / 100,
+          'المبيعات',
+          ...salesValues,
+        ]);
+        matrixRows.push([
+          delData.delName,
+          delData.monthlyTarget,
+          delData.averageDailySales,
+          Math.round(delData.totalMonthSalesSoFar * 100) / 100,
+          'الهدف',
+          ...targetValues,
+        ]);
+        matrixRows.push([
+          delData.delName,
+          delData.monthlyTarget,
+          delData.averageDailySales,
+          Math.round(delData.totalMonthSalesSoFar * 100) / 100,
+          'النسبة %',
+          ...pctValues,
+        ]);
+      });
+
+      // Append Branch Totals rows across all working days when multiple delegates are shown
+      if (computedDelegatesData.length > 1) {
+        let totalMonthlyTarget = 0;
+        let totalSalesSoFar = 0;
+        computedDelegatesData.forEach((d) => {
+          totalMonthlyTarget += d.monthlyTarget;
+          totalSalesSoFar += d.totalMonthSalesSoFar;
+        });
+        const totalAvgDaily =
+          workingDaysSoFar > 0 ? Math.round(totalSalesSoFar / workingDaysSoFar) : 0;
+
+        const branchSalesRow: (string | number)[] = [];
+        const branchTargetRow: (string | number)[] = [];
+        const branchPctRow: (string | number)[] = [];
+
+        allMonthDaysList.forEach((d) => {
+          let sumSales = 0;
+          let sumTarget = 0;
+          let hasAny = false;
+          computedDelegatesData.forEach((delData) => {
+            const cell = delData.fullMonthDaysData.find((c) => c.dateStr === d.dateStr);
+            if (cell) {
+              sumTarget += cell.dailyTarget;
+              if (cell.canShowSales) {
+                sumSales += cell.daySales;
+                hasAny = true;
+              }
+            }
+          });
+          branchSalesRow.push(hasAny ? Math.round(sumSales * 100) / 100 : '—');
+          branchTargetRow.push(sumTarget > 0 ? Math.round(sumTarget * 100) / 100 : 0);
+          branchPctRow.push(
+            hasAny && sumTarget > 0 ? `${Math.round((sumSales / sumTarget) * 100)}%` : '—'
+          );
+        });
+
+        matrixRows.push([
+          'إجمالي الفرع',
+          totalMonthlyTarget,
+          totalAvgDaily,
+          Math.round(totalSalesSoFar * 100) / 100,
+          'المبيعات',
+          ...branchSalesRow,
+        ]);
+        matrixRows.push([
+          'إجمالي الفرع',
+          totalMonthlyTarget,
+          totalAvgDaily,
+          Math.round(totalSalesSoFar * 100) / 100,
+          'الهدف',
+          ...branchTargetRow,
+        ]);
+        matrixRows.push([
+          'إجمالي الفرع',
+          totalMonthlyTarget,
+          totalAvgDaily,
+          Math.round(totalSalesSoFar * 100) / 100,
+          'النسبة %',
+          ...branchPctRow,
+        ]);
+      }
+
+      const wsMatrix = XLSX.utils.aoa_to_sheet(matrixRows);
+      wsMatrix['!cols'] = [
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 12 },
+        ...allMonthDaysList.map(() => ({ wch: 18 })),
+      ];
+      XLSX.utils.book_append_sheet(wb, wsMatrix, 'تغطية المبيعات');
+
+      // Sheet 2: Clean Delegate Summary
+      const summaryRows: (string | number)[][] = [
+        [
+          'المندوب',
+          'حالة اليوم',
+          `التاركت الشهري (${workingDaysInMonth} يوم) كغم`,
+          'التاركت اليومي كغم',
+          'معدل المبيعات اليومي كغم',
+          'إجمالي المبيعات لحد الآن كغم',
+          'مبيعات اليوم كغم',
+          'نسبة تحقيق الشهر لحد الآن %',
+        ],
+      ];
+
+      computedDelegatesData.forEach((delData) => {
+        const expectedSoFar = delData.dailyTarget * workingDaysSoFar;
+        const overallPct =
+          expectedSoFar > 0 ? Math.round((delData.totalMonthSalesSoFar / expectedSoFar) * 100) : 0;
+        summaryRows.push([
+          delData.delName,
+          delData.isCompletedToday ? 'مكتمل' : 'قيد العمل',
+          delData.monthlyTarget,
+          Math.round(delData.dailyTarget * 100) / 100,
+          delData.averageDailySales,
+          Math.round(delData.totalMonthSalesSoFar * 100) / 100,
+          delData.todayCell?.canShowSales
+            ? Math.round(delData.todayCell.daySales * 100) / 100
+            : 'قيد العمل',
+          `${overallPct}%`,
+        ]);
+      });
+
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+      wsSummary['!cols'] = [
+        { wch: 22 },
+        { wch: 12 },
+        { wch: 24 },
+        { wch: 18 },
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 16 },
+        { wch: 22 },
+      ];
+      XLSX.utils.book_append_sheet(wb, wsSummary, 'ملخص المندوبين');
+
+      // Sheet 3: All merged month entries scoped to permitted target delegates
+      const targetSet = new Set(targetDelegates.map((d) => normalizeStr(d)));
+      const detailRows: (string | number)[][] = [
+        [
+          'التاريخ',
+          'المندوب',
+          'كود المندوب',
+          'اسم الصنف',
+          'الكمية',
+          'وزن القطعة كغم',
+          'الوزن الكلي كغم',
+          'الحالة',
+        ],
+      ];
+
+      const monthEntries = combinedEntries
+        .filter((entry) => {
+          if (!entry) return false;
+          const dStr = normalizeDateStr(
+            entry.dateString ||
+              entry.date ||
+              (entry.timestamp ? String(entry.timestamp).split('T')[0] : '')
+          );
+          if (!dStr || !dStr.startsWith(currentMonth)) return false;
+
+          const rawDel = (
+            entry.delegateName ||
+            entry.delegate ||
+            entry.repName ||
+            entry.user ||
+            ''
+          ).trim();
+          const matchedDel =
+            delegateNamesList.find((d) => normalizeStr(d) === normalizeStr(rawDel)) ||
+            (entry.delegateCode
+              ? delegateNamesList.find((d) => normalizeStr(d) === normalizeStr(entry.delegateCode))
+              : null) ||
+            rawDel;
+
+          return targetSet.size === 0 || targetSet.has(normalizeStr(matchedDel));
+        })
+        .sort((a, b) => {
+          const da = normalizeDateStr(a.dateString || a.date || '');
+          const dbStr = normalizeDateStr(b.dateString || b.date || '');
+          if (da !== dbStr) return da.localeCompare(dbStr);
+          return String(a.delegateName || '').localeCompare(String(b.delegateName || ''), 'ar');
+        });
+
+      monthEntries.forEach((entry) => {
+        const dStr = normalizeDateStr(
+          entry.dateString ||
+            entry.date ||
+            (entry.timestamp ? String(entry.timestamp).split('T')[0] : '')
+        );
+        const qty = Number(entry.quantity || entry.qty || entry.count) || 0;
+        let pw = Number(entry.pieceWeightKg || entry.pieceWeight) || 0;
+        if (pw <= 0 && productsList && productsList.length > 0) {
+          const prod = productsList.find(
+            (p: any) => normalizeStr(p.productName) === normalizeStr(entry.productName)
+          );
+          pw = prod ? Number(prod.pieceWeightKg) || 0 : 0;
+        }
+        let weight =
+          Number(entry.totalWeightKg || entry.weightKg || entry.weight || entry.totalWeight) || 0;
+        if (weight <= 0 && qty > 0 && pw > 0) {
+          weight = qty * pw;
+        }
+
+        detailRows.push([
+          dStr,
+          String(entry.delegateName || entry.delegate || entry.repName || ''),
+          String(entry.delegateCode || ''),
+          String(entry.productName || ''),
+          qty,
+          Math.round(pw * 1000) / 1000,
+          Math.round(weight * 1000) / 1000,
+          entry.status === 'cancelled' ? 'ملغي' : 'نشط',
+        ]);
+      });
+
+      const wsDetails = XLSX.utils.aoa_to_sheet(detailRows);
+      wsDetails['!cols'] = [
+        { wch: 13 },
+        { wch: 22 },
+        { wch: 14 },
+        { wch: 30 },
+        { wch: 10 },
+        { wch: 15 },
+        { wch: 15 },
+        { wch: 10 },
+      ];
+      XLSX.utils.book_append_sheet(wb, wsDetails, 'سجل الفواتير');
+
+      const scopeSuffix =
+        targetDelegates.length === 1
+          ? `_${targetDelegates[0].replace(/\s+/g, '_')}`
+          : '';
+      XLSX.writeFile(wb, `تغطية_المبيعات_${effectiveToday}${scopeSuffix}.xlsx`);
+    } catch (err) {
+      console.error('Excel export failed in SalesCoverageReportSection:', err);
+    }
+  };
+
   if (!isPermittedViewer) {
     return null;
   }
@@ -708,47 +1024,94 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
               <span className="px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-800 tabular-nums">
                 أيام العمل بالشهر: {workingDaysInMonth} يوم
               </span>
-              {/* Archive Load Status Badge + Manual Refresh */}
-              {isArchiveLoading ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                  <span>جاري جلب الأرشيف ({archivedEntries.length})...</span>
+              {/* Archive ON/OFF Toggle Button */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={includeArchive}
+                onClick={handleToggleArchive}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] sm:text-[10.5px] font-black border transition-all cursor-pointer active:scale-95 ${
+                  includeArchive
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                    : isDarkMode
+                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-600'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                }`}
+                title={includeArchive ? 'إطفاء جلب ودمج الفواتير المؤرشفة' : 'تشغيل جلب ودمج الفواتير المؤرشفة'}
+              >
+                {includeArchive ? (
+                  <Archive className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ArchiveX className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>الأرشيف: {includeArchive ? 'تشغيل' : 'إطفاء'}</span>
+                <span
+                  className={`inline-flex h-3.5 w-6 items-center rounded-full px-0.5 transition-colors ${
+                    includeArchive
+                      ? 'justify-start bg-white/30'
+                      : 'justify-end bg-slate-400/50 dark:bg-slate-600'
+                  }`}
+                >
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-white shadow-xs" />
                 </span>
-              ) : archiveError ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    monthArchiveCache.delete(archiveCacheKey);
-                    setArchiveRefreshNonce((n) => n + 1);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950 dark:hover:bg-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 tabular-nums transition-colors"
-                  title={archiveError}
-                >
-                  <RefreshCw className="w-2.5 h-2.5" />
-                  <span>{archivedEntries.length} فاتورة ({archiveError})</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    monthArchiveCache.delete(archiveCacheKey);
-                    setArchiveRefreshNonce((n) => n + 1);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 tabular-nums transition-colors"
-                  title="إعادة تحميل كامل أرشيف الشهر"
-                >
-                  <Archive className="w-2.5 h-2.5" />
-                  <span>{archivedEntries.length} فاتورة مؤرشفة</span>
-                  <RefreshCw className="w-2.5 h-2.5 opacity-75" />
-                </button>
+              </button>
+
+              {/* Archive Load Status Badge + Manual Refresh (shown only when enabled) */}
+              {includeArchive && (
+                isArchiveLoading ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    <span>جاري جلب الأرشيف ({archivedEntries.length})...</span>
+                  </span>
+                ) : archiveError ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      monthArchiveCache.delete(archiveCacheKey);
+                      setArchiveRefreshNonce((n) => n + 1);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950 dark:hover:bg-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 tabular-nums transition-colors cursor-pointer"
+                    title={archiveError}
+                  >
+                    <RefreshCw className="w-2.5 h-2.5" />
+                    <span>{archivedEntries.length} فاتورة ({archiveError})</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        monthArchiveCache.delete(archiveCacheKey);
+                        setIsArchiveFinished(false);
+                        setArchiveRefreshNonce((n) => n + 1);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 tabular-nums transition-colors cursor-pointer"
+                      title="إعادة تحميل كامل أرشيف الشهر"
+                    >
+                      <Archive className="w-2.5 h-2.5" />
+                      <span>{archivedEntries.length} فاتورة مؤرشفة</span>
+                      <RefreshCw className="w-2.5 h-2.5 opacity-75" />
+                    </button>
+
+                    {/* Export All Data to Excel Button — shown only after archive finishes */}
+                    {isArchiveFinished && (
+                      <button
+                        type="button"
+                        onClick={handleExportAllToExcel}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-black bg-teal-600 hover:bg-teal-700 text-white border border-teal-700 shadow-xs transition-all cursor-pointer active:scale-95"
+                        title="تحميل كامل بيانات تغطية المبيعات والأرشيف إلى ملف إكسل"
+                      >
+                        <FileSpreadsheet className="w-3 h-3 shrink-0" />
+                        <span>تحميل إكسل</span>
+                      </button>
+                    )}
+                  </>
+                )
               )}
               <span className="px-1.5 py-0.5 rounded-md text-[9px] sm:text-[9.5px] font-black bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200 border border-teal-300 dark:border-teal-800">
                 ترتيب: من الأقل إلى الأعلى بمعدل المبيعات ↑
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 font-bold mt-0.5 line-clamp-1 sm:line-clamp-none">
-              1- التاركت الشهري • 2- معدل المبيعات (مرتب تصاعدياً من الأقل للأعلى) • 3- المبيعات اليومية من الفواتير المؤرشفة والجداول أعلاه • 4- التاركت اليومي • 5- النسبة %
-            </p>
           </div>
         </div>
 
@@ -850,7 +1213,7 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
       </div>
 
       {/* Skeleton Placeholder while Archive Loads Initially */}
-      {isArchiveLoading && archivedEntries.length === 0 && (
+      {includeArchive && isArchiveLoading && archivedEntries.length === 0 && (
         <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="h-3 w-40 rounded bg-slate-200 dark:bg-slate-700" />
@@ -983,10 +1346,10 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
                         <span className="block text-[7.5px] font-bold text-slate-400">كغم</span>
                       </td>
 
-                      {/* Row 1 Indicator: ٣ المبيعات */}
+                      {/* Row 1 Indicator: المبيعات */}
                       <td className="py-1 px-1 border-l border-slate-200 dark:border-slate-700 whitespace-nowrap bg-emerald-50/50 dark:bg-emerald-950/20">
                         <span className="px-1 py-0.5 rounded text-[9px] sm:text-[9.5px] font-black text-emerald-800 dark:text-emerald-300">
-                          ٣ المبيعات
+                          المبيعات
                         </span>
                       </td>
 
@@ -1020,10 +1383,10 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
 
                     {/* Row 2: Daily Target (٤ - التاركت اليومي) */}
                     <tr className={isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}>
-                      {/* Row 2 Indicator: ٤ الهدف */}
+                      {/* Row 2 Indicator: الهدف */}
                       <td className="py-1 px-1 border-l border-slate-200 dark:border-slate-700 whitespace-nowrap bg-amber-50/50 dark:bg-amber-950/20">
                         <span className="px-1 py-0.5 rounded text-[9px] sm:text-[9.5px] font-black text-amber-800 dark:text-amber-300">
-                          ٤ الهدف
+                          الهدف
                         </span>
                       </td>
 
@@ -1040,10 +1403,10 @@ export const SalesCoverageReportSection: React.FC<SalesCoverageReportSectionProp
 
                     {/* Row 3: Percentage (٥ - النسبة المئوية %) */}
                     <tr className={`border-b-2 border-slate-300 dark:border-slate-700 ${isDarkMode ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
-                      {/* Row 3 Indicator: ٥ النسبة % */}
+                      {/* Row 3 Indicator: النسبة % */}
                       <td className="py-1 px-1 border-l border-slate-200 dark:border-slate-700 whitespace-nowrap bg-indigo-50/50 dark:bg-indigo-950/20">
                         <span className="px-1 py-0.5 rounded text-[9px] sm:text-[9.5px] font-black text-indigo-800 dark:text-indigo-300">
-                          ٥ النسبة %
+                          النسبة %
                         </span>
                       </td>
 

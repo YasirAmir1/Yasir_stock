@@ -4,6 +4,70 @@ service cloud.firestore {
     // -----------------------------------------------------------------------
     // Security helpers
     // -----------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isDbAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'yasiramirit@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidForecastImport() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'fileName',
+          'ownerUid',
+          'ownerEmail',
+          'uploadedAt',
+          'rowCount',
+          'chunkCount',
+          'subtotalCount'
+        ])
+        && data.keys().hasOnly([
+          'fileName',
+          'ownerUid',
+          'ownerEmail',
+          'uploadedAt',
+          'rowCount',
+          'chunkCount',
+          'subtotalCount',
+          'subtotalsJson',
+          'grandTotalJson',
+          'minDate',
+          'maxDate'
+        ])
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 240
+        && data.uploadedAt is string && data.uploadedAt.size() <= 64
+        && data.rowCount is number && data.rowCount >= 0 && data.rowCount <= 50000
+        && data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 200
+        && data.subtotalCount is number && data.subtotalCount >= 0 && data.subtotalCount <= 10000
+        && (!('subtotalsJson' in data) || (data.subtotalsJson is string && data.subtotalsJson.size() <= 400000))
+        && (!('grandTotalJson' in data) || (data.grandTotalJson is string && data.grandTotalJson.size() <= 2000))
+        && (!('minDate' in data) || (data.minDate is string && data.minDate.size() <= 10))
+        && (!('maxDate' in data) || (data.maxDate is string && data.maxDate.size() <= 10));
+    }
+
+    function isValidForecastChunk() {
+      let data = request.resource.data;
+      return data.keys().hasAll(['index', 'ownerUid', 'rowCount', 'payloadJson', 'updatedAt'])
+        && data.keys().hasOnly(['index', 'ownerUid', 'rowCount', 'payloadJson', 'updatedAt'])
+        && data.index is number && data.index >= 0 && data.index <= 200
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.rowCount is number && data.rowCount >= 0 && data.rowCount <= 2000
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 850000
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
     function isValidAuditLog() {
       let data = request.resource.data;
       return data.keys().hasAll(['action', 'actorUsername', 'outcome', 'timestamp', 'isoTime'])
@@ -68,6 +132,80 @@ service cloud.firestore {
         && data.updatedAt is number && data.updatedAt > 0;
     }
 
+    function isValidYogurtRental() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'id',
+          'delegateName',
+          'customerCode',
+          'customerName',
+          'customerType',
+          'rentAmount',
+          'exclusivityAgreed',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'delegateName',
+          'delegateCode',
+          'submittedByUsername',
+          'customerCode',
+          'customerName',
+          'customerOwnerName',
+          'customerPhone',
+          'customerAddress',
+          'routePath',
+          'routeDelegateName',
+          'region',
+          'customerType',
+          'rentAmount',
+          'durationMonths',
+          'minMonthlyWeightKg',
+          'yogurtSoldWeightKgSnapshot',
+          'payoutEligible',
+          'exclusivityAgreed',
+          'notes',
+          'status',
+          'adminNote',
+          'rejectionReason',
+          'reviewedBy',
+          'reviewedAt',
+          'monthString',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.delegateName is string && data.delegateName.size() >= 1 && data.delegateName.size() <= 160
+        && (!('delegateCode' in data) || (data.delegateCode is string && data.delegateCode.size() <= 64))
+        && (!('submittedByUsername' in data) || (data.submittedByUsername is string && data.submittedByUsername.size() <= 120))
+        && data.customerCode is string && data.customerCode.size() >= 1 && data.customerCode.size() <= 64
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 200
+        && (!('customerOwnerName' in data) || (data.customerOwnerName is string && data.customerOwnerName.size() <= 200))
+        && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 64))
+        && (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 300))
+        && (!('routePath' in data) || (data.routePath is string && data.routePath.size() <= 200))
+        && (!('routeDelegateName' in data) || (data.routeDelegateName is string && data.routeDelegateName.size() <= 160))
+        && (!('region' in data) || (data.region is string && data.region.size() <= 64))
+        && data.customerType == 'مفرد'
+        && data.rentAmount is number && data.rentAmount >= 40000 && data.rentAmount <= 50000
+        && (!('durationMonths' in data) || data.durationMonths == 1)
+        && (!('minMonthlyWeightKg' in data) || (data.minMonthlyWeightKg == 200 || data.minMonthlyWeightKg == 100))
+        && (!('yogurtSoldWeightKgSnapshot' in data) || (data.yogurtSoldWeightKgSnapshot is number && data.yogurtSoldWeightKgSnapshot >= 0 && data.yogurtSoldWeightKgSnapshot <= 1000000))
+        && (!('payoutEligible' in data) || data.payoutEligible is bool)
+        && data.exclusivityAgreed == true
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 400))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 160))
+        && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
+        && (!('monthString' in data) || (data.monthString is string && data.monthString.size() <= 10))
+        && data.createdAt is number && data.createdAt > 0
+        && data.updatedAt is number && data.updatedAt > 0;
+    }
+
     // -----------------------------------------------------------------------
     // Append-only Security Audit Logs (Item #8)
     // Nobody can edit or delete audit records from the client.
@@ -115,6 +253,42 @@ service cloud.firestore {
     match /additional_targets_delegates/{docId} { allow read, write: if true; }
     match /additional_target_uploaded_sales/{docId} { allow read, write: if true; }
     match /additional_target_willie_uploaded_sales/{docId} { allow read, write: if true; }
+    match /yogurt_fridge_rentals/{requestId} {
+      allow list: if true;
+      allow get: if isValidId(requestId);
+      allow create: if isValidId(requestId)
+        && request.resource.data.id == requestId
+        && request.resource.data.status == 'pending'
+        && isValidYogurtRental();
+      allow update: if isValidId(requestId)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidYogurtRental()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'delegateName',
+          'customerCode',
+          'customerName',
+          'customerOwnerName',
+          'customerPhone',
+          'customerAddress',
+          'routePath',
+          'routeDelegateName',
+          'rentAmount',
+          'durationMonths',
+          'minMonthlyWeightKg',
+          'yogurtSoldWeightKgSnapshot',
+          'payoutEligible',
+          'monthString',
+          'notes',
+          'adminNote',
+          'status',
+          'rejectionReason',
+          'reviewedBy',
+          'reviewedAt',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId);
+    }
     match /specific_product_targets/{docId} { allow read, write: if true; }
     match /report11_targets/{docId} { allow read, write: if true; }
     match /report_snapshots/{docId} { allow read, write: if true; }
@@ -160,6 +334,60 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isValidPushSubscription(subId);
       allow delete: if subId.matches('^[a-f0-9]{64}$');
+    }
+
+    // -----------------------------------------------------------------------
+    // Firebase Auth Database-Level Admin Allowlist (console-managed only)
+    // -----------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if request.auth != null && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Admin Forecast Excel Imports (app-level admin access, bounded payload schema)
+    // -----------------------------------------------------------------------
+    match /forecast_imports/{importId} {
+      allow list: if true;
+      allow get: if isValidId(importId);
+      allow create: if isValidId(importId) && isValidForecastImport();
+      allow update: if isValidId(importId)
+        && isValidForecastImport()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'fileName',
+          'ownerUid',
+          'ownerEmail',
+          'uploadedAt',
+          'rowCount',
+          'chunkCount',
+          'subtotalCount',
+          'subtotalsJson',
+          'grandTotalJson',
+          'minDate',
+          'maxDate'
+        ]);
+      allow delete: if isValidId(importId);
+
+      match /chunks/{chunkId} {
+        allow list: if true;
+        allow get: if isValidId(importId) && isValidId(chunkId);
+        allow create: if isValidId(importId)
+          && isValidId(chunkId)
+          && existsAfter(/databases/$(database)/documents/forecast_imports/$(importId))
+          && isValidForecastChunk();
+        allow update: if isValidId(importId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/forecast_imports/$(importId))
+          && isValidForecastChunk()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'index',
+            'ownerUid',
+            'rowCount',
+            'payloadJson',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(importId) && isValidId(chunkId);
+      }
     }
 
     // -----------------------------------------------------------------------

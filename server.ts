@@ -488,7 +488,9 @@ app.post("/api/auth/login-check", requireCsrf, (req: Request, res: Response) => 
 app.post("/api/auth/login-failed", requireCsrf, (req: Request, res: Response) => {
   const rawUser = String(req.body?.username || "").trim().toLowerCase().slice(0, 64);
   const clientIp = req.ip || "unknown";
-  logServerSecurityEvent("login_failed", { ip: clientIp, username: rawUser });
+  if (rawUser) {
+    checkRateLimit(loginAttempts, `${clientIp}:${rawUser}`, 20, 15 * 60 * 1000);
+  }
   res.json({ ok: true });
 });
 
