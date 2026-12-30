@@ -4695,6 +4695,10 @@ export const Report11Screen: React.FC = () => {
                 }`}>
                   <th className="py-1.5 sm:py-2 px-1 sm:px-2">المندوب</th>
                   <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
+                    <span className="sm:hidden block">الفواتير</span>
+                    <span className="hidden sm:inline">عدد الفواتير</span>
+                  </th>
+                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
                     <span className="sm:hidden block">المبيعات</span>
                     <span className="sm:hidden block text-[7.5px] font-bold opacity-75">(كغم)</span>
                     <span className="hidden sm:inline">وزن المبيعات اليوم (كغم)</span>
@@ -4709,10 +4713,6 @@ export const Report11Screen: React.FC = () => {
                   <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
                     <span className="sm:hidden block">المسار</span>
                     <span className="hidden sm:inline">عدد محلات المسار</span>
-                  </th>
-                  <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
-                    <span className="sm:hidden block">الفواتير</span>
-                    <span className="hidden sm:inline">عدد الفواتير</span>
                   </th>
                   <th className="py-1.5 sm:py-2 px-[3px] sm:px-2">
                     <span className="sm:hidden block">المتبقي</span>
@@ -4756,6 +4756,9 @@ export const Report11Screen: React.FC = () => {
                           )}
                         </div>
                       </td>
+                      <td className={`py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap ${item.invoiceCount < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        {item.invoiceCount}
+                      </td>
                       <td className="py-1.5 px-[3px] sm:px-2 font-bold tabular-nums whitespace-nowrap">
                         {formatWithCommas(Math.round(item.dailySalesWeight), true)}
                       </td>
@@ -4789,9 +4792,6 @@ export const Report11Screen: React.FC = () => {
                       <td className="py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
                         {item.routeShopsCount}
                       </td>
-                      <td className={`py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap ${item.invoiceCount < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                        {item.invoiceCount}
-                      </td>
                       <td className={`py-1.5 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap ${
                         item.remainingRouteShops > 0
                           ? 'text-amber-600 dark:text-amber-400'
@@ -4812,6 +4812,9 @@ export const Report11Screen: React.FC = () => {
                 }`}>
                   <td className="py-2 px-1 sm:px-2 font-black max-w-[78px] sm:max-w-none">
                     {branchDelegateDailyTotals.name}
+                  </td>
+                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
+                    {branchDelegateDailyTotals.invoiceCount}
                   </td>
                   <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {formatWithCommas(Math.round(branchDelegateDailyTotals.dailySalesWeight), true)}
@@ -4846,9 +4849,6 @@ export const Report11Screen: React.FC = () => {
                   </td>
                   <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {branchDelegateDailyTotals.routeShopsCount}
-                  </td>
-                  <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
-                    {branchDelegateDailyTotals.invoiceCount}
                   </td>
                   <td className="py-2 px-[3px] sm:px-2 font-black tabular-nums whitespace-nowrap">
                     {branchDelegateDailyTotals.remainingRouteShops}
@@ -5494,31 +5494,32 @@ export const Report11Screen: React.FC = () => {
 
 
       {/* 📊 2. الأهداف والمبيعات التراكمية الإضافية (الإجمالي العام) */}
-      <div className={`p-2.5 sm:p-3.5 rounded-2xl border-2 shadow-xl space-y-2 ${
-        isDarkMode ? 'bg-slate-900 border-emerald-500/30 text-white' : 'bg-white border-emerald-200 text-slate-900'
-      }`}>
-        <div className="flex items-center justify-between flex-wrap gap-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold shrink-0">
-              <TrendingUp className="w-4 h-4 text-emerald-500" />
+      <div
+        className={`rounded-2xl border overflow-hidden ${
+          isDarkMode
+            ? 'bg-slate-900 border-slate-800 text-slate-100'
+            : 'bg-white border-slate-200 text-slate-900'
+        }`}
+        dir="rtl"
+      >
+        {/* Header Bar */}
+        <div
+          className={`px-4 sm:px-5 py-3.5 sm:py-4 border-b flex flex-wrap items-center justify-between gap-3 ${
+            isDarkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50/70'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-black text-xs sm:text-sm flex items-center gap-1.5 flex-wrap leading-tight">
-                <span className="text-slate-900 dark:text-white">{String(extraTargetsStats.title || '')}</span>
-                {extraTargetsStats.isTotal ? (
-                  <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-blue-900/40 text-blue-300 border border-blue-700/40">
-                    مجموع كافة المندوبين
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                    المندوب: {extraTargetsStats.delegateName}
-                  </span>
-                )}
+              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-snug">
+                {String(extraTargetsStats.title || '')}
               </h3>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                 {extraTargetsStats.isTotal
-                  ? 'إجمالي ومجموع أداء المبيعات والتاركت الإضافي لكافة المندوبين للشهر الحالي'
-                  : `متابعة التاركت الديناري، تغطية المحلات، وأداء زبائن الصنف التأكيدي للمندوب (${extraTargetsStats.delegateName}) للشهر الحالي`}
+                  ? 'مجموع كافة المندوبين · متابعة التاركت الديناري وتغطية المحلات والمنتج التأكيدي للشهر الحالي'
+                  : `المندوب: ${extraTargetsStats.delegateName} · متابعة التاركت الديناري وتغطية المحلات والمنتج التأكيدي للشهر الحالي`}
               </p>
             </div>
           </div>
@@ -5526,271 +5527,638 @@ export const Report11Screen: React.FC = () => {
           {isAdmin && !isRafatJamal && (
             <button
               type="button"
-                onClick={() => {
-                  const targetDel = activeDelegate !== 'الكل' ? activeDelegate : (delegateNamesList[0] || '');
-                  setEditExtraTargetDelegate(targetDel);
-                  const existing = extraTargetsList.find(t => t.delegateName === targetDel);
-                  setEditMonthlyIqdTarget(existing ? String(existing.monthlyIqdTarget || '') : '');
-                  setEditTargetShopsCount(existing ? String(existing.targetShopsCount || '') : '');
-                  setEditExtraProductName(existing?.extraProductName || 'جبن مسدمر مثلث 90 غم');
-                  setEditExtraProductCustomersTarget(existing ? String(existing.extraProductCustomersTarget || '') : '');
-                  setShowEditExtraTargetsModal(true);
-                }}
-                className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-[11px] font-bold rounded-xl transition-all shadow-sm cursor-pointer"
-              >
-                <Pencil className="w-3 h-3" />
-                <span>تعديل الأهداف الإضافية</span>
-              </button>
+              onClick={() => {
+                const targetDel = activeDelegate !== 'الكل' ? activeDelegate : (delegateNamesList[0] || '');
+                setEditExtraTargetDelegate(targetDel);
+                const existing = extraTargetsList.find(t => t.delegateName === targetDel);
+                setEditMonthlyIqdTarget(existing ? String(existing.monthlyIqdTarget || '') : '');
+                setEditTargetShopsCount(existing ? String(existing.targetShopsCount || '') : '');
+                setEditExtraProductName(existing?.extraProductName || 'جبن مسدمر مثلث 90 غم');
+                setEditExtraProductCustomersTarget(existing ? String(existing.extraProductCustomersTarget || '') : '');
+                setShowEditExtraTargetsModal(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>تعديل الأهداف الإضافية</span>
+            </button>
           )}
         </div>
 
-        {/* 3 Grid Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          {/* Card 1: تاركت ديناري شهري ومبيعات ديناري شهري */}
-          <div className={`p-2.5 sm:p-3 rounded-xl border-2 transition-all space-y-1.5 ${
-            extraTargetsStats.iqdPct >= 100
-              ? 'bg-lime-400/10 border-lime-400/50 ring-1 ring-lime-400/40 shadow-sm'
-              : isDarkMode
-              ? 'bg-slate-950/80 border-slate-800'
-              : 'bg-slate-50 border-slate-200'
-          }`}>
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-500 shrink-0">
-                  <Coins className="w-4 h-4" />
-                </div>
-                <div className="leading-tight min-w-0">
-                  <h4 className="font-black text-xs leading-tight">التاركت الديناري الشهري</h4>
-                  <span className="text-[9.5px] text-slate-400 font-bold block leading-tight">المبيعات النقدية بالدينار</span>
-                </div>
-              </div>
-              {extraTargetsStats.iqdPct >= 100 && (
-                <span className="flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-lime-400 text-slate-950 font-black text-[9px] shadow-sm shrink-0">
-                  👑 100%+
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-1 pt-1 border-t border-slate-200 dark:border-slate-800/80 text-[11px] leading-tight">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">تاركت ديناري شهري:</span>
-                <span className="font-mono font-black text-slate-800 dark:text-slate-200">
-                  {formatWithCommas(Number(extraTargetsStats.iqdTarget.toFixed(0)), true)} <span className="text-[9px] text-slate-400 font-normal">د.ع</span>
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">مبيعات ديناري شهري:</span>
-                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-                  {formatWithCommas(Number(extraTargetsStats.iqdSales.toFixed(0)), true)} <span className="text-[9px] text-slate-400 font-normal">د.ع</span>
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between pt-0.5">
-                <span className="text-slate-500 dark:text-slate-400 font-extrabold">النسبة %:</span>
-                <span className={`font-mono font-black text-xs sm:text-sm ${extraTargetsStats.iqdPct >= 100 ? 'text-lime-500 dark:text-[#39ff14]' : 'text-blue-600 dark:text-blue-400'}`}>
-                  {extraTargetsStats.iqdPct.toFixed(0)}%
-                </span>
-              </div>
-
-              <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden mt-0.5">
-                <div
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    extraTargetsStats.iqdPct >= 100 ? 'bg-lime-400 dark:bg-[#39ff14] shadow-[0_0_8px_rgba(57,255,20,0.8)]' : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, extraTargetsStats.iqdPct))}%` }}
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: مطلوب تبيع لعدد محلات وتم بيع لعدد محلات */}
-          <div className={`p-2.5 sm:p-3 rounded-xl border-2 transition-all space-y-1.5 ${
-            extraTargetsStats.shopsPct >= 100
-              ? 'bg-lime-400/10 border-lime-400/50 ring-1 ring-lime-400/40 shadow-sm'
-              : isDarkMode
-              ? 'bg-slate-950/80 border-slate-800'
-              : 'bg-slate-50 border-slate-200'
-          }`}>
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <div className="p-1.5 rounded-lg bg-blue-500/20 text-blue-500 shrink-0">
-                  <Store className="w-4 h-4" />
-                </div>
-                <div className="leading-tight min-w-0">
-                  <h4 className="font-black text-xs leading-tight">تغطية عدد المحلات</h4>
-                  <span className="text-[9.5px] text-slate-400 font-bold block leading-tight">الانتشار وعدد المحلات</span>
-                </div>
-              </div>
-              {extraTargetsStats.shopsPct >= 100 && (
-                <span className="flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-lime-400 text-slate-950 font-black text-[9px] shadow-sm shrink-0">
-                  👑 100%+
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-1 pt-1 border-t border-slate-200 dark:border-slate-800/80 text-[11px] leading-tight">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">مطلوب تبيع لعدد محلات:</span>
-                <span className="font-mono font-black text-slate-800 dark:text-slate-200">
-                  {extraTargetsStats.shopsTarget.toFixed(0)} <span className="text-[9px] text-slate-400 font-normal">محل</span>
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">تم بيع لعدد محلات:</span>
-                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-                  {extraTargetsStats.shopsActual.toFixed(0)} <span className="text-[9px] text-slate-400 font-normal">محل</span>
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between pt-0.5">
-                <span className="text-slate-500 dark:text-slate-400 font-extrabold">النسبة %:</span>
-                <span className={`font-mono font-black text-xs sm:text-sm ${extraTargetsStats.shopsPct >= 100 ? 'text-lime-500 dark:text-[#39ff14]' : 'text-blue-600 dark:text-blue-400'}`}>
-                  {extraTargetsStats.shopsPct.toFixed(0)}%
-                </span>
-              </div>
-
-              <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden mt-0.5">
-                <div
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    extraTargetsStats.shopsPct >= 100 ? 'bg-lime-400 dark:bg-[#39ff14] shadow-[0_0_8px_rgba(57,255,20,0.8)]' : 'bg-blue-500'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, extraTargetsStats.shopsPct))}%` }}
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: اسم المنتج الإضافي، تاركت زبائن شهري، تم بيع لهم */}
-          <div className={`p-2.5 sm:p-3 rounded-xl border-2 transition-all space-y-1.5 ${
-            extraTargetsStats.extraCustPct >= 100
-              ? 'bg-lime-400/10 border-lime-400/50 ring-1 ring-lime-400/40 shadow-sm'
-              : Math.round(extraTargetsStats.extraCustPct) >= 80
-              ? isDarkMode
-                ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-50 shadow-sm'
-                : 'bg-emerald-100/90 border-emerald-400 text-emerald-950 shadow-sm'
-              : Math.round(extraTargetsStats.extraCustPct) >= 70
-              ? isDarkMode
-                ? 'bg-yellow-950/45 border-yellow-500/60 text-yellow-50 shadow-sm'
-                : 'bg-yellow-100/90 border-yellow-400 text-yellow-950 shadow-sm'
-              : isDarkMode
-              ? 'bg-slate-950/80 border-slate-800'
-              : 'bg-slate-50 border-slate-200'
-          }`}>
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <div className="p-1.5 rounded-lg bg-purple-500/20 text-purple-500 shrink-0">
-                  <PackagePlus className="w-4 h-4" />
-                </div>
-                <div className="leading-tight min-w-0">
-                  <h4 className="font-black text-xs leading-tight">المنتج التأكيدي</h4>
-                  <span className="text-[9.5px] text-slate-400 font-bold block leading-tight">هدف الصنف الترويجي</span>
-                </div>
-              </div>
-              {extraTargetsStats.extraCustPct >= 100 && (
-                <span className="flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-lime-400 text-slate-950 font-black text-[9px] shadow-sm shrink-0">
-                  👑 100%+
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-1 pt-1 border-t border-slate-200 dark:border-slate-800/80 text-[11px] leading-tight">
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">اسم المنتج التأكيدي:</span>
-                <span className="font-black text-purple-600 dark:text-purple-400 bg-purple-500/10 px-1.5 py-0.2 rounded-md border border-purple-500/20 truncate max-w-[130px] text-[10.5px]">
-                  {extraTargetsStats.extraProdName}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">تاركت زبائن شهري:</span>
-                <span className="font-mono font-black text-slate-800 dark:text-slate-200">
-                  {extraTargetsStats.extraCustTarget.toFixed(0)} <span className="text-[9px] text-slate-400 font-normal">زبون</span>
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400 font-bold">تم بيع لهم:</span>
-                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-                  {extraTargetsStats.extraCustActual.toFixed(0)} <span className="text-[9px] text-slate-400 font-normal">زبون</span>
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between pt-0.5">
-                <span className="text-slate-500 dark:text-slate-400 font-extrabold">النسبة %:</span>
-                <span className={`font-mono font-black text-xs sm:text-sm ${extraTargetsStats.extraCustPct >= 100 ? 'text-lime-500 dark:text-[#39ff14]' : 'text-purple-600 dark:text-purple-400'}`}>
-                  {extraTargetsStats.extraCustPct.toFixed(0)}%
-                </span>
-              </div>
-
-              <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden mt-0.5">
-                <div
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    extraTargetsStats.extraCustPct >= 100 ? 'bg-lime-400 dark:bg-[#39ff14] shadow-[0_0_8px_rgba(57,255,20,0.8)]' : 'bg-purple-500'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, extraTargetsStats.extraCustPct))}%` }}
-                ></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* All Delegates Breakdown for Extra Targets (only shown when viewing all delegates / supervisor) */}
-        {isAdmin && extraTargetsStats.isTotal && extraTargetsStats.delegateBreakdown && extraTargetsStats.delegateBreakdown.length > 0 && (
-          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
-            <div className="text-[11px] font-black text-slate-700 dark:text-slate-300 flex items-center justify-between flex-wrap gap-1">
-              <span>تفاصيل الأهداف والمبيعات التراكمية الإضافية لجميع المندوبين:</span>
-              <span className="text-[10px] text-slate-400">{extraTargetsStats.delegateBreakdown.length} مندوبين</span>
-            </div>
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full text-[10.5px] sm:text-xs text-center border-collapse">
-                <thead>
-                  <tr className={`font-black border-b ${
-                    isDarkMode ? 'bg-slate-950 text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-800 border-slate-200'
-                  }`}>
-                    <th className="p-2 text-right">المندوب</th>
-                    <th className="p-2">التاركت الديناري</th>
-                    <th className="p-2">المبيعات النقدية</th>
-                    <th className="p-2">النسبة %</th>
-                    <th className="p-2">المحلات (فعلي / مطلوب)</th>
-                    <th className="p-2">الصنف التأكيدي (زبائن)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {extraTargetsStats.delegateBreakdown.map((d) => (
-                    <tr
-                      key={d.delegateName}
-                      className={`font-bold transition-colors ${
-                        isDarkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'
+        {/* 3-Column Seamless KPI Grid (single elevation, hairline dividers only) */}
+        <div
+          className={`grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse ${
+            isDarkMode ? 'divide-slate-800' : 'divide-slate-200'
+          }`}
+        >
+          {/* KPI 1: التاركت الديناري الشهري */}
+          {(() => {
+            const pct = Math.max(0, Number(extraTargetsStats.iqdPct) || 0);
+            const achieved = pct >= 100;
+            const remaining = Math.max(0, Math.round(extraTargetsStats.iqdTarget - extraTargetsStats.iqdSales));
+            const surplus = Math.max(0, Math.round(extraTargetsStats.iqdSales - extraTargetsStats.iqdTarget));
+            return (
+              <div className="p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <Coins className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span>التاركت الديناري الشهري</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      المبيعات النقدية التراكمية بالدينار
+                    </p>
+                  </div>
+                  <div className="text-left shrink-0">
+                    <div
+                      className={`text-xl sm:text-2xl font-bold tabular-nums leading-none ${
+                        achieved
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : pct >= 75
+                          ? 'text-slate-900 dark:text-white'
+                          : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      <td className="p-2 text-right font-black whitespace-nowrap">{d.delegateName}</td>
-                      <td className="p-2 font-mono tabular-nums whitespace-nowrap">
-                        {formatWithCommas(Math.round(d.iqdTarget), true)}
+                      {pct.toFixed(0)}%
+                    </div>
+                    {achieved && (
+                      <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1 flex items-center justify-end gap-0.5">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>مكتمل</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                      المبيعات المحققة
+                    </span>
+                    <div className="text-lg sm:text-xl font-bold text-emerald-800 dark:text-emerald-300 tabular-nums mt-0.5">
+                      {formatWithCommas(Math.round(extraTargetsStats.iqdSales), true)}{' '}
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">د.ع</span>
+                    </div>
+                  </div>
+
+                  <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-opacity duration-200 ${
+                        achieved
+                          ? 'bg-emerald-600 dark:bg-emerald-500'
+                          : 'bg-slate-800 dark:bg-slate-300'
+                      }`}
+                      style={{ width: `${Math.min(100, pct)}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
+                    <span className="text-slate-600 dark:text-slate-400 tabular-nums">
+                      الهدف:{' '}
+                      <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                        {formatWithCommas(Math.round(extraTargetsStats.iqdTarget), true)}
+                      </strong>{' '}
+                      د.ع
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        achieved
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {achieved
+                        ? `فائض +${formatWithCommas(surplus, true)}`
+                        : `المتبقي ${formatWithCommas(remaining, true)}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* KPI 2: تغطية عدد المحلات */}
+          {(() => {
+            const pct = Math.max(0, Number(extraTargetsStats.shopsPct) || 0);
+            const achieved = pct >= 100;
+            const remaining = Math.max(0, Math.round(extraTargetsStats.shopsTarget - extraTargetsStats.shopsActual));
+            const surplus = Math.max(0, Math.round(extraTargetsStats.shopsActual - extraTargetsStats.shopsTarget));
+            return (
+              <div className="p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <Store className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span>تغطية عدد المحلات</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      الانتشار الفعلي مقارنةً بالمطلوب
+                    </p>
+                  </div>
+                  <div className="text-left shrink-0">
+                    <div
+                      className={`text-xl sm:text-2xl font-bold tabular-nums leading-none ${
+                        achieved
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : pct >= 75
+                          ? 'text-slate-900 dark:text-white'
+                          : 'text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {pct.toFixed(0)}%
+                    </div>
+                    {achieved && (
+                      <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1 flex items-center justify-end gap-0.5">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>مكتمل</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                      تم البيع لعدد محلات
+                    </span>
+                    <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                      {formatWithCommas(Math.round(extraTargetsStats.shopsActual), true)}{' '}
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">محل</span>
+                    </div>
+                  </div>
+
+                  <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-opacity duration-200 ${
+                        achieved
+                          ? 'bg-emerald-600 dark:bg-emerald-500'
+                          : 'bg-slate-800 dark:bg-slate-300'
+                      }`}
+                      style={{ width: `${Math.min(100, pct)}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
+                    <span className="text-slate-600 dark:text-slate-400 tabular-nums">
+                      المطلوب:{' '}
+                      <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                        {formatWithCommas(Math.round(extraTargetsStats.shopsTarget), true)}
+                      </strong>{' '}
+                      محل
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        achieved
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {achieved
+                        ? `فائض +${formatWithCommas(surplus, true)}`
+                        : `المتبقي ${formatWithCommas(remaining, true)}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* KPI 3: المنتج التأكيدي */}
+          {(() => {
+            const pct = Math.max(0, Number(extraTargetsStats.extraCustPct) || 0);
+            const achieved = pct >= 100;
+            const remaining = Math.max(0, Math.round(extraTargetsStats.extraCustTarget - extraTargetsStats.extraCustActual));
+            const surplus = Math.max(0, Math.round(extraTargetsStats.extraCustActual - extraTargetsStats.extraCustTarget));
+            return (
+              <div className="p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <PackagePlus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span>المنتج التأكيدي</span>
+                    </div>
+                    <p
+                      className="text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate"
+                      title={String(extraTargetsStats.extraProdName || '')}
+                    >
+                      {extraTargetsStats.extraProdName || '—'}
+                    </p>
+                  </div>
+                  <div className="text-left shrink-0">
+                    <div
+                      className={`text-xl sm:text-2xl font-bold tabular-nums leading-none ${
+                        achieved
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : pct >= 80
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : pct >= 70
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {pct.toFixed(0)}%
+                    </div>
+                    {achieved && (
+                      <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1 flex items-center justify-end gap-0.5">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>مكتمل</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                      الزبائن الذين تم البيع لهم
+                    </span>
+                    <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                      {formatWithCommas(Math.round(extraTargetsStats.extraCustActual), true)}{' '}
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">زبون</span>
+                    </div>
+                  </div>
+
+                  <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-opacity duration-200 ${
+                        achieved
+                          ? 'bg-emerald-600 dark:bg-emerald-500'
+                          : pct >= 70
+                          ? 'bg-amber-500 dark:bg-amber-400'
+                          : 'bg-slate-800 dark:bg-slate-300'
+                      }`}
+                      style={{ width: `${Math.min(100, pct)}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
+                    <span className="text-slate-600 dark:text-slate-400 tabular-nums">
+                      الهدف:{' '}
+                      <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                        {formatWithCommas(Math.round(extraTargetsStats.extraCustTarget), true)}
+                      </strong>{' '}
+                      زبون
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        achieved
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {achieved
+                        ? `فائض +${formatWithCommas(surplus, true)}`
+                        : `المتبقي ${formatWithCommas(remaining, true)}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      </div>
+
+      {/* Independent Delegate Breakdown Sections (Admin / Supervisor view) */}
+      {isAdmin && extraTargetsStats.isTotal && extraTargetsStats.delegateBreakdown && extraTargetsStats.delegateBreakdown.length > 0 && (() => {
+        const list = extraTargetsStats.delegateBreakdown;
+
+        const iqdSorted = [...list].sort((a, b) => (Number(b.iqdPct) || 0) - (Number(a.iqdPct) || 0));
+        const totalIqdTarget = iqdSorted.reduce((s, d) => s + (Number(d.iqdTarget) || 0), 0);
+        const totalIqdSales = iqdSorted.reduce((s, d) => s + (Number(d.iqdSales) || 0), 0);
+        const totalIqdPct = totalIqdTarget > 0 ? (totalIqdSales / totalIqdTarget) * 100 : 0;
+        const totalIqdDiff = Math.round(totalIqdSales - totalIqdTarget);
+
+        const shopsSorted = [...list].sort((a, b) => (Number(b.shopsPct) || 0) - (Number(a.shopsPct) || 0));
+        const totalShopsTarget = shopsSorted.reduce((s, d) => s + (Number(d.shopsTarget) || 0), 0);
+        const totalShopsActual = shopsSorted.reduce((s, d) => s + (Number(d.shopsActual) || 0), 0);
+        const totalShopsPct = totalShopsTarget > 0 ? (totalShopsActual / totalShopsTarget) * 100 : 0;
+        const totalShopsDiff = Math.round(totalShopsActual - totalShopsTarget);
+
+        const extraSorted = [...list].sort((a, b) => (Number(b.extraCustPct) || 0) - (Number(a.extraCustPct) || 0));
+        const totalExtraTarget = extraSorted.reduce((s, d) => s + (Number(d.extraCustTarget) || 0), 0);
+        const totalExtraActual = extraSorted.reduce((s, d) => s + (Number(d.extraCustActual) || 0), 0);
+        const totalExtraPct = totalExtraTarget > 0 ? (totalExtraActual / totalExtraTarget) * 100 : 0;
+        const totalExtraDiff = Math.round(totalExtraActual - totalExtraTarget);
+
+        const sectionCardCls = `rounded-2xl border overflow-hidden ${
+          isDarkMode
+            ? 'bg-slate-900 border-slate-800 text-slate-100'
+            : 'bg-white border-slate-200 text-slate-900'
+        }`;
+        const sectionHeaderCls = `px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b ${
+          isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50/70 border-slate-200'
+        }`;
+        const iconBoxCls =
+          'w-8 h-8 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0';
+
+        return (
+          <div className="space-y-4" dir="rtl">
+            {/* Section A: التاركت الديناري الشهري */}
+            <div className={sectionCardCls}>
+              <div className={sectionHeaderCls}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={iconBoxCls}>
+                    <Coins className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      1. التاركت الديناري الشهري للمندوبين
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {iqdSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-center border-collapse min-w-[600px]">
+                  <thead>
+                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700">
+                      <th className="py-2.5 px-3 w-10 font-semibold">#</th>
+                      <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">المندوب</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                        التاركت الديناري (د.ع)
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                        المبيعات النقدية (د.ع)
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                        المتبقي / الفائض
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                        نسبة الإنجاز
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
+                    {iqdSorted.map((d, idx) => {
+                      const done = d.iqdPct >= 100;
+                      const diff = Math.round((Number(d.iqdSales) || 0) - (Number(d.iqdTarget) || 0));
+                      return (
+                        <tr
+                          key={d.delegateName}
+                          className={`transition-colors ${
+                            idx % 2 === 0
+                              ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                              : 'bg-slate-50/70 dark:bg-slate-800/25 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                            {d.delegateName}
+                          </td>
+                          <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                            {formatWithCommas(Math.round(d.iqdTarget), true)}
+                          </td>
+                          <td className="py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
+                            {formatWithCommas(Math.round(d.iqdSales), true)}
+                          </td>
+                          <td className={`py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                            {diff >= 0 ? `فائض +${formatWithCommas(diff, true)}` : `متبقي ${formatWithCommas(Math.abs(diff), true)}`}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
+                            <div className="inline-flex flex-col items-center gap-1 min-w-[74px]">
+                              <span className={`tabular-nums font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {d.iqdPct.toFixed(0)}%{done ? ' · مكتمل' : ''}
+                              </span>
+                              <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${done ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-slate-700 dark:bg-slate-300'}`}
+                                  style={{ width: `${Math.min(100, Math.max(0, d.iqdPct))}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white">
+                      <td colSpan={2} className="py-2.5 px-3 text-right">الإجمالي ({iqdSorted.length} مندوب)</td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
+                        {formatWithCommas(Math.round(totalIqdTarget), true)}
                       </td>
-                      <td className="p-2 font-mono tabular-nums text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                        {formatWithCommas(Math.round(d.iqdSales), true)}
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                        {formatWithCommas(Math.round(totalIqdSales), true)}
                       </td>
-                      <td className="p-2 font-mono font-black whitespace-nowrap">
-                        <span className={d.iqdPct >= 100 ? 'text-lime-600 dark:text-[#39ff14]' : 'text-blue-600 dark:text-blue-400'}>
-                          {d.iqdPct.toFixed(0)}%
-                        </span>
+                      <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalIqdDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                        {totalIqdDiff >= 0 ? `فائض +${formatWithCommas(totalIqdDiff, true)}` : `متبقي ${formatWithCommas(Math.abs(totalIqdDiff), true)}`}
                       </td>
-                      <td className="p-2 font-mono tabular-nums whitespace-nowrap">
-                        <span className="text-emerald-600 dark:text-emerald-400">{d.shopsActual}</span> / {d.shopsTarget} ({d.shopsPct.toFixed(0)}%)
-                      </td>
-                      <td className="p-2 font-mono tabular-nums whitespace-nowrap">
-                        <span className="text-purple-600 dark:text-purple-400">{d.extraCustActual}</span> / {d.extraCustTarget} ({d.extraCustPct.toFixed(0)}%)
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                        {totalIqdPct.toFixed(0)}%
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Section B: تغطية المحلات (فعلي / مطلوب) */}
+            <div className={sectionCardCls}>
+              <div className={sectionHeaderCls}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={iconBoxCls}>
+                    <Store className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      2. تغطية المحلات للمندوبين (فعلي / مطلوب)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {shopsSorted.length} مندوب · مرتب من الأعلى نسبة تغطية
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-center border-collapse min-w-[560px]">
+                  <thead>
+                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700">
+                      <th className="py-2.5 px-3 w-10 font-semibold">#</th>
+                      <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">المندوب</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                        المطلوب (محل)
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                        الفعلي (محل)
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                        المتبقي / الفائض
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                        نسبة التغطية
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
+                    {shopsSorted.map((d, idx) => {
+                      const done = d.shopsPct >= 100;
+                      const diff = Math.round((Number(d.shopsActual) || 0) - (Number(d.shopsTarget) || 0));
+                      return (
+                        <tr
+                          key={d.delegateName}
+                          className={`transition-colors ${
+                            idx % 2 === 0
+                              ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                              : 'bg-slate-50/70 dark:bg-slate-800/25 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                            {d.delegateName}
+                          </td>
+                          <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                            {d.shopsTarget}
+                          </td>
+                          <td className="py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
+                            {d.shopsActual}
+                          </td>
+                          <td className={`py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                            {diff >= 0 ? `فائض +${diff}` : `متبقي ${Math.abs(diff)}`}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
+                            <div className="inline-flex flex-col items-center gap-1 min-w-[74px]">
+                              <span className={`tabular-nums font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {d.shopsPct.toFixed(0)}%{done ? ' · مكتمل' : ''}
+                              </span>
+                              <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${done ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-slate-700 dark:bg-slate-300'}`}
+                                  style={{ width: `${Math.min(100, Math.max(0, d.shopsPct))}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white">
+                      <td colSpan={2} className="py-2.5 px-3 text-right">الإجمالي ({shopsSorted.length} مندوب)</td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
+                        {totalShopsTarget}
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                        {totalShopsActual}
+                      </td>
+                      <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalShopsDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                        {totalShopsDiff >= 0 ? `فائض +${totalShopsDiff}` : `متبقي ${Math.abs(totalShopsDiff)}`}
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                        {totalShopsPct.toFixed(0)}%
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Section C: الصنف التأكيدي (زبائن) */}
+            <div className={sectionCardCls}>
+              <div className={sectionHeaderCls}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={iconBoxCls}>
+                    <PackagePlus className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      3. الصنف التأكيدي للمندوبين (زبائن)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {extraTargetsStats.extraProdName ? `الصنف: ${extraTargetsStats.extraProdName} · ` : ''}
+                      {extraSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-center border-collapse min-w-[560px]">
+                  <thead>
+                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700">
+                      <th className="py-2.5 px-3 w-10 font-semibold">#</th>
+                      <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">المندوب</th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                        التاركت (زبون)
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                        تم البيع (زبون)
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                        المتبقي / الفائض
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                        نسبة الإنجاز
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isDarkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
+                    {extraSorted.map((d, idx) => {
+                      const done = d.extraCustPct >= 100;
+                      const diff = Math.round((Number(d.extraCustActual) || 0) - (Number(d.extraCustTarget) || 0));
+                      return (
+                        <tr
+                          key={d.delegateName}
+                          className={`transition-colors ${
+                            idx % 2 === 0
+                              ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                              : 'bg-slate-50/70 dark:bg-slate-800/25 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                            {d.delegateName}
+                          </td>
+                          <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                            {d.extraCustTarget}
+                          </td>
+                          <td className="py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
+                            {d.extraCustActual}
+                          </td>
+                          <td className={`py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                            {diff >= 0 ? `فائض +${diff}` : `متبقي ${Math.abs(diff)}`}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
+                            <div className="inline-flex flex-col items-center gap-1 min-w-[74px]">
+                              <span className={`tabular-nums font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {d.extraCustPct.toFixed(0)}%{done ? ' · مكتمل' : ''}
+                              </span>
+                              <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${done ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-slate-700 dark:bg-slate-300'}`}
+                                  style={{ width: `${Math.min(100, Math.max(0, d.extraCustPct))}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white">
+                      <td colSpan={2} className="py-2.5 px-3 text-right">الإجمالي ({extraSorted.length} مندوب)</td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
+                        {totalExtraTarget}
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                        {totalExtraActual}
+                      </td>
+                      <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalExtraDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                        {totalExtraDiff >= 0 ? `فائض +${totalExtraDiff}` : `متبقي ${Math.abs(totalExtraDiff)}`}
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                        {totalExtraPct.toFixed(0)}%
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* 📦 1. تاركت اضافي للمنتج : (اسم المنتج) — مخفي من التطبيق */}
       {false && (

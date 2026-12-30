@@ -46,6 +46,7 @@ import {
   UploadedProgressReportData,
 } from './ProgressReportExcelSection';
 import { DailySalesTargetSection } from './DailySalesTargetSection';
+import { TargetSalesByShopSection } from './TargetSalesByShopSection';
 
 interface TargetCategoryMeta {
   key: Report11CategoryName;
@@ -309,6 +310,21 @@ const isExcludedTargetDelegate = (name?: string | null, username?: string | null
 
 export const TargetDistributionScreen: React.FC = () => {
   const { delegateAccounts, currentUser, isDarkMode, setUserMessage } = useSales();
+  const isDataEntryUser = Boolean(
+    currentUser?.role === 'dataEntry' ||
+      currentUser?.username?.toLowerCase() === 'rafatdata' ||
+      currentUser?.roleName?.includes('مدخل') ||
+      currentUser?.name?.includes('مدخل') ||
+      currentUser?.name === 'رأفت جمال' ||
+      currentUser?.delegateName === 'رأفت جمال'
+  );
+  const isStrictAdmin = Boolean(
+    (currentUser?.isAdmin ||
+      currentUser?.name === 'الأدمن' ||
+      currentUser?.role === 'admin' ||
+      currentUser?.email === 'yasiramirit@gmail.com') &&
+      !isDataEntryUser
+  );
 
   const [targetMonth, setTargetMonth] = useState<string>(getDefaultNextMonthString());
   const [companyTargets, setCompanyTargets] = useState<Record<string, number>>(() => emptyCategoryMap());
@@ -1896,6 +1912,31 @@ export const TargetDistributionScreen: React.FC = () => {
             onNotify={showNotice}
           />
         </>
+      )}
+
+      {/* Visual Divider Below All Existing Target Sections */}
+      {isStrictAdmin && (
+        <div className="pt-4">
+          <div className="relative flex items-center py-4">
+            <div className="flex-grow border-t-2 border-dashed border-indigo-400/60 dark:border-indigo-500/40" />
+            <span
+              className={`shrink-0 mx-3 px-3.5 py-1 rounded-full text-[11px] font-black border ${
+                isDarkMode
+                  ? 'bg-slate-900 border-indigo-500/40 text-indigo-300'
+                  : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+              }`}
+            >
+              قسم جديد خاص بالأدمن فقط — تحليل مبيعات المحلات والأصناف
+            </span>
+            <div className="flex-grow border-t-2 border-dashed border-indigo-400/60 dark:border-indigo-500/40" />
+          </div>
+
+          <TargetSalesByShopSection
+            isDarkMode={isDarkMode}
+            isStrictAdmin={isStrictAdmin}
+            onNotify={(msg, type = 'info') => showNotice(type, msg)}
+          />
+        </div>
       )}
 
       {/* Paste From Excel Modal */}

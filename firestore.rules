@@ -391,6 +391,53 @@ service cloud.firestore {
     }
 
     // -----------------------------------------------------------------------
+    // Admin Target Sales Imports (app-level admin access, bounded payload schema)
+    // Matches forecast_imports; Google Auth sign-in step removed by user request.
+    // -----------------------------------------------------------------------
+    match /target_sales_imports/{importId} {
+      allow list: if true;
+      allow get: if isValidId(importId);
+      allow create: if isValidId(importId) && isValidForecastImport();
+      allow update: if isValidId(importId)
+        && isValidForecastImport()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'fileName',
+          'ownerUid',
+          'ownerEmail',
+          'uploadedAt',
+          'rowCount',
+          'chunkCount',
+          'subtotalCount',
+          'subtotalsJson',
+          'grandTotalJson',
+          'minDate',
+          'maxDate'
+        ]);
+      allow delete: if isValidId(importId);
+
+      match /chunks/{chunkId} {
+        allow list: if true;
+        allow get: if isValidId(importId) && isValidId(chunkId);
+        allow create: if isValidId(importId)
+          && isValidId(chunkId)
+          && existsAfter(/databases/$(database)/documents/target_sales_imports/$(importId))
+          && isValidForecastChunk();
+        allow update: if isValidId(importId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/target_sales_imports/$(importId))
+          && isValidForecastChunk()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'index',
+            'ownerUid',
+            'rowCount',
+            'payloadJson',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(importId) && isValidId(chunkId);
+      }
+    }
+
+    // -----------------------------------------------------------------------
     // Default-deny catch-all: block all unlisted collections and subcollections
     // -----------------------------------------------------------------------
     match /{document=**} {

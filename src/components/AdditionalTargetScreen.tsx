@@ -194,6 +194,11 @@ export const AdditionalTargetScreen: React.FC = () => {
 
   const activeMonthStr = useMemo(() => activeDate.substring(0, 7), [activeDate]);
 
+  const currentUserDelegateKey = useMemo(
+    () => String(currentUser?.delegateName || currentUser?.name || '').trim(),
+    [currentUser]
+  );
+
   // Clean active delegates list
   const activeDelegates = useMemo(() => {
     const list: string[] = [];
@@ -203,13 +208,19 @@ export const AdditionalTargetScreen: React.FC = () => {
         list.push(s);
       }
     });
+    if (!isStrictAdmin && currentUserDelegateKey) {
+      const normSelf = normalizeArabic(currentUserDelegateKey);
+      if (!list.some((d) => normalizeArabic(d) === normSelf)) {
+        list.push(currentUserDelegateKey);
+      }
+    }
     return list;
-  }, [delegatesList]);
+  }, [delegatesList, isStrictAdmin, currentUserDelegateKey]);
 
   // Active delegate selection & view mode
   const [activeDelegate, setActiveDelegate] = useState<string>(() => {
-    if (!isAdmin && currentUser?.name) {
-      return currentUser.name;
+    if (!isAdmin && currentUserDelegateKey) {
+      return currentUserDelegateKey;
     }
     return '__SUPERVISOR__';
   });
@@ -218,14 +229,15 @@ export const AdditionalTargetScreen: React.FC = () => {
 
   // Lock delegate selection for representatives
   useEffect(() => {
-    if (!isAdmin && currentUser?.name) {
-      setActiveDelegate(currentUser.name);
+    if (!isStrictAdmin && currentUserDelegateKey) {
+      setActiveDelegate(currentUserDelegateKey);
       setViewMode('single');
     }
-  }, [isAdmin, currentUser]);
+  }, [isStrictAdmin, currentUserDelegateKey]);
 
-  // Target Configs from Firestore
+  // Target Configs from Firestore (hydrate cache for strict admin only to avoid leaking other reps)
   const [configs, setConfigs] = useState<AdditionalTargetConfig[]>(() => {
+    if (!isStrictAdmin) return [];
     try {
       const cached = localStorage.getItem('cache_additional_target_configs');
       if (cached) return JSON.parse(cached);
@@ -233,8 +245,9 @@ export const AdditionalTargetScreen: React.FC = () => {
     return [];
   });
 
-  // Uploaded Sales Entries from Firestore
+  // Uploaded Sales Entries from Firestore (hydrate cache for strict admin only)
   const [salesEntries, setSalesEntries] = useState<AdditionalTargetSalesEntry[]>(() => {
+    if (!isStrictAdmin) return [];
     try {
       const cached = localStorage.getItem('cache_additional_target_sales');
       if (cached) return JSON.parse(cached);
@@ -607,30 +620,39 @@ export const AdditionalTargetScreen: React.FC = () => {
     }
   }, [userMessage]);
 
-  // Sync Target Configs with Firestore (Admin only)
+  // Sync Target Configs with Firestore (Admin sees all; reps strictly filter to their own record)
   useEffect(() => {
-    if (!isStrictAdmin || isGlobalQuotaExceeded()) return;
+    if (isGlobalQuotaExceeded()) return;
+    if (!isStrictAdmin && !currentUserDelegateKey) return;
+    const normSelf = normalizeArabic(currentUserDelegateKey);
     const unsub = safeOnSnapshot(
       collection(db, 'additional_target_configs'),
       (snap: any) => {
         const list: AdditionalTargetConfig[] = [];
         snap.forEach((d: any) => {
-          list.push({ id: d.id, ...d.data() } as AdditionalTargetConfig);
+          const item = { id: d.id, ...d.data() } as AdditionalTargetConfig;
+          if (isStrictAdmin || normalizeArabic(item.delegateName) === normSelf) {
+            list.push(item);
+          }
         });
         setConfigs(list);
-        try {
-          localStorage.setItem('cache_additional_target_configs', JSON.stringify(list));
-        } catch {}
+        if (isStrictAdmin) {
+          try {
+            localStorage.setItem('cache_additional_target_configs', JSON.stringify(list));
+          } catch {}
+        }
       },
       (err) => logFirestoreErrorGracefully(err, 'additional_target_configs'),
       'additional_target_configs'
     );
     return () => unsub();
-  }, [isStrictAdmin]);
+  }, [isStrictAdmin, currentUserDelegateKey]);
 
-  // Sync Monthly Sales Entries with Firestore (Admin only)
+  // Sync Monthly Sales Entries with Firestore (Admin sees all; reps strictly filter to their own Willie rows)
   useEffect(() => {
-    if (!isStrictAdmin || isGlobalQuotaExceeded()) return;
+    if (isGlobalQuotaExceeded()) return;
+    if (!isStrictAdmin && !currentUserDelegateKey) return;
+    const normSelf = normalizeArabic(currentUserDelegateKey);
     const q = query(
       collection(db, 'additional_target_sales'),
       where('monthString', '==', activeMonthStr)
@@ -640,18 +662,26 @@ export const AdditionalTargetScreen: React.FC = () => {
       (snap: any) => {
         const list: AdditionalTargetSalesEntry[] = [];
         snap.forEach((d: any) => {
-          list.push({ id: d.id, ...d.data() } as AdditionalTargetSalesEntry);
+          const item = { id: d.id, ...d.data() } as AdditionalTargetSalesEntry;
+          if (
+            isStrictAdmin ||
+            (normalizeArabic(item.delegateName) === normSelf && classifyWillieProduct(item))
+          ) {
+            list.push(item);
+          }
         });
         setSalesEntries(list);
-        try {
-          localStorage.setItem('cache_additional_target_sales', JSON.stringify(list));
-        } catch {}
+        if (isStrictAdmin) {
+          try {
+            localStorage.setItem('cache_additional_target_sales', JSON.stringify(list));
+          } catch {}
+        }
       },
       (err) => logFirestoreErrorGracefully(err, 'additional_target_sales'),
       'additional_target_sales'
     );
     return () => unsub();
-  }, [activeMonthStr, isStrictAdmin]);
+  }, [activeMonthStr, isStrictAdmin, currentUserDelegateKey]);
 
   // Helper to fetch target config for a delegate
   const getDelegateConfig = (delName: string): AdditionalTargetConfig => {
@@ -1618,6 +1648,11 @@ export const AdditionalTargetScreen: React.FC = () => {
         willieCoverageIncentiveEarned,
         willieSalesIncentiveEarned,
         willieTotalIncentive,
+        willieShops: shopList
+          .filter(
+            (s) => s.willieWeight > 0 && !String(s.customerCode || '').startsWith('WSHOP_')
+          )
+          .sort((a, b) => b.willieWeight - a.willieWeight),
 
         // Combined
         grandTotalIncentive,
@@ -1625,13 +1660,17 @@ export const AdditionalTargetScreen: React.FC = () => {
     });
   }, [activeDelegates, configs, salesEntries]);
 
-  // Selected single delegate data
+  // Selected single delegate data (never falls back to another rep for non-strict-admin users)
   const currentDelegateData = useMemo(() => {
-    if (activeDelegate === '__SUPERVISOR__' && isAdmin) return null;
-    return delegatesAnalysis.find(
-      (d) => normalizeArabic(d.delegateName) === normalizeArabic(activeDelegate) || d.delegateName === activeDelegate
-    ) || delegatesAnalysis[0] || null;
-  }, [activeDelegate, delegatesAnalysis, isAdmin]);
+    if (isStrictAdmin && activeDelegate === '__SUPERVISOR__') return null;
+    const targetKey = !isStrictAdmin && currentUserDelegateKey ? currentUserDelegateKey : activeDelegate;
+    const normTarget = normalizeArabic(targetKey);
+    const matched = delegatesAnalysis.find(
+      (d) => normalizeArabic(d.delegateName) === normTarget || d.delegateName === targetKey
+    );
+    if (matched) return matched;
+    return isStrictAdmin ? delegatesAnalysis[0] || null : null;
+  }, [activeDelegate, currentUserDelegateKey, delegatesAnalysis, isStrictAdmin]);
 
   // Grand totals across all delegates for category badges and progress bars
   const grandCategoryTotals = useMemo(() => {
@@ -1694,6 +1733,298 @@ export const AdditionalTargetScreen: React.FC = () => {
 
         {/* NEW TOP SECTION (VISIBLE TO ALL REPRESENTATIVES & ADMIN): Yogurt Fridge Door Rental */}
         <YogurtFridgeRentalSection isStrictAdmin={isStrictAdmin} />
+
+        {/* REPRESENTATIVE-ONLY WILLIE (ويلي) TARGET DETAILS */}
+        {!isStrictAdmin && currentDelegateData && (
+          <div
+            className={`p-4 sm:p-5 rounded-3xl border shadow-xl space-y-5 ${
+              isDarkMode ? 'bg-slate-900 border-amber-500/40' : 'bg-white border-amber-200'
+            }`}
+            dir="rtl"
+          >
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b pb-4 border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center font-black text-2xl shadow-inner shrink-0">
+                  🧀
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base sm:text-lg font-black text-amber-800 dark:text-amber-300">
+                      تفاصيل تاركت جبن ويلي (Wille)
+                    </h2>
+                    {currentDelegateData.config.isLocked ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center gap-1 border border-emerald-300 dark:border-emerald-700">
+                        <Lock className="w-3 h-3" />
+                        <span>أهداف مثبتة</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    المندوب: <strong className="text-slate-800 dark:text-slate-200">{currentDelegateData.delegateName}</strong> · الشهر: {activeMonthStr} · شرط قبول المحل: ≥ {currentDelegateData.minWillie} كغم
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:items-end gap-2 w-full sm:w-auto">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-xs font-bold w-fit">
+                  <Calendar className="w-4 h-4 text-amber-600 shrink-0" />
+                  <input
+                    type="date"
+                    value={activeDate}
+                    onChange={(e) => setActiveDate(e.target.value)}
+                    className="bg-transparent font-black outline-none text-slate-800 dark:text-slate-200 cursor-pointer"
+                  />
+                </div>
+                <div className="text-right sm:text-left">
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                    حوافز جبن ويلي المكتسبة:
+                  </span>
+                  <span className="text-sm sm:text-base font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                    {formatWithCommas(currentDelegateData.willieTotalIncentive)} د.ع
+                    <span className="text-xs font-normal text-slate-400 mr-1">(من 65,000 د.ع)</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Metrics & Progress Bars */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Weight Target */}
+              <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/40 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-amber-600" />
+                    <span>الهدف الشهري للوزن:</span>
+                  </span>
+                  <span className="text-xs font-black text-amber-700 dark:text-amber-300 tabular-nums">
+                    {Math.round(currentDelegateData.totalWillieWeight)} من {Math.round(currentDelegateData.willieTargetWeight)} كغم
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-3 overflow-hidden">
+                  <div
+                    className={`h-3 rounded-full transition-all duration-500 ${
+                      currentDelegateData.hasWillieSalesTarget ? 'bg-emerald-500' : 'bg-amber-500'
+                    }`}
+                    style={{ width: `${Math.min(100, currentDelegateData.willieWeightPct)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    نسبة الإنجاز: {currentDelegateData.willieWeightPct.toFixed(0)}%
+                  </span>
+                  {currentDelegateData.hasWillieSalesTarget ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>تم تحقيق هدف المبيعات ✅</span>
+                    </span>
+                  ) : (
+                    <span className="text-amber-700 dark:text-amber-400 tabular-nums">
+                      متبقي {Math.max(0, Math.round(currentDelegateData.willieTargetWeight - currentDelegateData.totalWillieWeight))} كغم
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Coverage Target */}
+              <div className="p-4 rounded-2xl bg-orange-50/60 dark:bg-orange-950/30 border border-orange-200/70 dark:border-orange-900/40 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-orange-900 dark:text-orange-200 flex items-center gap-1.5">
+                    <Store className="w-4 h-4 text-orange-600" />
+                    <span>تاركت المحلات المستهدفة:</span>
+                  </span>
+                  <span className="text-xs font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                    {Math.round(currentDelegateData.willieCoveredCount)} من {Math.round(currentDelegateData.willieTargetShops)} محل مقبول (≥ {currentDelegateData.minWillie} كغم)
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-3 overflow-hidden">
+                  <div
+                    className={`h-3 rounded-full transition-all duration-500 ${
+                      currentDelegateData.hasWillie100Coverage ? 'bg-emerald-500' : 'bg-orange-500'
+                    }`}
+                    style={{ width: `${Math.min(100, currentDelegateData.willieCoveragePct)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    نسبة التغطية: {currentDelegateData.willieCoveragePct.toFixed(0)}%
+                  </span>
+                  {currentDelegateData.hasWillie100Coverage ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>تم تحقيق 100% تغطية ✅</span>
+                    </span>
+                  ) : (
+                    <span className="text-amber-700 dark:text-amber-400 tabular-nums">
+                      متبقي {Math.round(Math.max(0, currentDelegateData.willieTargetShops - currentDelegateData.willieCoveredCount))} محل للوصول للهدف
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Incentives Breakdown */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Coverage Incentive */}
+              <div
+                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
+                  currentDelegateData.hasWillie100Coverage
+                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-950 dark:text-emerald-200'
+                    : 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-black shrink-0 ${
+                      currentDelegateData.hasWillie100Coverage
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {currentDelegateData.hasWillie100Coverage ? <Check className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black">حافز التغطية</h4>
+                    <p className="text-[11px] opacity-75">يُمنح عند تحقيق 100% من تغطية المحلات</p>
+                  </div>
+                </div>
+                <div className="text-left font-black shrink-0">
+                  <span className="text-sm block tabular-nums">32,500 د.ع</span>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full inline-block font-bold ${
+                      currentDelegateData.hasWillie100Coverage
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {currentDelegateData.hasWillie100Coverage ? 'مستحق ✅' : 'قيد الإنجاز ⏳'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Sales Weight Incentive */}
+              <div
+                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
+                  currentDelegateData.hasWillieSalesIncentiveUnlocked
+                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-950 dark:text-emerald-200'
+                    : 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-black shrink-0 ${
+                      currentDelegateData.hasWillieSalesIncentiveUnlocked
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {currentDelegateData.hasWillieSalesIncentiveUnlocked ? (
+                      <Check className="w-5 h-5" />
+                    ) : (
+                      <Lock className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black">حافز المبيعات (الوزن)</h4>
+                    <p className="text-[11px] opacity-75">يُفتح بعد تحقيق 100% تغطية + اكتمال الوزن</p>
+                  </div>
+                </div>
+                <div className="text-left font-black shrink-0">
+                  <span className="text-sm block tabular-nums">32,500 د.ع</span>
+                  {currentDelegateData.hasWillieSalesIncentiveUnlocked ? (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full inline-block font-bold bg-emerald-500 text-white">
+                      مستحق ✅
+                    </span>
+                  ) : !currentDelegateData.hasWillie100Coverage ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLockedModalDelegateName(currentDelegateData.delegateName);
+                        setLockedModalType('willie');
+                        setShowLockedConditionModal(true);
+                      }}
+                      className="text-[10px] px-2.5 py-1 rounded-full font-black bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 hover:bg-amber-200 transition-all cursor-pointer flex items-center gap-1"
+                    >
+                      <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                      <span>مقفل بالشرط</span>
+                    </button>
+                  ) : (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full inline-block font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                      بانتظار اكتمال الوزن ⏳
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Rule Note */}
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                قاعدة الاستحقاق: لتحصيل حافز الوزن (32,500 د.ع) يجب أولاً تحقيق تغطية 100% من المحلات المستهدفة بحد أدنى {currentDelegateData.minWillie} كغم لكل محل.
+              </span>
+            </div>
+
+            {/* Detailed real Willie shops table (shown only when detailed shop rows exist) */}
+            {currentDelegateData.willieShops.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Store className="w-4 h-4 text-amber-600" />
+                  <span>تفاصيل محلات جبن ويلي المسجلة ({currentDelegateData.willieShops.length} محل)</span>
+                </h3>
+                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-xs text-center border-collapse">
+                    <thead>
+                      <tr className="bg-slate-900 text-white font-bold">
+                        <th className="py-2.5 px-3 w-10">#</th>
+                        <th className="py-2.5 px-3 text-right">اسم المحل</th>
+                        <th className="py-2.5 px-3">كود العميل</th>
+                        <th className="py-2.5 px-3">الوزن (كغم)</th>
+                        <th className="py-2.5 px-3">حالة الأهلية</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-bold">
+                      {currentDelegateData.willieShops.map((shop, idx) => (
+                        <tr
+                          key={`${shop.customerCode || shop.customerName}_${idx}`}
+                          className={
+                            idx % 2 === 0
+                              ? 'bg-white dark:bg-slate-900'
+                              : 'bg-slate-50/70 dark:bg-slate-800/25'
+                          }
+                        >
+                          <td className="py-2 px-3 text-slate-500 tabular-nums">{idx + 1}</td>
+                          <td className="py-2 px-3 text-right text-slate-900 dark:text-slate-100">
+                            {shop.customerName}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-300" dir="ltr">
+                            {shop.customerCode || '—'}
+                          </td>
+                          <td className="py-2 px-3 tabular-nums text-amber-700 dark:text-amber-300 font-black">
+                            {shop.willieWeight.toFixed(1)} كغم
+                          </td>
+                          <td className="py-2 px-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                shop.isWillieCovered
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                              }`}
+                            >
+                              {shop.isWillieCovered
+                                ? `مقبول (≥ ${currentDelegateData.minWillie} كغم)`
+                                : `أقل من ${currentDelegateData.minWillie} كغم`}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ALL EXISTING ADDITIONAL TARGET SECTIONS — STRICTLY ADMIN ONLY */}
         {isStrictAdmin && (
@@ -3835,7 +4166,10 @@ export const AdditionalTargetScreen: React.FC = () => {
           </div>
         )}
 
-        {/* LOCKED CONDITION NOTIFICATION MODAL FOR PRESELLER */}
+          </>
+        )}
+
+        {/* LOCKED CONDITION NOTIFICATION MODAL FOR PRESELLER & ADMIN */}
         {showLockedConditionModal && (
           <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200" onClick={() => setShowLockedConditionModal(false)}>
             <div
@@ -3918,8 +4252,6 @@ export const AdditionalTargetScreen: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
-          </>
         )}
       </div>
     </PullToRefresh>

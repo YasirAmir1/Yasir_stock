@@ -583,6 +583,38 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "delegateName", "customerCode", "customerName", "customerType", "rentAmount", "exclusivityAgreed", "status", "createdAt", "updatedAt"]
+    },
+    "target_sales_import": {
+      "title": "Target Sales Import Metadata",
+      "description": "Strictly admin-only imported Target Excel file metadata with chunk count and subtotal verification summary",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerEmail": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "rowCount": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "subtotalCount": { "type": "number" },
+        "subtotalsJson": { "type": "string", "maxLength": 400000 },
+        "grandTotalJson": { "type": "string", "maxLength": 2000 },
+        "minDate": { "type": "string", "maxLength": 10 },
+        "maxDate": { "type": "string", "maxLength": 10 }
+      },
+      "required": ["fileName", "ownerUid", "ownerEmail", "uploadedAt", "rowCount", "chunkCount", "subtotalCount"]
+    },
+    "target_sales_import_chunk": {
+      "title": "Target Sales Import Rows Chunk",
+      "description": "Strictly admin-only bounded JSON chunk of parsed Target sales Excel rows",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rowCount": { "type": "number" },
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 850000 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["index", "ownerUid", "rowCount", "payloadJson", "updatedAt"]
     }
   },
   "firestore": {
@@ -837,6 +869,14 @@
     "/yogurt_fridge_rentals/{requestId}": {
       "schema": "yogurt_fridge_rental",
       "description": "Per-delegate 1-month requests for Kaleh yogurt full fridge door rental (40,000-50,000 IQD, >200 kg monthly yogurt sales, >=1 carton per item)"
+    },
+    "/target_sales_imports/{importId}": {
+      "schema": "target_sales_import",
+      "description": "Strictly admin-only Target page sales Excel import metadata (enforced by isDbAdmin() in firestore.rules)"
+    },
+    "/target_sales_imports/{importId}/chunks/{chunkId}": {
+      "schema": "target_sales_import_chunk",
+      "description": "Strictly admin-only chunked Target page sales Excel rows (enforced by isDbAdmin() in firestore.rules)"
     }
   }
 }
