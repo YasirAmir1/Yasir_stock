@@ -5236,47 +5236,47 @@ export const Report11Screen: React.FC = () => {
 
       {/* Delegate's Own Info Banner */}
       {!isAdmin && (
-        <div className={`p-3.5 rounded-2xl border shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-          isDarkMode ? 'bg-slate-900 border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'
+        <div className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border shadow-xs flex items-center justify-between gap-2 ${
+          isDarkMode ? 'bg-slate-900 border-emerald-500/30' : 'bg-emerald-50/80 border-emerald-300/80'
         }`}>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">
-              <User className="w-5 h-5" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">
+              <User className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
                 جدول أهداف ومبيعات: {String(currentUser?.name || '')}
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                أيام العمل: {config.workingDays} يوم | الأيام المتبقية: {config.remainingDays} يوم
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-400 tabular-nums truncate">
+                أيام العمل: {config.workingDays} يوم · المتبقية: {config.remainingDays} يوم
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
             {currentTable.totals.totalDailyTarget > 0 && (
               currentTable.totals.totalDailySales < currentTable.totals.totalDailyTarget ? (
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-red-100 dark:bg-red-950/70 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-300 text-xs font-black">
+                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-100 dark:bg-red-950/70 border border-red-300 dark:border-red-800 text-red-800 dark:text-red-300 text-xs font-black">
                   <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0 animate-bounce" />
                   <span>لم يحقق التاركت اليومي</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-black">
+                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-black">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>حقق التاركت اليومي</span>
                 </div>
               )
             )}
-            <div className="text-left">
-              <span className="text-[11px] font-bold text-slate-400 block">تاريخ اليوم</span>
-              <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">{todayDateString}</span>
+            <div className="text-left px-2 py-0.5 sm:p-0 rounded-md sm:rounded-none bg-white/80 dark:bg-slate-800/80 sm:bg-transparent sm:dark:bg-transparent border border-emerald-200/80 dark:border-emerald-800/50 sm:border-0">
+              <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 block leading-none">تاريخ اليوم</span>
+              <span className="text-[10.5px] sm:text-xs font-black text-emerald-700 dark:text-emerald-400 tabular-nums leading-tight">{todayDateString}</span>
             </div>
           </div>
         </div>
       )}
 
       {/* Main Table Content */}
-      <div ref={printRef} className="space-y-6">
+      <div ref={printRef} className="space-y-3 sm:space-y-5">
         
         {viewMode === 'all' && isAdmin ? (
           /* All Delegates Tables Overview */
@@ -5557,7 +5557,7 @@ export const Report11Screen: React.FC = () => {
         const completedGoalsCount = (iqdDone ? 1 : 0) + (shopsDone ? 1 : 0) + (extraDone ? 1 : 0);
 
         const renderRing = (pct: number, done: boolean, configured: boolean) => {
-          const r = 30;
+          const r = 23;
           const circ = 2 * Math.PI * r;
           const clamped = Math.min(100, Math.max(0, pct));
           const offset = circ * (1 - clamped / 100);
@@ -5570,23 +5570,23 @@ export const Report11Screen: React.FC = () => {
             : 'text-amber-500 dark:text-amber-400';
 
           return (
-            <div className="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 76 76" aria-hidden="true">
+            <div className="relative w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] shrink-0 flex items-center justify-center">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 58 58" aria-hidden="true">
                 <circle
-                  cx="38"
-                  cy="38"
+                  cx="29"
+                  cy="29"
                   r={r}
                   fill="none"
-                  strokeWidth="6.5"
+                  strokeWidth="5.5"
                   className="stroke-slate-200/80 dark:stroke-slate-800"
                 />
                 {configured && (
                   <circle
-                    cx="38"
-                    cy="38"
+                    cx="29"
+                    cy="29"
                     r={r}
                     fill="none"
-                    strokeWidth="6.5"
+                    strokeWidth="5.5"
                     strokeLinecap="round"
                     strokeDasharray={circ}
                     strokeDashoffset={offset}
@@ -5596,7 +5596,7 @@ export const Report11Screen: React.FC = () => {
                 )}
               </svg>
               <span
-                className={`absolute inset-0 flex items-center justify-center text-sm font-extrabold tabular-nums ${
+                className={`absolute inset-0 flex items-center justify-center text-xs sm:text-sm font-extrabold tabular-nums ${
                   !configured
                     ? 'text-slate-400 dark:text-slate-500'
                     : done
@@ -5612,25 +5612,25 @@ export const Report11Screen: React.FC = () => {
 
         return (
           <div
-            className={`rounded-2xl border overflow-hidden ${
+            className={`rounded-xl sm:rounded-2xl border overflow-hidden ${
               isDarkMode
                 ? 'bg-slate-900 border-slate-800 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-900'
             }`}
             dir="rtl"
           >
-            {/* Delegate Masthead */}
-            <div className="px-4 sm:px-6 py-4 bg-slate-900 dark:bg-slate-950 text-white flex flex-wrap items-center justify-between gap-4 border-b border-slate-800">
+            {/* Compact Delegate Masthead */}
+            <div className="px-3 sm:px-5 py-2 sm:py-2.5 bg-slate-900 dark:bg-slate-950 text-white flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
               <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
-                    <TrendingUp className="w-4 h-4" />
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-3.5 h-3.5" />
                   </div>
-                  <h3 className="font-bold text-sm sm:text-base tracking-tight text-white leading-snug">
+                  <h3 className="font-bold text-xs sm:text-sm tracking-tight text-white leading-tight truncate">
                     {String(extraTargetsStats.title || 'الأهداف والمبيعات التراكمية الإضافية')}
                   </h3>
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-300 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                <p className="text-[10.5px] sm:text-xs text-slate-300 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-tight">
                   <span className="font-semibold text-white">{extraTargetsStats.delegateName}</span>
                   <span className="text-slate-500" aria-hidden="true">·</span>
                   <span className="tabular-nums">شهر {currentMonthStr}</span>
@@ -5639,16 +5639,16 @@ export const Report11Screen: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-4 shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                 {configuredGoalsCount > 0 && (
-                  <div className="text-left">
-                    <div className="text-[11px] text-slate-400 leading-none">الأهداف المكتملة</div>
-                    <div className="text-lg sm:text-xl font-extrabold tabular-nums mt-1 leading-none text-white">
+                  <div className="flex items-baseline gap-1.5 text-left">
+                    <span className="text-[10px] sm:text-[11px] text-slate-400">الأهداف المكتملة:</span>
+                    <span className="text-sm sm:text-base font-extrabold tabular-nums leading-none text-white">
                       <span className={completedGoalsCount === configuredGoalsCount ? 'text-emerald-400' : 'text-white'}>
                         {completedGoalsCount}
                       </span>
-                      <span className="text-slate-500 font-semibold text-sm"> / {configuredGoalsCount}</span>
-                    </div>
+                      <span className="text-slate-500 font-semibold text-xs">/{configuredGoalsCount}</span>
+                    </span>
                   </div>
                 )}
 
@@ -5665,9 +5665,9 @@ export const Report11Screen: React.FC = () => {
                       setEditExtraProductCustomersTarget(existing ? String(existing.extraProductCustomersTarget || '') : '');
                       setShowEditExtraTargetsModal(true);
                     }}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer border border-white/15"
+                    className="flex items-center gap-1 px-2.5 py-1 sm:py-1.5 bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer border border-white/15"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
+                    <Pencil className="w-3 h-3" />
                     <span>تعديل الأهداف</span>
                   </button>
                 )}
@@ -5675,46 +5675,43 @@ export const Report11Screen: React.FC = () => {
             </div>
 
             {/* 01. Primary Focal Anchor: التاركت الديناري الشهري */}
-            <div className={`px-4 sm:px-6 py-5 border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
+            <div className={`px-3 sm:px-5 py-2.5 sm:py-3 border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-4 items-center">
                 {/* Right: Achieved Amount */}
                 <div className="lg:col-span-5 min-w-0">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-                    <Coins className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <Coins className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>01. التاركت الديناري الشهري</span>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white leading-none">
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span className="text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white leading-none">
                       {formatWithCommas(Math.round(iqdSales), true)}
                     </span>
-                    <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
                       د.ع محقق
                     </span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
                     {iqdTarget > 0 ? (
-                      <>
-                        من أصل التاركت المطلوب{' '}
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        · من{' '}
                         <strong className="font-bold text-slate-800 dark:text-slate-200">
                           {formatWithCommas(Math.round(iqdTarget), true)}
-                        </strong>{' '}
-                        د.ع
-                      </>
+                        </strong>
+                      </span>
                     ) : (
-                      'لم يُحدد تاركت ديناري لهذا الشهر بعد'
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">· غير محدد</span>
                     )}
-                  </p>
+                  </div>
                 </div>
 
                 {/* Left: Progress Bar + Actionable Summary */}
-                <div className="lg:col-span-7 space-y-2.5 min-w-0">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <div className="lg:col-span-7 space-y-1.5 min-w-0">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold">
                       {iqdTarget <= 0 ? (
-                        <span className="text-slate-400 dark:text-slate-500">غير محدد</span>
+                        <span className="text-slate-400 dark:text-slate-500">لم يُحدد تاركت ديناري بعد</span>
                       ) : iqdDone ? (
                         <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <CheckCircle2 className="w-3 h-3" />
                           <span>مكتمل — فائض +{formatWithCommas(iqdSurplus, true)} د.ع</span>
                         </span>
                       ) : (
@@ -5724,7 +5721,7 @@ export const Report11Screen: React.FC = () => {
                       )}
                     </div>
                     <span
-                      className={`text-xl sm:text-2xl font-extrabold tabular-nums leading-none ${
+                      className={`text-base sm:text-lg font-extrabold tabular-nums leading-none ${
                         iqdTarget <= 0
                           ? 'text-slate-400 dark:text-slate-500'
                           : iqdDone
@@ -5736,7 +5733,7 @@ export const Report11Screen: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="relative w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="relative w-full h-2 sm:h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     {iqdTarget > 0 && (
                       <div
                         className={`h-full rounded-full transition-[width] duration-300 ${
@@ -5751,60 +5748,57 @@ export const Report11Screen: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                    <span className="tabular-nums">
-                      {iqdTarget > 0 && !iqdDone ? (
-                        <>
-                          المعدل اليومي المطلوب:{' '}
-                          <strong className="font-bold text-slate-800 dark:text-slate-200">
-                            {formatWithCommas(iqdDailyPace, true)} د.ع
-                          </strong>{' '}
-                          / يوم
-                        </>
-                      ) : iqdDone ? (
-                        'تم تحقيق كامل التاركت الديناري للشهر الحالي'
-                      ) : (
-                        'تُحتسب المبيعات النقدية تلقائياً فور تسجيلها'
-                      )}
-                    </span>
-                    <span className="tabular-nums text-slate-400 dark:text-slate-500">
-                      نسبة الإنجاز من الهدف الشهري
-                    </span>
-                  </div>
+                  {iqdTarget > 0 && (
+                    <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                      <span className="tabular-nums">
+                        {!iqdDone ? (
+                          <>
+                            المعدل اليومي المطلوب:{' '}
+                            <strong className="font-bold text-slate-800 dark:text-slate-200">
+                              {formatWithCommas(iqdDailyPace, true)} د.ع
+                            </strong>{' '}
+                            / يوم
+                          </>
+                        ) : (
+                          'تم تحقيق كامل التاركت الديناري للشهر الحالي'
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* 02 & 03. Secondary Targets Split (Radial Progress Rings + Hairline Divider) */}
+            {/* 02 & 03. Secondary Targets Split (Compact Radial Progress Rings + Hairline Divider) */}
             <div
               className={`grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse ${
                 isDarkMode ? 'divide-slate-800' : 'divide-slate-200'
               }`}
             >
               {/* 02. تغطية عدد المحلات */}
-              <div className="px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4">
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-                    <Store className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+              <div className="px-3 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <Store className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                     <span>02. تغطية عدد المحلات</span>
                   </div>
 
-                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
-                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
+                  <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 tabular-nums">
+                    <span className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-none">
                       {formatWithCommas(Math.round(shopsActual), true)}
                     </span>
-                    <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">
+                    <span className="text-xs sm:text-sm font-semibold text-slate-400 dark:text-slate-500">
                       / {shopsTarget > 0 ? formatWithCommas(Math.round(shopsTarget), true) : '—'}
                     </span>
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">محل</span>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">محل</span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] sm:text-[11px] leading-tight">
                     {shopsTarget <= 0 ? (
                       <span className="text-slate-400 dark:text-slate-500">لم يُحدد مطلوب محلات بعد</span>
                     ) : shopsDone ? (
                       <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 tabular-nums">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <CheckCircle2 className="w-3 h-3 shrink-0" />
                         <span>مكتمل · فائض +{formatWithCommas(shopsSurplus, true)} محل</span>
                       </span>
                     ) : (
@@ -5814,7 +5808,7 @@ export const Report11Screen: React.FC = () => {
                         </span>
                         <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                         <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                          ≈ {formatWithCommas(shopsDailyPace, true)} محل / يوم
+                          ≈ {formatWithCommas(shopsDailyPace, true)} / يوم
                         </span>
                       </>
                     )}
@@ -5825,38 +5819,38 @@ export const Report11Screen: React.FC = () => {
               </div>
 
               {/* 03. الصنف التأكيدي (زبائن) */}
-              <div className="px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4">
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-                      <PackagePlus className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                      <span>03. الصنف التأكيدي (زبائن)</span>
+              <div className="px-3 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                      <PackagePlus className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                      <span>03. الصنف التأكيدي:</span>
                     </div>
-                    <p
-                      className={`text-sm sm:text-[15px] font-extrabold leading-snug mt-1 ${
+                    <span
+                      className={`text-xs sm:text-sm font-extrabold leading-tight truncate ${
                         isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
                       }`}
                     >
                       {extraTargetsStats.extraProdName || '—'}
-                    </p>
+                    </span>
                   </div>
 
-                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
-                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
+                  <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 tabular-nums">
+                    <span className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-none">
                       {formatWithCommas(Math.round(extraActual), true)}
                     </span>
-                    <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">
+                    <span className="text-xs sm:text-sm font-semibold text-slate-400 dark:text-slate-500">
                       / {extraTarget > 0 ? formatWithCommas(Math.round(extraTarget), true) : '—'}
                     </span>
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">زبون</span>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">زبون</span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] sm:text-[11px] leading-tight">
                     {extraTarget <= 0 ? (
                       <span className="text-slate-400 dark:text-slate-500">لم يُحدد هدف زبائن بعد</span>
                     ) : extraDone ? (
                       <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 tabular-nums">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <CheckCircle2 className="w-3 h-3 shrink-0" />
                         <span>مكتمل · فائض +{formatWithCommas(extraSurplus, true)} زبون</span>
                       </span>
                     ) : (
@@ -5866,7 +5860,7 @@ export const Report11Screen: React.FC = () => {
                         </span>
                         <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                         <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                          ≈ {formatWithCommas(extraDailyPace, true)} زبون / يوم
+                          ≈ {formatWithCommas(extraDailyPace, true)} / يوم
                         </span>
                       </>
                     )}
@@ -7089,85 +7083,88 @@ export const Report11Screen: React.FC = () => {
 
                 return (
                   <div>
-                    {/* Header */}
+                    {/* Compact Header */}
                     <div
-                      className={`px-4 sm:px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 ${
+                      className={`px-3 sm:px-4 py-2 border-b flex items-center justify-between gap-2 ${
                         isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50/70 border-slate-200'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0">
-                          <Award className="w-4 h-4" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0">
+                          <Award className="w-3.5 h-3.5" />
                         </div>
-                        <div className="min-w-0">
-                          <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-snug">
-                            الحوافز الكلية لحد الان ({targetIncName})
-                          </h4>
-                        </div>
+                        <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight truncate">
+                          الحوافز الكلية لحد الان ({targetIncName})
+                        </h4>
                       </div>
                     </div>
 
-                    {/* 3-Part Breakdown: Remaining + Expiry Bonus = Total Incentive */}
+                    {/* Compact 3-Part Breakdown: 2 columns on row 1 + full-width total strip on row 2 on mobile; 3 columns on desktop */}
                     <div
-                      className={`grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse ${
+                      className={`grid grid-cols-2 md:grid-cols-3 divide-x divide-x-reverse ${
                         isDarkMode ? 'divide-slate-800' : 'divide-slate-200'
                       }`}
                     >
                       {/* Part 1: Remaining Incentive */}
-                      <div className="px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-1">
-                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
-                          <span>صافي الحوافز المتبقية</span>
+                      <div className="px-2.5 sm:px-4 py-2 sm:py-2.5 flex flex-col justify-between gap-0.5">
+                        <div className="text-[10.5px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1.5">
+                          <span className="truncate">صافي الحوافز المتبقية</span>
                           {isAdmin && (
-                            <span className="tabular-nums font-bold text-slate-700 dark:text-slate-300">{displayRemainingRate}%</span>
+                            <span className="tabular-nums font-bold text-slate-700 dark:text-slate-300 shrink-0">{displayRemainingRate}%</span>
                           )}
                         </div>
-                        <div className="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                        <div className="text-sm sm:text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100 leading-tight">
                           {formatWithCommas(remainingBase, true)}{' '}
-                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">د.ع</span>
+                          <span className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">د.ع</span>
                         </div>
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                        <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500 leading-tight">
                           الجزء الأساسي من الحوافز
                         </span>
                       </div>
 
                       {/* Part 2: Isolated Expiry Bonus */}
                       <div
-                        className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-1 ${
+                        className={`px-2.5 sm:px-4 py-2 sm:py-2.5 flex flex-col justify-between gap-0.5 ${
                           isDarkMode ? 'bg-amber-950/15' : 'bg-amber-50/45'
                         }`}
                       >
-                        <div className="text-[11px] sm:text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
-                          <span>+ مكافأة الاكسبايرات</span>
+                        <div className="text-[10.5px] sm:text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-1.5">
+                          <span className="truncate">+ مكافأة الاكسبايرات</span>
                           {isAdmin && (
-                            <span className="tabular-nums font-bold">{displayExpiryRate}%</span>
+                            <span className="tabular-nums font-bold shrink-0">{displayExpiryRate}%</span>
                           )}
                         </div>
-                        <div className="text-lg sm:text-xl font-extrabold tabular-nums text-amber-700 dark:text-amber-400 leading-tight mt-0.5">
+                        <div className="text-sm sm:text-lg font-extrabold tabular-nums text-amber-700 dark:text-amber-400 leading-tight">
                           {formatWithCommas(expiryBonus, true)}{' '}
-                          <span className="text-xs font-medium text-amber-700/80 dark:text-amber-300/80">د.ع</span>
+                          <span className="text-[10px] sm:text-xs font-medium text-amber-700/80 dark:text-amber-300/80">د.ع</span>
                         </div>
-                        <span className="text-[11px] text-amber-800/75 dark:text-amber-300/75">
+                        <span className="text-[9.5px] sm:text-[10.5px] text-amber-800/75 dark:text-amber-300/75 leading-tight">
                           مكافأة من الادارة للمندوب لتعويض المنتجات الاكسباير في مساراتك
                         </span>
                       </div>
 
-                      {/* Part 3: Combined Total */}
+                      {/* Part 3: Combined Total (Horizontal strip on mobile, equal 3rd column on md+) */}
                       <div
-                        className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-1 ${
-                          isDarkMode ? 'bg-emerald-950/25' : 'bg-emerald-50/55'
+                        className={`col-span-2 md:col-span-1 border-t md:border-t-0 px-3 sm:px-4 py-2 sm:py-2.5 flex md:flex-col items-center md:items-stretch justify-between gap-2 md:gap-0.5 ${
+                          isDarkMode ? 'border-slate-800 bg-emerald-950/25' : 'border-slate-200 bg-emerald-50/55'
                         }`}
                       >
-                        <div className="text-[11px] sm:text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
-                          <span>= مبلغ الحوافز الكلي</span>
-                          {isAdmin && (
-                            <span className="tabular-nums font-bold">100%</span>
-                          )}
+                        <div className="min-w-0">
+                          <div className="text-[11px] sm:text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                            <span>= مبلغ الحوافز الكلي</span>
+                            {isAdmin && (
+                              <span className="tabular-nums font-bold">100%</span>
+                            )}
+                          </div>
+                          <span className="block text-[10px] sm:text-[11px] text-emerald-800/75 dark:text-emerald-300/75 leading-tight md:hidden">
+                            المتبقي + مكافأة الاكسبايرات
+                          </span>
                         </div>
-                        <div className="text-xl sm:text-2xl font-extrabold tabular-nums text-emerald-800 dark:text-emerald-300 leading-tight mt-0.5">
+                        <div className="text-base sm:text-xl font-extrabold tabular-nums text-emerald-800 dark:text-emerald-300 leading-tight shrink-0">
                           {formatWithCommas(total, true)}{' '}
-                          <span className="text-xs font-semibold text-emerald-700/80 dark:text-emerald-300/80">د.ع</span>
+                          <span className="text-[10.5px] sm:text-xs font-semibold text-emerald-700/80 dark:text-emerald-300/80">د.ع</span>
                         </div>
-                        <span className="text-[11px] text-emerald-800/75 dark:text-emerald-300/75">
+                        <span className="hidden md:block text-[11px] text-emerald-800/75 dark:text-emerald-300/75 leading-tight">
                           المتبقي + مكافأة الاكسبايرات
                         </span>
                       </div>
@@ -8063,15 +8060,17 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
     }`}>
       {/* Unified Card Header & Daily Status */}
       {(headerTitle || table.totals.totalDailyTarget > 0) && (
-        <div className={`px-2.5 sm:px-4 py-2 sm:py-2.5 border-b flex items-center justify-between gap-2 flex-wrap ${
+        <div className={`px-2.5 sm:px-4 py-1.5 sm:py-2 border-b flex items-center justify-between gap-2 ${
+          headerTitle ? 'flex-wrap' : 'flex-nowrap'
+        } ${
           table.isSupervisor
             ? isDarkMode ? 'bg-indigo-950/40 border-indigo-900/60' : 'bg-indigo-50/80 border-indigo-200'
             : table.totals.totalDailyTarget > 0 && !isDailyTargetAchieved
             ? isDarkMode ? 'bg-red-950/35 border-red-900/50' : 'bg-red-50/85 border-red-200/80'
             : isDarkMode ? 'bg-emerald-950/35 border-emerald-900/50' : 'bg-emerald-50/80 border-emerald-200/80'
         }`}>
-          <div className="flex items-center gap-2 min-w-0">
-            <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className={`w-5 h-5 sm:w-7 sm:h-7 rounded-md sm:rounded-lg flex items-center justify-center shrink-0 ${
               table.isSupervisor
                 ? 'bg-indigo-600 text-white'
                 : table.totals.totalDailyTarget > 0 && !isDailyTargetAchieved
@@ -8079,9 +8078,9 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                 : 'bg-emerald-600/15 text-emerald-600 dark:text-emerald-400'
             }`}>
               {table.isSupervisor ? (
-                <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <ShieldCheck className="w-3 h-3 sm:w-4 sm:h-4" />
               ) : (
-                <User className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <User className="w-3 h-3 sm:w-4 sm:h-4" />
               )}
             </div>
             <div className="min-w-0">
@@ -8099,30 +8098,40 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
                     ? 'text-red-800 dark:text-red-300'
                     : 'text-emerald-800 dark:text-emerald-300'
                 }`}>
-                  {!isDailyTargetAchieved
-                    ? `تنبيه (${table.delegateName}): لم يتم تحقيق التاركت اليومي`
-                    : `تم تحقيق التاركت اليومي (${table.delegateName})`}
+                  {!isDailyTargetAchieved ? (
+                    <>
+                      <span className="sm:hidden">تنبيه: لم يحقق التاركت اليومي</span>
+                      <span className="hidden sm:inline">تنبيه ({table.delegateName}): لم يتم تحقيق التاركت اليومي</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">تم تحقيق التاركت اليومي</span>
+                      <span className="hidden sm:inline">تم تحقيق التاركت اليومي ({table.delegateName})</span>
+                    </>
+                  )}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {headerSubtitle && (
-              <span className="text-[10px] sm:text-xs font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800">
+              <span className="text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-lg bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800">
                 {headerSubtitle}
               </span>
             )}
             {table.totals.totalDailyTarget > 0 && (
               !isDailyTargetAchieved ? (
-                <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-800 shadow-2xs">
+                <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black px-1.5 sm:px-2.5 py-0.5 rounded-lg bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-800 shadow-2xs whitespace-nowrap">
                   <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-red-600 dark:text-red-400 shrink-0" />
-                  <span>لم يحقق التاركت اليومي · المتبقي {formatWithCommas(Math.round(remainingDailyTarget))} كغم</span>
+                  <span className="sm:hidden tabular-nums">المتبقي {formatWithCommas(Math.round(remainingDailyTarget))} كغم</span>
+                  <span className="hidden sm:inline tabular-nums">لم يحقق التاركت اليومي · المتبقي {formatWithCommas(Math.round(remainingDailyTarget))} كغم</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
+                <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black px-1.5 sm:px-2.5 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs whitespace-nowrap">
                   <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>حقق التاركت اليومي ({table.totals.totalDailyPct.toFixed(0)}%)</span>
+                  <span className="sm:hidden tabular-nums">{table.totals.totalDailyPct.toFixed(0)}%</span>
+                  <span className="hidden sm:inline tabular-nums">حقق التاركت اليومي ({table.totals.totalDailyPct.toFixed(0)}%)</span>
                 </span>
               )
             )}
@@ -8131,49 +8140,51 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
       )}
 
       {/* View & Sort Toolbar */}
-      <div className={`px-2.5 sm:px-4 py-2 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs ${
+      <div className={`px-2 sm:px-4 py-1.5 border-b flex items-center justify-between gap-1.5 sm:gap-2 text-xs ${
         isDarkMode ? 'bg-slate-950/80 border-slate-800 text-slate-300' : 'bg-slate-100/90 border-slate-200 text-slate-700'
       }`}>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 shrink-0">
           <span className={`hidden sm:flex font-black text-[11px] items-center gap-1.5 shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
             <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
             <span>طريقة العرض:</span>
           </span>
-          <div className={`flex sm:inline-flex w-full sm:w-auto rounded-xl p-0.5 border ${isDarkMode ? 'border-slate-700 bg-slate-800' : 'border-slate-300 bg-slate-200/60'}`}>
+          <div className={`inline-flex rounded-lg sm:rounded-xl p-0.5 border ${isDarkMode ? 'border-slate-700 bg-slate-800' : 'border-slate-300 bg-slate-200/70'}`}>
             <button
               onClick={() => setLayoutMode('table')}
-              className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`px-2 sm:px-3 py-1 rounded-md sm:rounded-lg text-[10.5px] sm:text-xs font-black transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
                 layoutMode === 'table'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <TableIcon className="w-3.5 h-3.5" />
-              <span>الجدول الكلاسيكي</span>
+              <TableIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="sm:hidden">الجدول</span>
+              <span className="hidden sm:inline">الجدول الكلاسيكي</span>
             </button>
             <button
               onClick={() => setLayoutMode('cards')}
-              className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`px-2 sm:px-3 py-1 rounded-md sm:rounded-lg text-[10.5px] sm:text-xs font-black transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
                 layoutMode === 'cards'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <LayoutList className="w-3.5 h-3.5" />
-              <span>تصميم القوائم</span>
+              <LayoutList className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="sm:hidden">القوائم</span>
+              <span className="hidden sm:inline">تصميم القوائم</span>
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-          <label className={`font-black text-[11px] flex items-center gap-1.5 shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-            <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600" />
-            <span>الترتيب:</span>
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 sm:flex-initial justify-end">
+          <label className={`font-black text-[11px] flex items-center gap-1 shrink-0 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+            <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="hidden sm:inline">الترتيب:</span>
           </label>
           <select
             value={sortOption}
             onChange={(e) => setSortOption(e.target.value as any)}
-            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border cursor-pointer min-w-0 sm:min-w-[175px] ${
+            className={`w-full sm:w-auto max-w-[165px] sm:max-w-none sm:min-w-[175px] px-2 sm:px-3 py-1 rounded-lg sm:rounded-xl text-[10.5px] sm:text-xs font-bold border cursor-pointer truncate ${
               isDarkMode
                 ? 'bg-[#050c26] border-slate-700 text-slate-200 focus:border-emerald-500'
                 : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-600'
@@ -8190,325 +8201,338 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
       </div>
 
       {layoutMode === 'cards' ? (
-        /* CARD-BASED ARRANGEMENT (Matching image_6418cabd.png exactly) */
-        <div className="space-y-3">
-          {sortedRows.map((row) => {
-            const hasSalesToday = row.dailySales > 0;
-            const roundedMonthlyPct = row.monthlyTarget > 0 ? Math.round(row.monthlyPct) : 0;
-            const roundedDailyPct = row.dailyTarget > 0 ? Math.round(row.dailyPct) : 0;
-            const isAchieved = row.monthlyTarget > 0 && row.monthlySales >= row.monthlyTarget;
-            const isMonthlyOver120 = row.monthlyTarget > 0 && row.monthlyPct >= 120;
-            const isMonthly80 = row.monthlyTarget > 0 && !isAchieved && !isMonthlyOver120 && roundedMonthlyPct >= 80;
-            const isMonthly70 = row.monthlyTarget > 0 && !isAchieved && !isMonthlyOver120 && !isMonthly80 && roundedMonthlyPct >= 70;
-            const isDailyOver120 = row.dailyPct >= 120 || (row.dailyTarget > 0 && row.dailySales >= row.dailyTarget && row.dailyPct >= 100);
-            const isDaily70 = row.dailyTarget > 0 && !isDailyOver120 && roundedDailyPct >= 70 && roundedDailyPct < 80;
-            const hasFullCardGreen = isMonthlyOver120 || isAchieved || isMonthly80;
+        /* REDESIGNED COMPACT ALIGNED ANALYTICS LEDGER CARDS */
+        <div className={`p-1.5 sm:p-2.5 space-y-1.5 sm:space-y-2 transition-colors ${
+          isDarkMode ? 'bg-slate-950/90' : 'bg-slate-200/75'
+        }`}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 sm:gap-2">
+            {sortedRows.map((row) => {
+              const hasSalesToday = row.dailySales > 0;
+              const roundedMonthlyPct = row.monthlyTarget > 0 ? Math.round(row.monthlyPct) : 0;
+              const roundedDailyPct = row.dailyTarget > 0 ? Math.round(row.dailyPct) : 0;
+              const isAchieved = row.monthlyTarget > 0 && row.monthlySales >= row.monthlyTarget;
+              const isMonthlyOver120 = row.monthlyTarget > 0 && row.monthlyPct >= 120;
+              const isMonthly80 = row.monthlyTarget > 0 && !isAchieved && !isMonthlyOver120 && roundedMonthlyPct >= 80;
+              const isMonthly70 = row.monthlyTarget > 0 && !isAchieved && !isMonthlyOver120 && !isMonthly80 && roundedMonthlyPct >= 70;
+              const isDailyOver120 = row.dailyPct >= 120 || (row.dailyTarget > 0 && row.dailySales >= row.dailyTarget && row.dailyPct >= 100);
+              const isDaily70 = row.dailyTarget > 0 && !isDailyOver120 && roundedDailyPct >= 70 && roundedDailyPct < 80;
+              const hasFullCardGreen = isMonthlyOver120 || isAchieved || isMonthly80;
 
-            return (
-              <div
-                key={row.categoryName}
-                className={`rounded-2xl border transition-all duration-300 shadow-sm overflow-hidden ${
-                  isMonthlyOver120
-                    ? isDarkMode
-                      ? 'bg-[#0b3313] border-2 border-emerald-500 shadow-emerald-950/50 text-emerald-100'
-                      : 'bg-emerald-200/95 border-2 border-emerald-700 shadow-emerald-200 text-emerald-950 font-black'
-                    : isAchieved
-                    ? isDarkMode
-                      ? 'bg-[#152e18] border-lime-500/80 shadow-lime-950/20 text-white'
-                      : 'bg-[#e2fb8d] border-lime-500 shadow-lime-100 text-slate-900'
-                    : isMonthly80
-                    ? isDarkMode
-                      ? 'bg-emerald-950/75 border-emerald-500/70 shadow-emerald-950/30 text-emerald-50'
-                      : 'bg-emerald-100 border-emerald-500/70 shadow-emerald-100 text-emerald-950'
-                    : isDarkMode
-                    ? 'bg-[#08153a] border-slate-800 text-slate-100'
-                    : 'bg-white border-slate-200 text-slate-900'
-                }`}
-              >
-                {/* Top Section: Category & Daily Stats */}
-                <div className={`p-2.5 sm:p-4 grid grid-cols-12 items-center gap-1.5 sm:gap-2 transition-colors ${
-                  !hasFullCardGreen && isDailyOver120
-                    ? isDarkMode
-                      ? 'bg-emerald-950/70 text-emerald-100'
-                      : 'bg-emerald-100/80 text-emerald-950'
-                    : !hasFullCardGreen && isDaily70
-                    ? isDarkMode
-                      ? 'bg-yellow-950/55 text-yellow-50'
-                      : 'bg-yellow-100 text-slate-900'
-                    : ''
-                }`}>
-                  {/* Far Right (RTL Child 1): Category Title & Trophy Badge */}
-                  <div className="col-span-4 sm:col-span-4 text-right flex items-center justify-start gap-1.5 sm:gap-2 flex-wrap min-w-0">
-                    <h3 className={`font-black text-sm sm:text-lg tracking-tight truncate ${
-                      isAchieved
-                        ? isDarkMode ? 'text-lime-300' : 'text-slate-950'
-                        : isMonthly80
-                        ? isDarkMode ? 'text-emerald-200' : 'text-emerald-950'
-                        : !hasFullCardGreen && isDaily70
-                        ? isDarkMode ? 'text-yellow-200' : 'text-yellow-950'
-                        : isDarkMode ? 'text-white' : 'text-slate-900'
-                    }`}>
-                      {getCategoryDisplayName(row.categoryName)}
-                    </h3>
-                    {isAchieved && (
-                      <div className="flex items-center gap-1 bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full text-[9px] sm:text-xs font-black shadow-xs shrink-0">
-                        <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-950" />
-                        <span>100% 🏆</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Center Right (RTL Child 2): Daily Sales Value */}
-                  <div className="col-span-2 sm:col-span-2 text-center flex flex-col items-center justify-center min-w-0">
-                    <span className={`font-black text-xs sm:text-base ${
-                      hasSalesToday
-                        ? isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
-                        : isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                    }`}>
-                      {formatWithCommas(Math.round(row.dailySales))}
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-bold sm:hidden">(مبيعات)</span>
-                  </div>
-
-                  {/* Center Left (RTL Child 3): Daily Target Value & Subtitle */}
-                  <div className="col-span-3 sm:col-span-2 text-center flex flex-col items-center justify-center leading-tight min-w-0">
-                    <span className={`font-black text-xs sm:text-base ${
-                      isDarkMode ? 'text-slate-200' : 'text-slate-800'
-                    }`}>
-                      {formatWithCommas(Math.round(row.dailyTarget))}
-                    </span>
-                    <span className={`text-[9px] sm:text-[10px] font-bold mt-0.5 ${
-                      isAchieved
-                        ? isDarkMode ? 'text-lime-300/80' : 'text-slate-700'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}>
-                      <span className="sm:hidden">(هدف يومي)</span>
-                      <span className="hidden sm:inline whitespace-nowrap">(هدف يومي لنهاية الشهر)</span>
-                    </span>
-                  </div>
-
-                  {/* Far Left (RTL Child 4): Daily Percentage & Progress Bar */}
-                  <div className="col-span-3 sm:col-span-4 flex flex-col items-end justify-center gap-0.5 sm:gap-1 min-w-0">
-                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap justify-end">
-                      {row.dailyPct >= 100 && (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-black text-[10px] sm:text-sm flex items-center gap-0.5">
-                          <span>مكتمل</span>
-                          <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600" />
+              return (
+                <div
+                  key={row.categoryName}
+                  className={`rounded-xl border transition-all duration-200 shadow-xs overflow-hidden ${
+                    isMonthlyOver120
+                      ? isDarkMode
+                        ? 'bg-emerald-950/80 border-emerald-500 text-emerald-50'
+                        : 'bg-emerald-100/95 border-emerald-500 text-emerald-950'
+                      : isAchieved
+                      ? isDarkMode
+                        ? 'bg-[#152e18] border-lime-500/80 text-white'
+                        : 'bg-lime-100/90 border-lime-500 text-slate-900'
+                      : isMonthly80
+                      ? isDarkMode
+                        ? 'bg-emerald-950/55 border-emerald-600/80 text-emerald-50'
+                        : 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                      : isDarkMode
+                      ? 'bg-slate-900 border-slate-700 text-slate-100'
+                      : 'bg-white border-slate-300 text-slate-900'
+                  }`}
+                >
+                  {/* Card Masthead: Category Title + Monthly Remaining / Achieved Status */}
+                  <div className={`px-2 py-1 sm:px-3 sm:py-1.5 border-b flex flex-nowrap items-center justify-between gap-1.5 ${
+                    hasFullCardGreen
+                      ? isDarkMode ? 'border-white/15 bg-black/20' : 'border-black/15 bg-black/[0.04]'
+                      : isDarkMode ? 'border-slate-700 bg-slate-800/75' : 'border-slate-300/80 bg-slate-100/90'
+                  }`}>
+                    <div className="flex items-center gap-1 min-w-0">
+                      <h3 className={`font-black text-[11px] sm:text-sm leading-tight tracking-tight ${
+                        isAchieved
+                          ? isDarkMode ? 'text-lime-300' : 'text-slate-950'
+                          : isMonthly80 || isMonthlyOver120
+                          ? isDarkMode ? 'text-emerald-200' : 'text-emerald-950'
+                          : isDarkMode ? 'text-white' : 'text-slate-900'
+                      }`}>
+                        {getCategoryDisplayName(row.categoryName)}
+                      </h3>
+                      {isAchieved && (
+                        <span className="inline-flex items-center gap-0.5 bg-amber-400/90 text-slate-950 px-1 sm:px-1.5 py-0.2 rounded text-[8.5px] sm:text-[9px] font-black shrink-0 whitespace-nowrap">
+                          <Crown className="w-2.5 h-2.5 shrink-0" />
+                          <span className="tabular-nums">100%</span>
                         </span>
                       )}
-                      <span className={`font-black text-xs sm:text-base ${
+                    </div>
+
+                    <div className="shrink-0 text-left">
+                      {row.remainingMonthly > 0 ? (
+                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[11px] leading-tight border whitespace-nowrap ${
+                          hasFullCardGreen
+                            ? isDarkMode
+                              ? 'bg-emerald-900/60 border-emerald-500/40 text-emerald-100'
+                              : 'bg-emerald-100/80 border-emerald-400/70 text-emerald-950'
+                            : isDarkMode
+                            ? 'bg-slate-900/80 border-slate-600/80 text-slate-200'
+                            : 'bg-white border-slate-300 text-slate-800 shadow-2xs'
+                        }`}>
+                          <span className="font-bold opacity-85">المتبقي من التاركت الكلي:</span>
+                          <span className="font-black tabular-nums">
+                            {formatWithCommas(Math.round(row.remainingMonthly))} كغم
+                          </span>
+                        </span>
+                      ) : row.monthlyTarget > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[11px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                          تم تحقيق التاركت الكلي
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Micro Column Subheader */}
+                  <div className={`grid grid-cols-12 items-center px-2.5 sm:px-3 py-0.5 text-[9px] sm:text-[9.5px] font-bold border-b ${
+                    hasFullCardGreen
+                      ? isDarkMode ? 'border-white/15 text-emerald-200/75' : 'border-black/15 text-emerald-900/70'
+                      : isDarkMode ? 'border-slate-700/80 bg-slate-900/60 text-slate-400' : 'border-slate-200 bg-slate-50/80 text-slate-500'
+                  }`}>
+                    <span className="col-span-3 text-right">الفترة</span>
+                    <span className="col-span-3 text-center">المبيعات</span>
+                    <span className="col-span-3 text-center">الهدف</span>
+                    <span className="col-span-3 text-left">الإنجاز</span>
+                  </div>
+
+                  {/* Daily Row */}
+                  <div className={`px-2.5 sm:px-3 py-1 sm:py-1.5 grid grid-cols-12 items-center gap-1 border-b transition-colors ${
+                    hasFullCardGreen
+                      ? isDarkMode ? 'border-white/15' : 'border-black/15'
+                      : isDailyOver120
+                      ? isDarkMode ? 'border-slate-700/80 bg-emerald-950/45' : 'border-slate-200 bg-emerald-50/85'
+                      : isDaily70
+                      ? isDarkMode ? 'border-slate-700/80 bg-amber-950/35' : 'border-slate-200 bg-amber-50/85'
+                      : isDarkMode ? 'border-slate-700/80' : 'border-slate-200'
+                  }`}>
+                    {/* Period Label */}
+                    <div className="col-span-3 text-right flex items-center gap-1.5 min-w-0">
+                      <span className={`w-1 h-3 rounded-full shrink-0 ${
+                        isDailyOver120
+                          ? 'bg-emerald-500'
+                          : isDaily70
+                          ? 'bg-amber-500'
+                          : hasSalesToday
+                          ? 'bg-sky-500'
+                          : 'bg-slate-400 dark:bg-slate-600'
+                      }`} />
+                      <span className={`text-[11px] sm:text-xs font-extrabold truncate ${
                         !hasFullCardGreen && isDaily70
-                          ? 'text-amber-800 dark:text-yellow-300'
-                          : row.dailyPct < 75
-                          ? 'text-red-600 dark:text-red-400'
-                          : row.dailyPct >= 100
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-slate-800 dark:text-slate-200'
+                          ? 'text-amber-900 dark:text-amber-200'
+                          : hasFullCardGreen
+                          ? isDarkMode ? 'text-emerald-100' : 'text-slate-900'
+                          : 'text-slate-700 dark:text-slate-300'
                       }`}>
-                        {Math.round(row.dailyPct)}%
+                        اليومي
                       </span>
                     </div>
-                    <div className="w-full max-w-[90px] sm:max-w-[160px] h-1.5 sm:h-2 bg-slate-200/80 dark:bg-slate-700 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
+
+                    {/* Daily Sales */}
+                    <div className="col-span-3 text-center tabular-nums">
+                      <span className={`text-xs sm:text-sm font-black ${
+                        hasSalesToday
+                          ? isDarkMode ? 'text-emerald-400' : 'text-emerald-700'
+                          : isDarkMode ? 'text-slate-200' : 'text-slate-800'
+                      }`}>
+                        {formatWithCommas(Math.round(row.dailySales))}
+                      </span>
+                    </div>
+
+                    {/* Daily Target */}
+                    <div className="col-span-3 text-center tabular-nums">
+                      <span className={`text-xs sm:text-sm font-bold ${
+                        hasFullCardGreen
+                          ? isDarkMode ? 'text-emerald-100/85' : 'text-slate-800'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}>
+                        {formatWithCommas(Math.round(row.dailyTarget))}
+                      </span>
+                    </div>
+
+                    {/* Daily % + Progress Bar */}
+                    <div className="col-span-3 flex flex-col items-end justify-center gap-0.5 min-w-0 tabular-nums">
+                      <div className="flex items-center gap-1 justify-end leading-none">
+                        {row.dailyPct >= 100 && (
+                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        )}
+                        <span className={`text-[11px] sm:text-xs font-black ${
                           !hasFullCardGreen && isDaily70
-                            ? 'bg-yellow-500 dark:bg-yellow-400'
+                            ? 'text-amber-800 dark:text-amber-300'
                             : row.dailyPct < 75
-                            ? 'bg-red-500'
-                            : isAchieved
-                            ? 'bg-lime-600 dark:bg-lime-400'
-                            : 'bg-emerald-500'
-                        }`}
-                        style={{ width: `${Math.min(100, Math.max(0, row.dailyPct))}%` }}
-                      />
+                            ? 'text-red-600 dark:text-red-400'
+                            : row.dailyPct >= 100
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-slate-800 dark:text-slate-200'
+                        }`}>
+                          {Math.round(row.dailyPct)}%
+                        </span>
+                      </div>
+                      <div className="w-full max-w-[84px] sm:max-w-[110px] h-1 sm:h-1.5 bg-slate-200 dark:bg-slate-700/80 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            !hasFullCardGreen && isDaily70
+                              ? 'bg-amber-500'
+                              : row.dailyPct < 75
+                              ? 'bg-red-500'
+                              : isAchieved
+                              ? 'bg-lime-600 dark:bg-lime-400'
+                              : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, row.dailyPct))}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Dashed Separator Line */}
-                <div className={`border-t border-dashed mx-3 sm:mx-4 ${
-                  isAchieved
-                    ? 'border-lime-400/80 dark:border-lime-500/40'
-                    : isMonthly80
-                    ? 'border-emerald-400/70 dark:border-emerald-600/50'
-                    : 'border-slate-300 dark:border-slate-700/80'
-                }`} />
-
-                {/* Bottom Section: Monthly Stats */}
-                <div className={`p-2.5 sm:p-4 grid grid-cols-12 items-center gap-1.5 sm:gap-2 text-xs transition-colors ${
-                  isMonthly70
-                    ? isDarkMode
-                      ? 'bg-yellow-950/55 text-yellow-50'
-                      : 'bg-yellow-100 text-slate-900'
-                    : ''
-                }`}>
-                  {/* Far Right (RTL Child 1): • الشهري: */}
-                  <div className={`col-span-3 sm:col-span-4 text-right flex items-center gap-1 font-black text-xs sm:text-sm min-w-0 ${
-                    isMonthly80
-                      ? isDarkMode ? 'text-emerald-200' : 'text-emerald-950'
-                      : isMonthly70
-                      ? isDarkMode ? 'text-yellow-200' : 'text-yellow-950'
-                      : 'text-slate-700 dark:text-slate-300'
+                  {/* Monthly Row */}
+                  <div className={`px-2.5 sm:px-3 py-1 sm:py-1.5 grid grid-cols-12 items-center gap-1 transition-colors ${
+                    isMonthly70
+                      ? isDarkMode ? 'bg-amber-950/35' : 'bg-amber-50/85'
+                      : ''
                   }`}>
-                    <span className={`w-2 h-2 rounded-full inline-block shrink-0 ${
-                      isAchieved
-                        ? 'bg-lime-600 dark:bg-lime-400'
-                        : isMonthly70
-                        ? 'bg-yellow-500 dark:bg-yellow-400'
-                        : 'bg-emerald-500'
-                    }`} />
-                    <span>الشهري:</span>
-                  </div>
+                    {/* Period Label */}
+                    <div className="col-span-3 text-right flex items-center gap-1.5 min-w-0">
+                      <span className={`w-1 h-3 rounded-full shrink-0 ${
+                        isAchieved
+                          ? 'bg-lime-600 dark:bg-lime-400'
+                          : isMonthly70
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                      }`} />
+                      <span className={`text-[11px] sm:text-xs font-black truncate ${
+                        isMonthly70
+                          ? 'text-amber-900 dark:text-amber-200'
+                          : hasFullCardGreen
+                          ? isDarkMode ? 'text-emerald-100' : 'text-slate-900'
+                          : 'text-slate-700 dark:text-slate-200'
+                      }`}>
+                        الشهري
+                      </span>
+                    </div>
 
-                  {/* Center Right (RTL Child 2): Monthly Sales Value & Subtitle */}
-                  <div className="col-span-3 sm:col-span-2 text-center flex flex-col items-center justify-center leading-tight min-w-0">
-                    <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      {formatWithCommas(Math.round(row.monthlySales))} كغم
-                    </span>
-                    <span className={`text-[9px] sm:text-[10px] font-bold mt-0.5 ${
-                      isAchieved
-                        ? isDarkMode ? 'text-lime-300/80' : 'text-slate-700'
-                        : isMonthly80
-                        ? isDarkMode ? 'text-emerald-200/80' : 'text-emerald-900/75'
-                        : isMonthly70
-                        ? isDarkMode ? 'text-yellow-200/80' : 'text-yellow-900/75'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}>
-                      <span className="sm:hidden">(مبيعات)</span>
-                      <span className="hidden sm:inline whitespace-nowrap">(مبيعات شهري)</span>
-                    </span>
-                  </div>
+                    {/* Monthly Sales */}
+                    <div className="col-span-3 text-center tabular-nums">
+                      <span className={`text-xs sm:text-sm font-black whitespace-nowrap ${
+                        isDarkMode ? 'text-white' : 'text-slate-900'
+                      }`}>
+                        {formatWithCommas(Math.round(row.monthlySales))} <span className="text-[9.5px] font-bold opacity-70">كغم</span>
+                      </span>
+                    </div>
 
-                  {/* Center Left (RTL Child 3): Monthly Target Value & Subtitle */}
-                  <div className="col-span-3 sm:col-span-2 text-center flex flex-col items-center justify-center leading-tight min-w-0">
-                    <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      {formatWithCommas(Math.round(row.monthlyTarget))} كغم
-                    </span>
-                    <span className={`text-[9px] sm:text-[10px] font-bold mt-0.5 ${
-                      isAchieved
-                        ? isDarkMode ? 'text-lime-300/80' : 'text-slate-700'
-                        : isMonthly80
-                        ? isDarkMode ? 'text-emerald-200/80' : 'text-emerald-900/75'
-                        : isMonthly70
-                        ? isDarkMode ? 'text-yellow-200/80' : 'text-yellow-900/75'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}>
-                      <span className="sm:hidden">(هدف)</span>
-                      <span className="hidden sm:inline whitespace-nowrap">(هدف شهري)</span>
-                    </span>
-                  </div>
+                    {/* Monthly Target */}
+                    <div className="col-span-3 text-center tabular-nums">
+                      <span className={`text-xs sm:text-sm font-bold whitespace-nowrap ${
+                        hasFullCardGreen
+                          ? isDarkMode ? 'text-emerald-100/85' : 'text-slate-800'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}>
+                        {formatWithCommas(Math.round(row.monthlyTarget))} <span className="text-[9.5px] font-bold opacity-70">كغم</span>
+                      </span>
+                    </div>
 
-                  {/* Far Left (RTL Child 4): Monthly Percentage, Achievement Badge, Remaining & Progress Bar */}
-                  <div className="col-span-3 sm:col-span-4 flex flex-col items-end justify-center gap-0.5 sm:gap-1 min-w-0">
-                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap justify-end">
-                      {row.monthlyPct >= 100 && (
-                        <span className="px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-black text-[9px] sm:text-xs shadow-2xs flex items-center gap-1">
-                          <span>تم تحقيق الهدف</span>
-                          <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-                        </span>
-                      )}
-                      <span className={`font-black text-xs sm:text-base ${
-                        isAchieved || isMonthly80
+                    {/* Monthly % + Progress Bar */}
+                    <div className="col-span-3 flex flex-col items-end justify-center gap-0.5 min-w-0 tabular-nums">
+                      <span className={`text-[11px] sm:text-xs font-black leading-none ${
+                        isAchieved || isMonthly80 || isMonthlyOver120
                           ? 'text-emerald-800 dark:text-emerald-300'
                           : isMonthly70
-                          ? 'text-amber-800 dark:text-yellow-300'
+                          ? 'text-amber-800 dark:text-amber-300'
                           : row.monthlyPct < 75
                           ? 'text-red-600 dark:text-red-400'
                           : 'text-slate-800 dark:text-slate-200'
                       }`}>
                         {row.monthlyPct.toFixed(0)}%
                       </span>
-                    </div>
-
-                    {row.remainingMonthly > 0 && (
-                      <span className={`text-[9px] sm:text-[10px] font-bold truncate max-w-full ${
-                        isMonthly80
-                          ? 'text-emerald-900/80 dark:text-emerald-200/80'
-                          : isMonthly70
-                          ? 'text-yellow-900/80 dark:text-yellow-200/80'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}>
-                        متبقي: {formatWithCommas(Math.round(row.remainingMonthly))}
-                      </span>
-                    )}
-
-                    <div className="w-full max-w-[90px] sm:max-w-[160px] h-1.5 sm:h-2 bg-slate-200/80 dark:bg-slate-700 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isAchieved
-                            ? 'bg-lime-600 dark:bg-lime-400'
-                            : isMonthly80
-                            ? 'bg-emerald-500 dark:bg-emerald-400'
-                            : isMonthly70
-                            ? 'bg-yellow-500 dark:bg-yellow-400'
-                            : row.monthlyPct < 75
-                            ? 'bg-red-400'
-                            : 'bg-emerald-500'
-                        }`}
-                        style={{ width: `${Math.min(100, Math.max(0, row.monthlyPct))}%` }}
-                      />
+                      <div className="w-full max-w-[84px] sm:max-w-[110px] h-1 sm:h-1.5 bg-slate-200 dark:bg-slate-700/80 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isAchieved
+                              ? 'bg-lime-600 dark:bg-lime-400'
+                              : isMonthly80 || isMonthlyOver120
+                              ? 'bg-emerald-500 dark:bg-emerald-400'
+                              : isMonthly70
+                              ? 'bg-amber-500'
+                              : row.monthlyPct < 75
+                              ? 'bg-red-500'
+                              : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, row.monthlyPct))}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
 
-          {/* Grand Totals Block formatted identically */}
-          <div className="h-3 bg-[#dce4ec] dark:bg-slate-800 border-t border-b border-[#cbd5e1] dark:border-slate-700 w-full" />
-          <div className={`px-3 sm:px-8 py-3.5 sm:py-4 border-t-2 border-emerald-600 rounded-b-2xl ${
-            isDarkMode ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'
+          {/* Unified Dark-Slate Grand Totals Summary Card */}
+          <div className={`rounded-xl border overflow-hidden shadow-sm ${
+            isDarkMode ? 'bg-slate-950 border-emerald-600/60 text-white' : 'bg-slate-900 border-slate-800 text-white'
           }`}>
+            {/* Totals Header Strip */}
+            <div className="px-2 sm:px-3.5 py-1.5 border-b border-slate-800 flex flex-nowrap items-center justify-between gap-1.5 bg-white/[0.03]">
+              <div className="flex items-center gap-1 min-w-0">
+                <Target className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />
+                <span className="font-black text-[10.5px] sm:text-sm leading-tight text-white">
+                  المجموع الكلي لجميع الأصناف
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-slate-700/80 text-[9.5px] sm:text-xs text-slate-200 whitespace-nowrap shrink-0">
+                <span className="font-bold text-slate-300">المتبقي من التاركت الكلي:</span>
+                <span className="font-black text-white tabular-nums">
+                  {formatWithCommas(Math.round(table.totals.totalRemainingMonthly))} كغم
+                </span>
+              </span>
+            </div>
+
+            {/* Micro Column Header */}
+            <div className="grid grid-cols-12 items-center px-2.5 sm:px-3.5 py-0.5 text-[9px] sm:text-[9.5px] font-bold text-slate-400 border-b border-slate-800/80">
+              <span className="col-span-3 text-right">الفترة</span>
+              <span className="col-span-3 text-center">المبيعات</span>
+              <span className="col-span-3 text-center">الهدف</span>
+              <span className="col-span-3 text-left">الإنجاز</span>
+            </div>
+
             {/* Totals Daily Row */}
-            <div className="grid grid-cols-12 items-center gap-1.5 sm:gap-2">
-              {/* Far Right (Child 1 in RTL): Label */}
-              <div className="col-span-4 sm:col-span-4 text-right flex items-center gap-1.5 min-w-0">
-                <Target className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="font-black text-slate-900 dark:text-white text-xs sm:text-base leading-tight">
-                  المجموع الكلي اليومي
+            <div className="px-2.5 sm:px-3.5 py-1.5 grid grid-cols-12 items-center gap-1 border-b border-slate-800/80">
+              <div className="col-span-3 text-right flex items-center gap-1.5 min-w-0">
+                <span className="w-1 h-3 rounded-full bg-emerald-400 shrink-0" />
+                <span className="font-black text-slate-200 text-xs sm:text-sm">اليومي</span>
+              </div>
+
+              <div className="col-span-3 text-center tabular-nums">
+                <span className="font-black text-emerald-400 text-xs sm:text-sm whitespace-nowrap">
+                  {formatWithCommas(Math.round(table.totals.totalDailySales))} <span className="text-[9.5px] font-bold opacity-80">كغم</span>
                 </span>
               </div>
 
-              {/* Middle-Right (Child 2 in RTL): Total Daily Sales */}
-              <div className="col-span-2 sm:col-span-2 text-center flex flex-col items-center justify-center min-w-0">
-                <span className="font-black text-teal-700 dark:text-teal-400 text-xs sm:text-base whitespace-nowrap">
-                  {formatWithCommas(Math.round(table.totals.totalDailySales))} كغم
-                </span>
-                <span className="text-[9px] text-slate-400 font-bold sm:hidden">(مبيعات)</span>
-              </div>
-
-              {/* Middle-Left (Child 3 in RTL): Total Daily Target */}
-              <div className="col-span-3 sm:col-span-2 text-center flex flex-col items-center justify-center leading-tight min-w-0">
-                <span className="font-black text-emerald-700 dark:text-emerald-400 text-xs sm:text-base whitespace-nowrap">
-                  {formatWithCommas(Math.round(table.totals.totalDailyTarget))} كغم
-                </span>
-                <span className="text-[9px] sm:text-[10px] text-slate-400 font-bold mt-0.5">
-                  <span className="sm:hidden">(هدف يومي)</span>
-                  <span className="hidden sm:inline whitespace-nowrap">(إجمالي الهدف اليومي)</span>
+              <div className="col-span-3 text-center tabular-nums">
+                <span className="font-bold text-slate-300 text-xs sm:text-sm whitespace-nowrap">
+                  {formatWithCommas(Math.round(table.totals.totalDailyTarget))} <span className="text-[9.5px] font-bold opacity-70">كغم</span>
                 </span>
               </div>
 
-              {/* Far Left (Child 4 in RTL): Total Daily Percentage & Progress Bar */}
-              <div className="col-span-3 sm:col-span-4 flex flex-col items-end justify-center gap-0.5 sm:gap-1 min-w-0">
-                <div className="flex items-center gap-1 sm:gap-1.5 justify-end">
-                  <span className={`text-xs sm:text-sm font-black ${
-                    table.totals.totalDailyPct < 75
-                      ? 'text-red-600 dark:text-red-400'
-                      : table.totals.totalDailyPct > 120
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-slate-900 dark:text-white'
-                  }`}>
-                    {Math.round(table.totals.totalDailyPct)}%
-                  </span>
-                </div>
-                <div className="w-full max-w-[90px] sm:max-w-[160px] h-1.5 sm:h-2.5 bg-[#dce4ec] dark:bg-slate-700 rounded-full overflow-hidden">
+              <div className="col-span-3 flex flex-col items-end justify-center gap-0.5 tabular-nums">
+                <span className={`text-xs sm:text-sm font-black leading-none ${
+                  table.totals.totalDailyPct < 75
+                    ? 'text-rose-400'
+                    : table.totals.totalDailyPct >= 100
+                    ? 'text-emerald-400'
+                    : 'text-white'
+                }`}>
+                  {Math.round(table.totals.totalDailyPct)}%
+                </span>
+                <div className="w-full max-w-[84px] sm:max-w-[140px] h-1 sm:h-1.5 bg-slate-800 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
                       table.totals.totalDailyPct < 75
-                        ? 'bg-red-500'
-                        : table.totals.totalDailyPct > 120
-                        ? 'bg-emerald-500'
-                        : 'bg-emerald-600'
+                        ? 'bg-rose-500'
+                        : 'bg-emerald-500'
                     }`}
                     style={{ width: `${Math.min(100, Math.max(0, table.totals.totalDailyPct))}%` }}
                   />
@@ -8516,64 +8540,41 @@ const DelegateTableView: React.FC<DelegateTableViewProps> = ({
               </div>
             </div>
 
-            <div className="border-t border-dashed border-slate-300 dark:border-slate-800 my-2" />
-
             {/* Totals Monthly Row */}
-            <div className="grid grid-cols-12 items-center gap-1.5 sm:gap-2 text-xs">
-              {/* Far Right (Child 1 in RTL): Monthly Label */}
-              <div className="col-span-3 sm:col-span-4 text-right flex items-center gap-1 font-black text-slate-700 dark:text-slate-300 text-xs sm:text-sm min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
-                <span>الشهري:</span>
+            <div className="px-2.5 sm:px-3.5 py-1.5 grid grid-cols-12 items-center gap-1">
+              <div className="col-span-3 text-right flex items-center gap-1.5 min-w-0">
+                <span className="w-1 h-3 rounded-full bg-teal-400 shrink-0" />
+                <span className="font-black text-slate-200 text-xs sm:text-sm">الشهري</span>
               </div>
 
-              {/* Middle-Right (Child 2 in RTL): Total Monthly Sales */}
-              <div className="col-span-3 sm:col-span-2 text-center flex flex-col items-center justify-center leading-tight min-w-0">
-                <span className="text-slate-800 dark:text-slate-200 font-bold text-xs sm:text-sm whitespace-nowrap">
-                  {formatWithCommas(Math.round(table.totals.totalMonthlySales))} كغم
-                </span>
-                <span className="text-[9px] sm:text-[10px] text-slate-400 font-bold mt-0.5">
-                  <span className="sm:hidden">(مبيعات)</span>
-                  <span className="hidden sm:inline whitespace-nowrap">(إجمالي مبيعات الشهر)</span>
+              <div className="col-span-3 text-center tabular-nums">
+                <span className="font-black text-white text-xs sm:text-sm whitespace-nowrap">
+                  {formatWithCommas(Math.round(table.totals.totalMonthlySales))} <span className="text-[9.5px] font-bold opacity-70">كغم</span>
                 </span>
               </div>
 
-              {/* Middle-Left (Child 3 in RTL): Total Monthly Target */}
-              <div className="col-span-3 sm:col-span-2 text-center flex flex-col items-center justify-center leading-tight min-w-0">
-                <span className="text-slate-800 dark:text-slate-200 font-bold text-xs sm:text-sm whitespace-nowrap">
-                  {formatWithCommas(Math.round(table.totals.totalMonthlyTarget))} كغم
-                </span>
-                <span className="text-[9px] sm:text-[10px] text-slate-400 font-bold mt-0.5">
-                  <span className="sm:hidden">(هدف)</span>
-                  <span className="hidden sm:inline whitespace-nowrap">(إجمالي الهدف الشهري)</span>
+              <div className="col-span-3 text-center tabular-nums">
+                <span className="font-bold text-slate-300 text-xs sm:text-sm whitespace-nowrap">
+                  {formatWithCommas(Math.round(table.totals.totalMonthlyTarget))} <span className="text-[9.5px] font-bold opacity-70">كغم</span>
                 </span>
               </div>
 
-              {/* Far Left (Child 4 in RTL): Total Monthly Percentage & Progress Bar */}
-              <div className="col-span-3 sm:col-span-4 flex flex-col items-end justify-center gap-0.5 sm:gap-1 min-w-0">
-                <div className="flex items-center gap-1 sm:gap-1.5 justify-end">
-                  <span className={`font-black text-xs sm:text-sm ${
-                    table.totals.totalMonthlyPct < 75
-                      ? 'text-red-600 dark:text-red-400'
-                      : table.totals.totalMonthlyPct > 120
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-slate-700 dark:text-slate-300'
-                  }`}>
-                    {table.totals.totalMonthlyPct.toFixed(0)}%
-                  </span>
-                </div>
-
-                <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-full">
-                  متبقي: {formatWithCommas(Math.round(table.totals.totalRemainingMonthly))}
+              <div className="col-span-3 flex flex-col items-end justify-center gap-0.5 tabular-nums">
+                <span className={`text-xs sm:text-sm font-black leading-none ${
+                  table.totals.totalMonthlyPct < 75
+                    ? 'text-rose-400'
+                    : table.totals.totalMonthlyPct >= 100
+                    ? 'text-emerald-400'
+                    : 'text-slate-200'
+                }`}>
+                  {table.totals.totalMonthlyPct.toFixed(0)}%
                 </span>
-
-                <div className="w-full max-w-[90px] sm:max-w-[160px] h-1.5 sm:h-2 bg-[#dce4ec] dark:bg-slate-700 rounded-full overflow-hidden">
+                <div className="w-full max-w-[84px] sm:max-w-[140px] h-1 sm:h-1.5 bg-slate-800 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
                       table.totals.totalMonthlyPct < 75
-                        ? 'bg-red-400'
-                        : table.totals.totalMonthlyPct > 120
-                        ? 'bg-emerald-400'
-                        : 'bg-slate-400'
+                        ? 'bg-rose-400'
+                        : 'bg-emerald-400'
                     }`}
                     style={{ width: `${Math.min(100, Math.max(0, table.totals.totalMonthlyPct))}%` }}
                   />
