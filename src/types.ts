@@ -368,6 +368,7 @@ export interface Report11Config {
   workingDays: number;
   remainingDays: number;
   monthString?: string;
+  expiryBonusPercent?: number;
   updatedAt?: string;
   updatedBy?: string;
 }

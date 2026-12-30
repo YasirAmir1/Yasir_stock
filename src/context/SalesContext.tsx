@@ -337,6 +337,7 @@ export interface Report11CategoryTarget {
 export interface Report11Config {
   workingDays: number;
   remainingDays: number;
+  expiryBonusPercent?: number;
   updatedAt?: string;
   updatedBy?: string;
 }

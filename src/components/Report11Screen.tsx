@@ -1217,6 +1217,10 @@ export const Report11Screen: React.FC = () => {
   const [inputWorkingDays, setInputWorkingDays] = useState<number | string>(config.workingDays || 26);
   const [inputRemainingDays, setInputRemainingDays] = useState<number | string>(config.remainingDays || calculateRemainingWorkingDaysInMonth());
   const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [inputExpiryBonusPercent, setInputExpiryBonusPercent] = useState<number | string>(
+    typeof config.expiryBonusPercent === 'number' ? config.expiryBonusPercent : 10
+  );
+  const [isSavingExpiryBonusPercent, setIsSavingExpiryBonusPercent] = useState(false);
 
   // Completed delegates state from daily_sales_completion
   const [completedDelegatesMap, setCompletedDelegatesMap] = useState<Record<string, boolean>>({});
@@ -1432,6 +1436,7 @@ export const Report11Screen: React.FC = () => {
   useEffect(() => {
     if (config.workingDays !== undefined) setInputWorkingDays(config.workingDays);
     if (config.remainingDays !== undefined) setInputRemainingDays(config.remainingDays);
+    if (typeof config.expiryBonusPercent === 'number') setInputExpiryBonusPercent(config.expiryBonusPercent);
   }, [config]);
 
   // 1. Listen for report11_targets from Firestore
@@ -1471,6 +1476,7 @@ export const Report11Screen: React.FC = () => {
             setConfig(prev => ({
               workingDays: typeof data.workingDays === 'number' ? data.workingDays : prev.workingDays,
               remainingDays: typeof data.remainingDays === 'number' ? data.remainingDays : prev.remainingDays,
+              expiryBonusPercent: typeof data.expiryBonusPercent === 'number' ? data.expiryBonusPercent : prev.expiryBonusPercent,
               updatedAt: data.updatedAt,
               updatedBy: data.updatedBy
             }));
@@ -1593,6 +1599,7 @@ export const Report11Screen: React.FC = () => {
     const newConfig: Report11Config = {
       workingDays: Math.max(1, Number(inputWorkingDays) || 26),
       remainingDays: Math.max(1, Number(inputRemainingDays) || 1),
+      expiryBonusPercent: typeof config.expiryBonusPercent === 'number' ? config.expiryBonusPercent : 10,
       updatedAt: new Date().toISOString(),
       updatedBy: currentUser?.name || 'الأدمن'
     };
@@ -1607,6 +1614,31 @@ export const Report11Screen: React.FC = () => {
       setUserMessage('حدث خطأ أثناء حفظ أيام العمل');
     } finally {
       setIsSavingConfig(false);
+    }
+  };
+
+  // Save isolated expiry bonus percentage inside total incentives
+  const handleSaveExpiryBonusPercent = async () => {
+    const parsed = Number(inputExpiryBonusPercent);
+    const clampedRate = Number.isFinite(parsed) ? Math.min(30, Math.max(0, Math.round(parsed * 100) / 100)) : 10;
+    setIsSavingExpiryBonusPercent(true);
+    const patch = {
+      expiryBonusPercent: clampedRate,
+      updatedAt: new Date().toISOString(),
+      updatedBy: currentUser?.name || 'الأدمن'
+    };
+    const nextConfig: Report11Config = { ...config, ...patch };
+    setConfig(nextConfig);
+    setInputExpiryBonusPercent(clampedRate);
+    try {
+      localStorage.setItem('cache_report11_config', JSON.stringify(nextConfig));
+      await setDoc(doc(db, 'app_settings', 'report11_config'), patch, { merge: true });
+      setUserMessage(`تم حفظ نسبة مكافأة الاكسبايرات (${clampedRate}%) ومزامنتها لجميع المندوبين ✅`);
+    } catch (err) {
+      console.error('Error saving expiryBonusPercent:', err);
+      setUserMessage('حدث خطأ أثناء حفظ نسبة مكافأة الاكسبايرات');
+    } finally {
+      setIsSavingExpiryBonusPercent(false);
     }
   };
 
@@ -5493,7 +5525,360 @@ export const Report11Screen: React.FC = () => {
 
 
 
-      {/* 📊 2. الأهداف والمبيعات التراكمية الإضافية (الإجمالي العام) */}
+      {/* 📊 2. الأهداف والمبيعات التراكمية الإضافية */}
+      {!extraTargetsStats.isTotal ? (() => {
+        const remainingWorkDays = Math.max(1, Number(config.remainingDays ?? inputRemainingDays) || 1);
+
+        const iqdTarget = Number(extraTargetsStats.iqdTarget) || 0;
+        const iqdSales = Number(extraTargetsStats.iqdSales) || 0;
+        const iqdPct = iqdTarget > 0 ? Math.max(0, Number(extraTargetsStats.iqdPct) || 0) : 0;
+        const iqdDone = iqdTarget > 0 && iqdPct >= 100;
+        const iqdRemaining = Math.max(0, Math.round(iqdTarget - iqdSales));
+        const iqdSurplus = Math.max(0, Math.round(iqdSales - iqdTarget));
+        const iqdDailyPace = iqdRemaining > 0 ? Math.ceil(iqdRemaining / remainingWorkDays) : 0;
+
+        const shopsTarget = Number(extraTargetsStats.shopsTarget) || 0;
+        const shopsActual = Number(extraTargetsStats.shopsActual) || 0;
+        const shopsPct = shopsTarget > 0 ? Math.max(0, Number(extraTargetsStats.shopsPct) || 0) : 0;
+        const shopsDone = shopsTarget > 0 && shopsPct >= 100;
+        const shopsRemaining = Math.max(0, Math.round(shopsTarget - shopsActual));
+        const shopsSurplus = Math.max(0, Math.round(shopsActual - shopsTarget));
+        const shopsDailyPace = shopsRemaining > 0 ? Math.ceil(shopsRemaining / remainingWorkDays) : 0;
+
+        const extraTarget = Number(extraTargetsStats.extraCustTarget) || 0;
+        const extraActual = Number(extraTargetsStats.extraCustActual) || 0;
+        const extraPct = extraTarget > 0 ? Math.max(0, Number(extraTargetsStats.extraCustPct) || 0) : 0;
+        const extraDone = extraTarget > 0 && extraPct >= 100;
+        const extraRemaining = Math.max(0, Math.round(extraTarget - extraActual));
+        const extraSurplus = Math.max(0, Math.round(extraActual - extraTarget));
+        const extraDailyPace = extraRemaining > 0 ? Math.ceil(extraRemaining / remainingWorkDays) : 0;
+
+        const configuredGoalsCount = (iqdTarget > 0 ? 1 : 0) + (shopsTarget > 0 ? 1 : 0) + (extraTarget > 0 ? 1 : 0);
+        const completedGoalsCount = (iqdDone ? 1 : 0) + (shopsDone ? 1 : 0) + (extraDone ? 1 : 0);
+
+        const renderRing = (pct: number, done: boolean, configured: boolean) => {
+          const r = 30;
+          const circ = 2 * Math.PI * r;
+          const clamped = Math.min(100, Math.max(0, pct));
+          const offset = circ * (1 - clamped / 100);
+          const strokeClass = !configured
+            ? 'text-slate-300 dark:text-slate-700'
+            : done
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : pct >= 70
+            ? 'text-slate-800 dark:text-slate-200'
+            : 'text-amber-500 dark:text-amber-400';
+
+          return (
+            <div className="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 76 76" aria-hidden="true">
+                <circle
+                  cx="38"
+                  cy="38"
+                  r={r}
+                  fill="none"
+                  strokeWidth="6.5"
+                  className="stroke-slate-200/80 dark:stroke-slate-800"
+                />
+                {configured && (
+                  <circle
+                    cx="38"
+                    cy="38"
+                    r={r}
+                    fill="none"
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circ}
+                    strokeDashoffset={offset}
+                    stroke="currentColor"
+                    className={`${strokeClass} transition-[stroke-dashoffset] duration-300`}
+                  />
+                )}
+              </svg>
+              <span
+                className={`absolute inset-0 flex items-center justify-center text-sm font-extrabold tabular-nums ${
+                  !configured
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : done
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {configured ? `${pct.toFixed(0)}%` : '—'}
+              </span>
+            </div>
+          );
+        };
+
+        return (
+          <div
+            className={`rounded-2xl border overflow-hidden ${
+              isDarkMode
+                ? 'bg-slate-900 border-slate-800 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            dir="rtl"
+          >
+            {/* Delegate Masthead */}
+            <div className="px-4 sm:px-6 py-4 bg-slate-900 dark:bg-slate-950 text-white flex flex-wrap items-center justify-between gap-4 border-b border-slate-800">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <h3 className="font-bold text-sm sm:text-base tracking-tight text-white leading-snug">
+                    {String(extraTargetsStats.title || 'الأهداف والمبيعات التراكمية الإضافية')}
+                  </h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-300 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                  <span className="font-semibold text-white">{extraTargetsStats.delegateName}</span>
+                  <span className="text-slate-500" aria-hidden="true">·</span>
+                  <span className="tabular-nums">شهر {currentMonthStr}</span>
+                  <span className="text-slate-500" aria-hidden="true">·</span>
+                  <span className="tabular-nums">متبقي {remainingWorkDays} يوم عمل</span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-4 shrink-0">
+                {configuredGoalsCount > 0 && (
+                  <div className="text-left">
+                    <div className="text-[11px] text-slate-400 leading-none">الأهداف المكتملة</div>
+                    <div className="text-lg sm:text-xl font-extrabold tabular-nums mt-1 leading-none text-white">
+                      <span className={completedGoalsCount === configuredGoalsCount ? 'text-emerald-400' : 'text-white'}>
+                        {completedGoalsCount}
+                      </span>
+                      <span className="text-slate-500 font-semibold text-sm"> / {configuredGoalsCount}</span>
+                    </div>
+                  </div>
+                )}
+
+                {isAdmin && !isRafatJamal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetDel = activeDelegate !== 'الكل' ? activeDelegate : (delegateNamesList[0] || '');
+                      setEditExtraTargetDelegate(targetDel);
+                      const existing = extraTargetsList.find(t => t.delegateName === targetDel);
+                      setEditMonthlyIqdTarget(existing ? String(existing.monthlyIqdTarget || '') : '');
+                      setEditTargetShopsCount(existing ? String(existing.targetShopsCount || '') : '');
+                      setEditExtraProductName(existing?.extraProductName || 'جبن مسدمر مثلث 90 غم');
+                      setEditExtraProductCustomersTarget(existing ? String(existing.extraProductCustomersTarget || '') : '');
+                      setShowEditExtraTargetsModal(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer border border-white/15"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>تعديل الأهداف</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 01. Primary Focal Anchor: التاركت الديناري الشهري */}
+            <div className={`px-4 sm:px-6 py-5 border-b ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
+                {/* Right: Achieved Amount */}
+                <div className="lg:col-span-5 min-w-0">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <Coins className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                    <span>01. التاركت الديناري الشهري</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white leading-none">
+                      {formatWithCommas(Math.round(iqdSales), true)}
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
+                      د.ع محقق
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
+                    {iqdTarget > 0 ? (
+                      <>
+                        من أصل التاركت المطلوب{' '}
+                        <strong className="font-bold text-slate-800 dark:text-slate-200">
+                          {formatWithCommas(Math.round(iqdTarget), true)}
+                        </strong>{' '}
+                        د.ع
+                      </>
+                    ) : (
+                      'لم يُحدد تاركت ديناري لهذا الشهر بعد'
+                    )}
+                  </p>
+                </div>
+
+                {/* Left: Progress Bar + Actionable Summary */}
+                <div className="lg:col-span-7 space-y-2.5 min-w-0">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                      {iqdTarget <= 0 ? (
+                        <span className="text-slate-400 dark:text-slate-500">غير محدد</span>
+                      ) : iqdDone ? (
+                        <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>مكتمل — فائض +{formatWithCommas(iqdSurplus, true)} د.ع</span>
+                        </span>
+                      ) : (
+                        <span className="text-amber-700 dark:text-amber-400 tabular-nums">
+                          متبقي {formatWithCommas(iqdRemaining, true)} د.ع
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-xl sm:text-2xl font-extrabold tabular-nums leading-none ${
+                        iqdTarget <= 0
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : iqdDone
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {iqdTarget > 0 ? `${iqdPct.toFixed(0)}%` : '—'}
+                    </span>
+                  </div>
+
+                  <div className="relative w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    {iqdTarget > 0 && (
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-300 ${
+                          iqdDone
+                            ? 'bg-emerald-600 dark:bg-emerald-500'
+                            : iqdPct >= 70
+                            ? 'bg-slate-800 dark:bg-slate-200'
+                            : 'bg-amber-500 dark:bg-amber-400'
+                        }`}
+                        style={{ width: `${Math.min(100, iqdPct)}%` }}
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+                    <span className="tabular-nums">
+                      {iqdTarget > 0 && !iqdDone ? (
+                        <>
+                          المعدل اليومي المطلوب:{' '}
+                          <strong className="font-bold text-slate-800 dark:text-slate-200">
+                            {formatWithCommas(iqdDailyPace, true)} د.ع
+                          </strong>{' '}
+                          / يوم
+                        </>
+                      ) : iqdDone ? (
+                        'تم تحقيق كامل التاركت الديناري للشهر الحالي'
+                      ) : (
+                        'تُحتسب المبيعات النقدية تلقائياً فور تسجيلها'
+                      )}
+                    </span>
+                    <span className="tabular-nums text-slate-400 dark:text-slate-500">
+                      نسبة الإنجاز من الهدف الشهري
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 02 & 03. Secondary Targets Split (Radial Progress Rings + Hairline Divider) */}
+            <div
+              className={`grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse ${
+                isDarkMode ? 'divide-slate-800' : 'divide-slate-200'
+              }`}
+            >
+              {/* 02. تغطية عدد المحلات */}
+              <div className="px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <Store className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>02. تغطية عدد المحلات</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
+                      {formatWithCommas(Math.round(shopsActual), true)}
+                    </span>
+                    <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">
+                      / {shopsTarget > 0 ? formatWithCommas(Math.round(shopsTarget), true) : '—'}
+                    </span>
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">محل</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
+                    {shopsTarget <= 0 ? (
+                      <span className="text-slate-400 dark:text-slate-500">لم يُحدد مطلوب محلات بعد</span>
+                    ) : shopsDone ? (
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 tabular-nums">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>مكتمل · فائض +{formatWithCommas(shopsSurplus, true)} محل</span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                          متبقي {formatWithCommas(shopsRemaining, true)} محل
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                          ≈ {formatWithCommas(shopsDailyPace, true)} محل / يوم
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {renderRing(shopsPct, shopsDone, shopsTarget > 0)}
+              </div>
+
+              {/* 03. الصنف التأكيدي (زبائن) */}
+              <div className="px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <PackagePlus className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                      <span>03. الصنف التأكيدي (زبائن)</span>
+                    </div>
+                    <p
+                      className={`text-sm sm:text-[15px] font-extrabold leading-snug mt-1 ${
+                        isDarkMode ? 'text-emerald-300' : 'text-emerald-800'
+                      }`}
+                    >
+                      {extraTargetsStats.extraProdName || '—'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
+                      {formatWithCommas(Math.round(extraActual), true)}
+                    </span>
+                    <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">
+                      / {extraTarget > 0 ? formatWithCommas(Math.round(extraTarget), true) : '—'}
+                    </span>
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">زبون</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
+                    {extraTarget <= 0 ? (
+                      <span className="text-slate-400 dark:text-slate-500">لم يُحدد هدف زبائن بعد</span>
+                    ) : extraDone ? (
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 tabular-nums">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>مكتمل · فائض +{formatWithCommas(extraSurplus, true)} زبون</span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                          متبقي {formatWithCommas(extraRemaining, true)} زبون
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                          ≈ {formatWithCommas(extraDailyPace, true)} زبون / يوم
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {renderRing(extraPct, extraDone, extraTarget > 0)}
+              </div>
+            </div>
+          </div>
+        );
+      })() : (
       <div
         className={`rounded-2xl border overflow-hidden ${
           isDarkMode
@@ -5817,6 +6202,7 @@ export const Report11Screen: React.FC = () => {
           })()}
         </div>
       </div>
+      )}
 
       {/* Independent Delegate Breakdown Sections (Admin / Supervisor view) */}
       {isAdmin && extraTargetsStats.isTotal && extraTargetsStats.delegateBreakdown && extraTargetsStats.delegateBreakdown.length > 0 && (() => {
@@ -6054,16 +6440,26 @@ export const Report11Screen: React.FC = () => {
             {/* Section C: الصنف التأكيدي (زبائن) */}
             <div className={sectionCardCls}>
               <div className={sectionHeaderCls}>
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
                   <div className={iconBoxCls}>
                     <PackagePlus className="w-3.5 h-3.5" />
                   </div>
-                  <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">
+                  <h4 className="text-[13px] sm:text-sm font-bold text-slate-900 dark:text-white leading-tight whitespace-nowrap">
                     3. الصنف التأكيدي للمندوبين (زبائن)
                   </h4>
+                  {extraTargetsStats.extraProdName && (
+                    <span
+                      className={`text-sm sm:text-[15px] font-extrabold leading-tight border-r-2 pr-2.5 mr-0.5 ${
+                        isDarkMode
+                          ? 'text-emerald-300 border-emerald-500/70'
+                          : 'text-emerald-800 border-emerald-600'
+                      }`}
+                    >
+                      {extraTargetsStats.extraProdName}
+                    </span>
+                  )}
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[340px]">
-                  {extraTargetsStats.extraProdName ? `${extraTargetsStats.extraProdName} · ` : ''}
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                   {extraSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
                 </span>
               </div>
@@ -6656,109 +7052,235 @@ export const Report11Screen: React.FC = () => {
       </div>
       )}
 
-      {!isRafatJamal && (
-        <div className={`p-4 sm:p-5 rounded-2xl border-2 shadow-xl ${
-          isDarkMode ? 'bg-slate-900 border-amber-500/30 text-white' : 'bg-white border-amber-200 text-slate-900'
-        }`}>
-          {(!isAdmin || isSpecificDelegateView) ? (
-            /* Single Delegate Incentive View (Delegate's own view OR Admin viewing a single selected delegate) */
-            (() => {
-              const targetIncName = isSpecificDelegateView ? activeDelegate : (currentUser?.name || '');
-              const targetIncAmount = delegateIncentives.find(
-                (inc) =>
-                  normalizeArabic(inc.delegateName || '') === normalizeArabic(targetIncName) ||
-                  inc.delegateName?.trim().toLowerCase() === targetIncName.trim().toLowerCase()
-              )?.incentivesAmount || 0;
+      {!isRafatJamal && (() => {
+        const rawRate = typeof config.expiryBonusPercent === 'number' ? config.expiryBonusPercent : 10;
+        const safeExpiryRate = Number.isFinite(rawRate) ? Math.min(30, Math.max(0, rawRate)) : 10;
+        const displayExpiryRate = Number(safeExpiryRate.toFixed(2));
+        const displayRemainingRate = Number((100 - safeExpiryRate).toFixed(2));
 
-              return (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3.5">
-                  <div className="flex items-center gap-3 w-full sm:w-auto">
-                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-emerald-500 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
-                      <Award className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="font-black text-sm sm:text-base">
-                          الحوافز الكلية لحد الان ({targetIncName})
-                        </h4>
+        const splitIncentive = (amount: number) => {
+          const roundedTotal = Math.max(0, Math.round(Number(amount) || 0));
+          const expiryBonus = Math.round((roundedTotal * safeExpiryRate) / 100);
+          const remainingBase = Math.max(0, roundedTotal - expiryBonus);
+          return {
+            remainingBase,
+            expiryBonus,
+            total: remainingBase + expiryBonus,
+          };
+        };
+
+        return (
+          <div
+            className={`rounded-2xl border overflow-hidden ${
+              isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            dir="rtl"
+          >
+            {(!isAdmin || isSpecificDelegateView) ? (
+              /* Single Delegate Incentive View (Delegate's own view OR Admin viewing a single selected delegate) */
+              (() => {
+                const targetIncName = isSpecificDelegateView ? activeDelegate : (currentUser?.name || '');
+                const targetIncAmount = delegateIncentives.find(
+                  (inc) =>
+                    normalizeArabic(inc.delegateName || '') === normalizeArabic(targetIncName) ||
+                    inc.delegateName?.trim().toLowerCase() === targetIncName.trim().toLowerCase()
+                )?.incentivesAmount || 0;
+                const { remainingBase, expiryBonus, total } = splitIncentive(targetIncAmount);
+
+                return (
+                  <div>
+                    {/* Header */}
+                    <div
+                      className={`px-4 sm:px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 ${
+                        isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50/70 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0">
+                          <Award className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-snug">
+                            الحوافز الكلية لحد الان ({targetIncName})
+                          </h4>
+                        </div>
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                        إجمالي مبالغ الحوافز والعمولات المكتسبة للشهر الحالي بناءً على الأداء والمبيعات المعتمدة
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="w-full sm:w-auto bg-white dark:bg-slate-900 px-5 py-2.5 rounded-2xl border-2 border-emerald-500/50 shadow-sm flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                    <span className="text-xs text-slate-400 font-bold">مبلغ الحوافز:</span>
-                    <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight">
-                      {formatWithCommas(targetIncAmount, true)}
-                      <span className="text-xs font-bold text-slate-500 mr-1.5">د.ع</span>
-                    </span>
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            /* Admin View (All Delegates / Supervisor) */
-            <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-black text-sm sm:text-base text-slate-800 dark:text-white flex items-center gap-1.5">
-                      <Award className="w-5 h-5 text-amber-500" />
-                      إدارة حوافز المندوبين الكلية لحد الآن
-                    </h4>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-900/40 text-blue-300 border border-blue-700/40">
-                      لوحة تحكم الإدارة
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                    تظهر الحوافز لكل مندوب على حدة في حسابه الخاص. يتم تحديث مبالغ الحوافز من خلال رفع ملف الإكسل.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
-                  {/* Excel upload button removed per user request */}
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80">
-                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-2 flex items-center justify-between">
-                  <span>أسماء المندوبين والحوافز المسجلة لكل مندوب لحد الآن:</span>
-                  <span className="text-[10px] text-slate-400">تظهر هذه المبالغ في حساب كل مندوب على حدة</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                  {delegateNamesList.map((del) => {
-                    const incVal = delegateIncentives.find(
-                      (inc) =>
-                        normalizeArabic(inc.delegateName || '') === normalizeArabic(del) ||
-                        inc.delegateName?.trim().toLowerCase() === del.trim().toLowerCase()
-                    )?.incentivesAmount || 0;
-                    const isSelected = activeDelegate === del;
-                    return (
-                      <div
-                        key={del}
-                        className={`p-2.5 rounded-xl border flex items-center justify-between text-xs transition-all ${
-                          isSelected
-                            ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-500/10'
-                            : isDarkMode
-                            ? 'bg-slate-900/60 border-slate-800 text-slate-200'
-                            : 'bg-white border-slate-200 text-slate-800 shadow-sm'
-                        }`}
-                      >
-                        <span className="font-extrabold truncate">{del}</span>
-                        <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                          {formatWithCommas(incVal, true)} <span className="text-[9px] text-slate-400">د.ع</span>
+                    {/* 3-Part Breakdown: Remaining + Expiry Bonus = Total Incentive */}
+                    <div
+                      className={`grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse ${
+                        isDarkMode ? 'divide-slate-800' : 'divide-slate-200'
+                      }`}
+                    >
+                      {/* Part 1: Remaining Incentive */}
+                      <div className="px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-1">
+                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+                          <span>صافي الحوافز المتبقية</span>
+                          {isAdmin && (
+                            <span className="tabular-nums font-bold text-slate-700 dark:text-slate-300">{displayRemainingRate}%</span>
+                          )}
+                        </div>
+                        <div className="text-lg sm:text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                          {formatWithCommas(remainingBase, true)}{' '}
+                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">د.ع</span>
+                        </div>
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                          الجزء الأساسي من الحوافز
                         </span>
                       </div>
-                    );
-                  })}
+
+                      {/* Part 2: Isolated Expiry Bonus */}
+                      <div
+                        className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-1 ${
+                          isDarkMode ? 'bg-amber-950/15' : 'bg-amber-50/45'
+                        }`}
+                      >
+                        <div className="text-[11px] sm:text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                          <span>+ مكافأة الاكسبايرات</span>
+                          {isAdmin && (
+                            <span className="tabular-nums font-bold">{displayExpiryRate}%</span>
+                          )}
+                        </div>
+                        <div className="text-lg sm:text-xl font-extrabold tabular-nums text-amber-700 dark:text-amber-400 leading-tight mt-0.5">
+                          {formatWithCommas(expiryBonus, true)}{' '}
+                          <span className="text-xs font-medium text-amber-700/80 dark:text-amber-300/80">د.ع</span>
+                        </div>
+                        <span className="text-[11px] text-amber-800/75 dark:text-amber-300/75">
+                          مكافأة من الادارة للمندوب لتعويض المنتجات الاكسباير في مساراتك
+                        </span>
+                      </div>
+
+                      {/* Part 3: Combined Total */}
+                      <div
+                        className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col justify-between gap-1 ${
+                          isDarkMode ? 'bg-emerald-950/25' : 'bg-emerald-50/55'
+                        }`}
+                      >
+                        <div className="text-[11px] sm:text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+                          <span>= مبلغ الحوافز الكلي</span>
+                          {isAdmin && (
+                            <span className="tabular-nums font-bold">100%</span>
+                          )}
+                        </div>
+                        <div className="text-xl sm:text-2xl font-extrabold tabular-nums text-emerald-800 dark:text-emerald-300 leading-tight mt-0.5">
+                          {formatWithCommas(total, true)}{' '}
+                          <span className="text-xs font-semibold text-emerald-700/80 dark:text-emerald-300/80">د.ع</span>
+                        </div>
+                        <span className="text-[11px] text-emerald-800/75 dark:text-emerald-300/75">
+                          المتبقي + مكافأة الاكسبايرات
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              /* Admin View (All Delegates / Supervisor) */
+              <div className="p-4 sm:p-5 space-y-3.5">
+                <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                        <Award className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                        <span>إدارة حوافز المندوبين الكلية لحد الآن</span>
+                      </h4>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        · لوحة تحكم الإدارة
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      تُعزل نسبة مكافأة الاكسبايرات تلقائياً من مبلغ كل مندوب وتظهر للمندوبين مجمّعةً مع المتبقي لإظهار المبلغ الكلي.
+                    </p>
+                  </div>
+
+                  {/* Admin Control: Configure Expiry Bonus Percentage */}
+                  <div
+                    className={`flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border shrink-0 ${
+                      isDarkMode ? 'bg-slate-800/70 border-slate-700' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <label
+                      htmlFor="expiry-bonus-percent-input"
+                      className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                    >
+                      نسبة مكافأة الاكسبايرات:
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        id="expiry-bonus-percent-input"
+                        type="number"
+                        min={0}
+                        max={30}
+                        step={0.5}
+                        value={inputExpiryBonusPercent}
+                        onChange={(e) => setInputExpiryBonusPercent(e.target.value)}
+                        className={`w-16 px-2 py-1 rounded-lg border text-center text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                          isDarkMode
+                            ? 'bg-slate-900 border-slate-700 text-white'
+                            : 'bg-white border-slate-300 text-slate-900'
+                        }`}
+                      />
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">%</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveExpiryBonusPercent}
+                      disabled={isSavingExpiryBonusPercent}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      {isSavingExpiryBonusPercent ? 'جارٍ الحفظ...' : 'حفظ النسبة'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`pt-3 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span>أسماء المندوبين والحوافز المسجلة لكل مندوب (الكلي = المتبقي {displayRemainingRate}% + اكسبايرات {displayExpiryRate}%):</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">تظهر هذه التفاصيل في حساب كل مندوب على حدة</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                    {delegateNamesList.map((del) => {
+                      const incVal = delegateIncentives.find(
+                        (inc) =>
+                          normalizeArabic(inc.delegateName || '') === normalizeArabic(del) ||
+                          inc.delegateName?.trim().toLowerCase() === del.trim().toLowerCase()
+                      )?.incentivesAmount || 0;
+                      const { remainingBase, expiryBonus, total } = splitIncentive(incVal);
+                      const isSelected = activeDelegate === del;
+                      return (
+                        <div
+                          key={del}
+                          className={`p-2.5 rounded-xl border transition-colors ${
+                            isSelected
+                              ? 'border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/25'
+                              : isDarkMode
+                              ? 'bg-slate-900/60 border-slate-800 text-slate-200'
+                              : 'bg-slate-50/50 border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold truncate">{del}</span>
+                            <span className="tabular-nums font-extrabold text-emerald-700 dark:text-emerald-400 text-sm whitespace-nowrap">
+                              {formatWithCommas(total, true)} <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">د.ع</span>
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] tabular-nums text-slate-500 dark:text-slate-400">
+                            <span>متبقي: {formatWithCommas(remainingBase, true)}</span>
+                            <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                              اكسبايرات: {formatWithCommas(expiryBonus, true)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        );
+      })()}
 
       {/* Sales Coverage Daily & Monthly Report Section */}
       <SalesCoverageReportSection
