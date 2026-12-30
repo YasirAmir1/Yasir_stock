@@ -70,7 +70,7 @@ export const UnreadBadge: React.FC<{
         if (!readAt) {
           count++; // Unread
         } else if (isNotificationExpiredAfterRead(readAt, now)) {
-          // Hidden after 24 hours from read time
+          // Hidden after 12 hours from seen/read time
         }
       }
       

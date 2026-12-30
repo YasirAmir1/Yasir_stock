@@ -20,6 +20,7 @@ import {
   Package,
   RefreshCw,
   Scale,
+  ZoomIn,
 } from 'lucide-react';
 import {
   collection,
@@ -296,6 +297,8 @@ export const YogurtFridgeRentalSection: React.FC<YogurtFridgeRentalSectionProps>
   // UI Helpers & Modals
   const [showEligibleListModal, setShowEligibleListModal] = useState<boolean>(false);
   const [showYogurtProductsModal, setShowYogurtProductsModal] = useState<boolean>(false);
+  const [showPlanogramModal, setShowPlanogramModal] = useState<boolean>(false);
+  const [planogramImageFailed, setPlanogramImageFailed] = useState<boolean>(false);
   const [yogurtProductFilter, setYogurtProductFilter] = useState<string>('');
   const [eligibleModalFilter, setEligibleModalFilter] = useState<string>('');
   const [eligibleModalShowAllForAdmin, setEligibleModalShowAllForAdmin] = useState<boolean>(false);
@@ -1182,6 +1185,88 @@ export const YogurtFridgeRentalSection: React.FC<YogurtFridgeRentalSectionProps>
           >
             <RefreshCw className={`w-4 h-4 ${isLoadingArchivedSales ? 'animate-spin' : ''}`} />
           </button>
+        </div>
+      </div>
+
+      {/* Fridge Arrangement Guide (Planogram) */}
+      <div
+        className={`rounded-2xl border p-4 sm:p-5 ${
+          isDarkMode ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50/70 border-slate-200'
+        }`}
+        dir="rtl"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          {/* Instructions */}
+          <div className="lg:col-span-7 space-y-3 min-w-0">
+            <div className="space-y-1">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                دليل ترتيب باب الثلاجة المعتمد (شركة كالة · 9 SKUs)
+              </h3>
+              <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                يرجى توجيه صاحب المحل وترتيب منتجات شركة كالة داخل باب الثلاجة المخصص تماماً كما هو موضّح في الصورة المرجعية لضمان ظهور جميع الأصناف بشكل منظم واستيفاء شرط الإيجار الشهري.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-xs text-slate-700 dark:text-slate-300 pt-1 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-start gap-2">
+                <span className="font-black text-cyan-700 dark:text-cyan-400 tabular-nums shrink-0">01.</span>
+                <span><strong className="font-bold text-slate-900 dark:text-white">الرف العلوي:</strong> لبنة كالة بمقاساتها</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="font-black text-cyan-700 dark:text-cyan-400 tabular-nums shrink-0">02.</span>
+                <span><strong className="font-bold text-slate-900 dark:text-white">الرف الثاني:</strong> زبادي سفن ومنتجات النكهات</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="font-black text-cyan-700 dark:text-cyan-400 tabular-nums shrink-0">03.</span>
+                <span><strong className="font-bold text-slate-900 dark:text-white">الرف الثالث:</strong> زبادي فريش (Fresh) والعبوات المتوسطة والصغيرة</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="font-black text-cyan-700 dark:text-cyan-400 tabular-nums shrink-0">04.</span>
+                <span><strong className="font-bold text-slate-900 dark:text-white">الرف السفلي:</strong> السطول والعبوات الكبيرة (سفن وقليل الدسم)</span>
+              </div>
+            </div>
+
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowPlanogramModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+                <span>تكبير صورة الترتيب</span>
+              </button>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                اضغط على الصورة لعرضها بالحجم الكامل
+              </span>
+            </div>
+          </div>
+
+          {/* Reference Image */}
+          <div className="lg:col-span-5">
+            {planogramImageFailed ? (
+              <div className="w-full min-h-[220px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex flex-col items-center justify-center gap-2 p-6 text-center">
+                <Snowflake className="w-8 h-8 text-cyan-600 dark:text-cyan-400" />
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  صورة ترتيب باب الثلاجة المعتمد (شركة كالة — 9 SKUs)
+                </p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowPlanogramModal(true)}
+                className="group relative block w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-2 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+                title="اضغط لتكبير صورة ترتيب الثلاجة"
+              >
+                <img
+                  src="/assets/aistudio/image_6738a257.png"
+                  alt="دليل ترتيب باب ثلاجة ألبان شركة كالة المعتمد (9 SKUs)"
+                  referrerPolicy="no-referrer"
+                  onError={() => setPlanogramImageFailed(true)}
+                  className="w-full max-h-[300px] sm:max-h-[340px] object-contain mx-auto transition-transform duration-200 group-hover:scale-[1.02]"
+                />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -2470,6 +2555,52 @@ export const YogurtFridgeRentalSection: React.FC<YogurtFridgeRentalSectionProps>
               >
                 {isSavingReject ? 'جاري التنفيذ...' : 'تأكيد الرفض / الإلغاء'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Size Fridge Planogram Modal */}
+      {showPlanogramModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => setShowPlanogramModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="صورة ترتيب باب ثلاجة شركة كالة بالحجم الكامل"
+        >
+          <div
+            className={`relative w-full max-w-2xl max-h-[92vh] rounded-2xl border overflow-hidden flex flex-col ${
+              isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+            dir="rtl"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-black truncate">
+                  الترتيب المعتمد لباب ثلاجة شركة كالة (9 SKUs)
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  التزم بهذا الترتيب عند عرض منتجات اللبن في الثلاجة المؤجرة
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlanogramModal(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-label="إغلاق"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-3 sm:p-4 bg-white overflow-auto flex items-center justify-center">
+              <img
+                src="/assets/aistudio/image_6738a257.png"
+                alt="الترتيب المعتمد لباب ثلاجة شركة كالة (9 SKUs)"
+                referrerPolicy="no-referrer"
+                className="max-h-[76vh] w-auto max-w-full object-contain mx-auto"
+              />
             </div>
           </div>
         </div>

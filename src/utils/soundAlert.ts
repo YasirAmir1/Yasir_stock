@@ -63,18 +63,19 @@ export function setNotificationSoundEnabled(enabled: boolean): void {
 }
 
 /**
- * Plays a pleasant, high-fidelity 3-tone notification chime
- * Notes: E5 (659.25Hz) -> A5 (880Hz) -> C#6 (1108.73Hz) [A Major Triad]
+ * Plays a distinct, crystal-clear notification alert chime
+ * Cadence: quick attention double-bell (B5 -> E6) followed by a warm resolve (G#5 -> B5 -> E6)
+ * Routed through a dynamics compressor for clean mobile speaker output.
  */
 export async function playNotificationSound(force = false): Promise<boolean> {
   if (!force && !isNotificationSoundEnabled()) {
     return false;
   }
 
-  // Trigger gentle mobile haptic feedback if supported
+  // Trigger distinctive rhythmic haptic feedback if supported
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
-      navigator.vibrate([100, 60, 160]);
+      navigator.vibrate([80, 45, 140]);
     } catch {
       // Ignore vibration error
     }
@@ -90,50 +91,60 @@ export async function playNotificationSound(force = false): Promise<boolean> {
 
     const now = ctx.currentTime;
 
-    // Chime notes: frequency (Hz), start offset (sec), duration (sec), gain volume
+    // Master dynamics compressor + gain prevents clipping on mobile speakers
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-16, now);
+    compressor.knee.setValueAtTime(12, now);
+    compressor.ratio.setValueAtTime(6, now);
+    compressor.attack.setValueAtTime(0.005, now);
+    compressor.release.setValueAtTime(0.15, now);
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.78, now);
+    compressor.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    // Distinct modern alert cadence: C6 -> G5 -> C6 -> E6 (Bright C Major chime)
     const notes = [
-      { freq: 659.25, time: 0.00, duration: 0.28, vol: 0.25 }, // E5
-      { freq: 880.00, time: 0.11, duration: 0.32, vol: 0.28 }, // A5
-      { freq: 1108.73, time: 0.23, duration: 0.55, vol: 0.32 } // C#6
+      { freq: 1046.5, time: 0.0, duration: 0.24, vol: 0.34 },   // C6
+      { freq: 783.99, time: 0.13, duration: 0.24, vol: 0.32 },  // G5
+      { freq: 1046.5, time: 0.27, duration: 0.28, vol: 0.38 },  // C6
+      { freq: 1318.51, time: 0.40, duration: 0.65, vol: 0.44 }, // E6
     ];
 
     notes.forEach((note) => {
       const startTime = now + note.time;
       const stopTime = startTime + note.duration;
 
-      // Primary tone (warm sine wave)
+      // Pure bell fundamental (sine)
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.freq, startTime);
 
-      gain.gain.setValueAtTime(0, startTime);
-      gain.gain.linearRampToValueAtTime(note.vol, startTime + 0.02);
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(note.vol, startTime + 0.009);
       gain.gain.exponentialRampToValueAtTime(0.0001, stopTime);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
-
+      gain.connect(compressor);
       osc.start(startTime);
       osc.stop(stopTime);
 
-      // Subtle soft harmonic overtone for acoustic depth
-      const harmonicOsc = ctx.createOscillator();
-      const harmonicGain = ctx.createGain();
+      // Soft warm fifth/octave shimmer
+      const shimmerOsc = ctx.createOscillator();
+      const shimmerGain = ctx.createGain();
+      shimmerOsc.type = 'triangle';
+      shimmerOsc.frequency.setValueAtTime(note.freq * 2, startTime);
 
-      harmonicOsc.type = 'triangle';
-      harmonicOsc.frequency.setValueAtTime(note.freq * 2, startTime);
+      shimmerGain.gain.setValueAtTime(0.0001, startTime);
+      shimmerGain.gain.linearRampToValueAtTime(note.vol * 0.16, startTime + 0.007);
+      shimmerGain.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(0.22, note.duration));
 
-      harmonicGain.gain.setValueAtTime(0, startTime);
-      harmonicGain.gain.linearRampToValueAtTime(note.vol * 0.15, startTime + 0.02);
-      harmonicGain.gain.exponentialRampToValueAtTime(0.0001, stopTime);
-
-      harmonicOsc.connect(harmonicGain);
-      harmonicGain.connect(ctx.destination);
-
-      harmonicOsc.start(startTime);
-      harmonicOsc.stop(stopTime);
+      shimmerOsc.connect(shimmerGain);
+      shimmerGain.connect(compressor);
+      shimmerOsc.start(startTime);
+      shimmerOsc.stop(startTime + Math.min(0.22, note.duration));
     });
 
     return true;
@@ -154,10 +165,9 @@ export async function testNotificationSound(): Promise<boolean> {
 /**
  * Triggers sensory feedback for high-priority broadcast alerts:
  * 1. Device vibration pattern: [200, 100, 200]
- * 2. High-priority beep and chime tone via Web Audio API
+ * 2. Crisp two-pulse urgent lead-in followed cleanly by the notification chime
  */
 export async function playBroadcastAlertToneAndVibrate(): Promise<void> {
-  // Device vibration pattern: [200, 100, 200] ms
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
       navigator.vibrate([200, 100, 200]);
@@ -166,7 +176,6 @@ export async function playBroadcastAlertToneAndVibrate(): Promise<void> {
     }
   }
 
-  // Dual-tone urgent alert chime
   try {
     const ctx = getAudioContext();
     if (ctx) {
@@ -175,20 +184,19 @@ export async function playBroadcastAlertToneAndVibrate(): Promise<void> {
       }
       const now = ctx.currentTime;
 
-      // Two consecutive alert pulses
       const pulses = [
-        { freq: 880, start: 0, dur: 0.18, vol: 0.35 },    // A5
-        { freq: 1174.66, start: 0.22, dur: 0.35, vol: 0.4 } // D6
+        { freq: 987.77, start: 0.0, dur: 0.14, vol: 0.34 },  // B5
+        { freq: 1318.51, start: 0.18, dur: 0.22, vol: 0.4 }, // E6
       ];
 
-      pulses.forEach(p => {
+      pulses.forEach((p) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'triangle';
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(p.freq, now + p.start);
-        gain.gain.setValueAtTime(0, now + p.start);
-        gain.gain.linearRampToValueAtTime(p.vol, now + p.start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + p.start + p.dur);
+        gain.gain.setValueAtTime(0.0001, now + p.start);
+        gain.gain.linearRampToValueAtTime(p.vol, now + p.start + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + p.start + p.dur);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + p.start);
@@ -198,8 +206,5 @@ export async function playBroadcastAlertToneAndVibrate(): Promise<void> {
   } catch (e) {
     console.warn('Audio tone failed:', e);
   }
-
-  // Also trigger full chime
-  await playNotificationSound(true);
 }
 

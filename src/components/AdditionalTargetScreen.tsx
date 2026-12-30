@@ -2114,8 +2114,8 @@ export const AdditionalTargetScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* 1.1 Supabase Storage Buckets Verification Banner (Strict Admin Only) */}
-        {isStrictAdmin && (
+        {/* 1.1 Supabase Storage Buckets Verification Banner (Hidden per user request) */}
+        {false && (
         <div
           className={`p-3.5 sm:p-4 rounded-2xl border shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 ${
             isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-slate-50 border-slate-200'

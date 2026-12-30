@@ -1332,43 +1332,115 @@ const MainAppContent: React.FC = () => {
 
       {/* Logout Confirmation Modal */}
       {showLogoutModal && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-200" 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-150"
           onClick={() => setShowLogoutModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-modal-title"
         >
-          <div 
-            className={`p-6 rounded-3xl shadow-2xl w-full max-w-sm border text-right space-y-4 ring-1 ring-black/10 dark:ring-white/10 animate-in zoom-in-95 duration-200 ${
-              isDarkMode 
-                ? 'bg-slate-900/95 backdrop-blur-sm border-slate-700 text-white' 
-                : 'bg-white/95 backdrop-blur-sm border-slate-200 text-slate-900'
-            }`} 
-            onClick={e => e.stopPropagation()}
+          <div
+            dir="rtl"
+            className={`relative w-full max-w-[360px] rounded-2xl border shadow-xl overflow-hidden animate-in zoom-in-95 duration-150 ${
+              isDarkMode
+                ? 'bg-slate-900 border-slate-800 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+            onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 rounded-2xl">
+            {/* Top-left dismiss button (RTL) */}
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(false)}
+              aria-label="إغلاق"
+              className="absolute top-3.5 left-3.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Body */}
+            <div className="px-6 pt-7 pb-5 text-center space-y-4">
+              <div
+                className={`w-14 h-14 mx-auto rounded-2xl border flex items-center justify-center ${
+                  isDarkMode
+                    ? 'bg-rose-950/50 border-rose-900/60 text-rose-400'
+                    : 'bg-rose-50 border-rose-100 text-rose-600'
+                }`}
+              >
                 <LogOut className="w-6 h-6" />
               </div>
-              <div>
-                <h3 className="font-black text-base">تأكيد تسجيل الخروج</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">هل أنت متأكد أنك تريد تسجيل الخروج؟</p>
+
+              <div className="space-y-1.5">
+                <h3
+                  id="logout-modal-title"
+                  className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white"
+                >
+                  تأكيد تسجيل الخروج
+                </h3>
+                <p className="text-xs sm:text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  هل أنت متأكد من رغبتك في تسجيل الخروج والعودة إلى شاشة الدخول؟
+                </p>
               </div>
+
+              {currentUser?.name && (
+                <div
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-right ${
+                    isDarkMode
+                      ? 'bg-slate-800/50 border-slate-800'
+                      : 'bg-slate-50 border-slate-200/80'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        isDarkMode ? 'bg-slate-800 text-slate-300' : 'bg-white border border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <User className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {currentUser.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {currentUser.roleName || (currentUser.isAdmin ? 'حساب الإدارة' : 'حساب مندوب مبيعات')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="flex gap-2 pt-2">
+
+            {/* Footer Actions */}
+            <div
+              className={`px-5 py-3.5 border-t grid grid-cols-2 gap-2.5 ${
+                isDarkMode
+                  ? 'bg-slate-950/40 border-slate-800'
+                  : 'bg-slate-50/70 border-slate-200'
+              }`}
+            >
               <button
+                type="button"
                 onClick={() => setShowLogoutModal(false)}
-                className={`flex-1 py-2.5 rounded-xl font-bold text-xs border transition-colors ${isDarkMode ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
+                className={`min-h-[42px] px-4 rounded-xl text-xs sm:text-[13px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                  isDarkMode
+                    ? 'bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
               >
-                إلغاء
+                البقاء في الحساب
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setShowLogoutModal(false);
                   setActiveTab('entry');
                   logout();
                 }}
-                className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs rounded-xl shadow-md transition-all"
+                className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs sm:text-[13px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                تأكيد الخروج
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>تأكيد الخروج</span>
               </button>
             </div>
           </div>

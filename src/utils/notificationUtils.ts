@@ -50,10 +50,10 @@ export const isNotificationForDelegate = (
   return false;
 };
 
-/** Duration after a delegate clicks/reads a notification before it auto-hides (24 hours). */
-export const NOTIFICATION_HIDE_AFTER_READ_MS = 24 * 60 * 60 * 1000;
+/** Duration after a delegate views/reads a notification before it auto-hides (12 hours). */
+export const NOTIFICATION_HIDE_AFTER_READ_MS = 12 * 60 * 60 * 1000;
 
-/** Returns true when a notification was read and 24+ hours have elapsed since readAt. */
+/** Returns true when a notification was seen/read and 12+ hours have elapsed since readAt. */
 export const isNotificationExpiredAfterRead = (
   readAt?: number | null,
   now: number = Date.now()
