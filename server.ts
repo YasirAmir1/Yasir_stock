@@ -24,6 +24,14 @@ import {
   Firestore as ServerFirestore,
 } from "firebase/firestore";
 import { createServer as createViteServer } from "vite";
+import {
+  createFirestoreInvoiceLocationStore,
+  handleGetAdminInvoiceLocationHistory,
+  handleGetAdminInvoiceLocationSettings,
+  handleInvoiceLocationCheckIn,
+  handleSaveAdminInvoiceLocationSettings,
+  InvoiceLocationStore,
+} from "./src/server/invoiceLocationHandlers";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -1425,6 +1433,126 @@ app.post("/api/push/send", requireCsrf, async (req: Request, res: Response) => {
       success: false,
       error: "حدث خطأ أثناء إرسال إشعارات الهاتف.",
     });
+  }
+});
+
+// --- Background Invoice Location Check-In & Admin-Only Exclusion/History Routes ---
+let invoiceLocationStoreInstance: InvoiceLocationStore | null = null;
+const getInvoiceLocationStore = (): InvoiceLocationStore | null => {
+  if (invoiceLocationStoreInstance) return invoiceLocationStoreInstance;
+  if (!isSessionSecretConfigured()) return null;
+  const db = getPushDb();
+  if (!db) return null;
+  invoiceLocationStoreInstance = createFirestoreInvoiceLocationStore(db, SESSION_SECRET);
+  return invoiceLocationStoreInstance;
+};
+
+app.post("/api/shop-locations/invoice-checkin", requireCsrf, async (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({ ok: false, error: "Session secret not configured" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session) {
+    return res.status(401).json({ ok: false, error: "Authentication required" });
+  }
+  const store = getInvoiceLocationStore();
+  if (!store) {
+    return res.status(503).json({ ok: false, error: "Database unavailable" });
+  }
+  try {
+    const result = await handleInvoiceLocationCheckIn({
+      session,
+      body: req.body as Record<string, unknown>,
+      store,
+    });
+    return res.status(result.status).json(result.body);
+  } catch (err) {
+    logServerSecurityEvent("invoice_location_checkin_error", {
+      message: isProduction ? "checkin_failed" : String((err as Error)?.message || "checkin_failed"),
+    });
+    return res.status(500).json({ ok: false });
+  }
+});
+
+app.get("/api/admin/invoice-location-settings", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({ success: false, error: "SESSION_SECRET is not configured" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session || !session.isAdmin) {
+    return res.status(403).json({ success: false, error: "Admin access required" });
+  }
+  const store = getInvoiceLocationStore();
+  if (!store) {
+    return res.status(503).json({ success: false, error: "Database unavailable" });
+  }
+  try {
+    const result = await handleGetAdminInvoiceLocationSettings({ session, store });
+    return res.status(result.status).json(result.body);
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to load settings" });
+  }
+});
+
+app.post("/api/admin/invoice-location-settings", requireCsrf, async (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({ success: false, error: "SESSION_SECRET is not configured" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session || !session.isAdmin) {
+    return res.status(403).json({ success: false, error: "Admin access required" });
+  }
+  const store = getInvoiceLocationStore();
+  if (!store) {
+    return res.status(503).json({ success: false, error: "Database unavailable" });
+  }
+  try {
+    const result = await handleSaveAdminInvoiceLocationSettings({
+      session,
+      body: req.body as Record<string, unknown>,
+      store,
+    });
+    if (result.status === 200) {
+      const count = Array.isArray(result.body.excludedReps) ? result.body.excludedReps.length : 0;
+      logServerSecurityEvent("invoice_location_exclusions_updated", {
+        ip: req.ip || "unknown",
+        actor: session.username.toLowerCase(),
+        excludedCount: count,
+      });
+    }
+    return res.status(result.status).json(result.body);
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to save settings" });
+  }
+});
+
+app.get("/api/admin/invoice-location-history", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({ success: false, error: "SESSION_SECRET is not configured" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session || !session.isAdmin) {
+    return res.status(403).json({ success: false, error: "Admin access required" });
+  }
+  const store = getInvoiceLocationStore();
+  if (!store) {
+    return res.status(503).json({ success: false, error: "Database unavailable" });
+  }
+  try {
+    const result = await handleGetAdminInvoiceLocationHistory({
+      session,
+      limitRaw: req.query?.limit,
+      store,
+    });
+    return res.status(result.status).json(result.body);
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to load history" });
   }
 });
 

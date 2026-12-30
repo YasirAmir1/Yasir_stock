@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { useSales, DEFAULT_CATEGORIES_LIST, getFixedDelegatePhone } from '../context/SalesContext';
-import { SalesEntry, ShopLocationRecord } from '../types';
+import {
+  InvoiceLocationExclusionEntry,
+  InvoiceLocationHistoryRecord,
+  SalesEntry,
+  ShopLocationRecord,
+} from '../types';
 import { db } from '../lib/firebase';
 import { collection, writeBatch, doc, getDocs, setDoc, query, deleteDoc, where } from 'firebase/firestore';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, safeOnSnapshot } from '../lib/firestoreUtils';
@@ -10,6 +15,8 @@ import { PullToRefresh } from './PullToRefresh';
 import { CollapsibleCard } from './admin/CollapsibleCard';
 import { AdminSavedLocationsMap, CustomerSalesSummary } from './admin/AdminSavedLocationsMap';
 import { formatShopLocationString } from '../lib/fleetTrackingService';
+import { isFieldRepAccount, isRepExcludedFromAutoLocation } from '../lib/invoiceLocationCheckin';
+import { csrfHeaders } from '../utils/csrf';
 import { showConfirm } from '../utils/dialogService';
 import { formatEnglishDateTime } from '../utils/dateUtils';
 import { logSecurityEvent } from '../utils/auditLog';
@@ -185,6 +192,15 @@ export const AdminScreen: React.FC = () => {
   const [showSavedLocationsMap, setShowSavedLocationsMap] = useState<boolean>(false);
   const [isExportingSalesAndLocations, setIsExportingSalesAndLocations] = useState<boolean>(false);
   const [exportSalesLocStatus, setExportSalesLocStatus] = useState<string | null>(null);
+
+  // --- Admin-Only Invoice Auto-Location Exclusions & History ---
+  const [excludedAutoLocReps, setExcludedAutoLocReps] = useState<InvoiceLocationExclusionEntry[]>([]);
+  const [isLoadingAutoLocSettings, setIsLoadingAutoLocSettings] = useState<boolean>(false);
+  const [isSavingAutoLocSettings, setIsSavingAutoLocSettings] = useState<boolean>(false);
+  const [autoLocSettingsMsg, setAutoLocSettingsMsg] = useState<string | null>(null);
+  const [showAutoLocExclusions, setShowAutoLocExclusions] = useState<boolean>(false);
+  const [invoiceLocationHistory, setInvoiceLocationHistory] = useState<InvoiceLocationHistoryRecord[]>([]);
+  const [isLoadingLocationHistory, setIsLoadingLocationHistory] = useState<boolean>(false);
 
   useEffect(() => {
     if (isGlobalQuotaExceeded()) return;
@@ -673,6 +689,128 @@ export const AdminScreen: React.FC = () => {
     };
   }, [currentUser?.isAdmin, currentUser?.username]);
 
+  const fetchInvoiceLocationHistory = async () => {
+    if (!isAuthenticated || !currentUser?.isAdmin) return;
+    setIsLoadingLocationHistory(true);
+    try {
+      const res = await fetch('/api/admin/invoice-location-history?limit=250', {
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.records)) {
+        setInvoiceLocationHistory(data.records);
+      }
+    } catch {
+      // Ignore fetch errors silently
+    } finally {
+      setIsLoadingLocationHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser?.isAdmin) {
+      setExcludedAutoLocReps([]);
+      setInvoiceLocationHistory([]);
+      return;
+    }
+    let active = true;
+    const loadAdminLocationSettings = async () => {
+      setIsLoadingAutoLocSettings(true);
+      try {
+        const res = await fetch('/api/admin/invoice-location-settings', {
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.success && Array.isArray(data.excludedReps)) {
+          setExcludedAutoLocReps(data.excludedReps);
+        }
+      } catch {
+        // Ignore load errors
+      } finally {
+        if (active) setIsLoadingAutoLocSettings(false);
+      }
+    };
+    void loadAdminLocationSettings();
+    void fetchInvoiceLocationHistory();
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, currentUser?.isAdmin]);
+
+  const fieldRepAccountsForExclusion = useMemo(() => {
+    const items: Array<{ delegateName: string; username?: string; delegateCode?: string }> = [];
+    const seenNames = new Set<string>();
+    delegateAccounts.forEach((acc) => {
+      if (!isFieldRepAccount(acc)) return;
+      const name = String(acc.delegateName || '').trim();
+      if (!name) return;
+      seenNames.add(name.toLowerCase());
+      items.push({
+        delegateName: name,
+        username: acc.username,
+        delegateCode: acc.delegateCode,
+      });
+    });
+    delegatesList.forEach((delName) => {
+      const name = String(delName || '').trim();
+      if (!name || seenNames.has(name.toLowerCase())) return;
+      if (!isFieldRepAccount({ name, role: 'delegate', isAdmin: false })) return;
+      seenNames.add(name.toLowerCase());
+      items.push({ delegateName: name });
+    });
+    return items.sort((a, b) => a.delegateName.localeCompare(b.delegateName, 'ar'));
+  }, [delegateAccounts, delegatesList]);
+
+  const handleToggleRepAutoLocExclusion = async (rep: {
+    delegateName: string;
+    username?: string;
+    delegateCode?: string;
+  }) => {
+    if (!isAuthenticated || !currentUser?.isAdmin || isSavingAutoLocSettings) return;
+    const currentlyExcluded = isRepExcludedFromAutoLocation(rep, excludedAutoLocReps);
+    const nextList: InvoiceLocationExclusionEntry[] = currentlyExcluded
+      ? excludedAutoLocReps.filter((entry) => !isRepExcludedFromAutoLocation(rep, [entry]))
+      : [
+          ...excludedAutoLocReps,
+          {
+            delegateName: rep.delegateName,
+            username: rep.username,
+            delegateCode: rep.delegateCode,
+            excludedAt: new Date().toISOString(),
+            excludedBy: currentUser?.name || currentUser?.username || 'الأدمن',
+          },
+        ];
+
+    setExcludedAutoLocReps(nextList);
+    setIsSavingAutoLocSettings(true);
+    setAutoLocSettingsMsg(null);
+    try {
+      const headers = await csrfHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/invoice-location-settings', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ excludedReps: nextList }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setAutoLocSettingsMsg(data?.error || 'تعذر حفظ إعداد استثناء المندوب.');
+        return;
+      }
+      if (Array.isArray(data.excludedReps)) {
+        setExcludedAutoLocReps(data.excludedReps);
+      }
+      setAutoLocSettingsMsg('تم تحديث قائمة الاستثناء بنجاح');
+      window.setTimeout(() => setAutoLocSettingsMsg(null), 2200);
+    } catch {
+      setAutoLocSettingsMsg('تعذر الاتصال بالخادم لحفظ الإعداد.');
+    } finally {
+      setIsSavingAutoLocSettings(false);
+    }
+  };
+
 
 
   const getDelegateTotalTarget = (delName: string) => {
@@ -1057,11 +1195,87 @@ export const AdminScreen: React.FC = () => {
           </div>
         )}
 
+        {/* Admin-Only Per-Rep Auto Location Update Exclusion Settings */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <div className="text-xs font-black text-slate-900 dark:text-teal-200 flex items-center gap-2">
+                <Shield className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span>إعدادات التحديث التلقائي لمواقع المحلات عند الفواتير (استثناء من تحديث الموقع تلقائياً)</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                فعّل خيار «استثناء من تحديث الموقع تلقائياً» للمندوبين الذين يدخلون الفواتير عن بُعد لمنع التقاط أو تحديث مواقع المحلات من أجهزتهم.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAutoLocExclusions((prev) => !prev)}
+              className="px-3 py-1.5 rounded-xl border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 text-teal-800 dark:text-teal-300 text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>المستثنون حالياً: {excludedAutoLocReps.length}</span>
+              {showAutoLocExclusions ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          {showAutoLocExclusions && (
+            <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+              {autoLocSettingsMsg && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold text-center">
+                  {autoLocSettingsMsg}
+                </div>
+              )}
+
+              {isLoadingAutoLocSettings ? (
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400 text-center py-2">
+                  جاري تحميل قائمة الاستثناءات...
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {fieldRepAccountsForExclusion.map((rep) => {
+                    const isExcluded = isRepExcludedFromAutoLocation(rep, excludedAutoLocReps);
+                    return (
+                      <label
+                        key={`${rep.username || ''}_${rep.delegateName}`}
+                        className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                          isExcluded
+                            ? 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-black text-slate-900 dark:text-white truncate">
+                            {rep.delegateName}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">
+                            استثناء من تحديث الموقع تلقائياً
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={isExcluded}
+                          disabled={isSavingAutoLocSettings}
+                          onChange={() => void handleToggleRepAutoLocExclusion(rep)}
+                          aria-label={`استثناء من تحديث الموقع تلقائياً - ${rep.delegateName}`}
+                          className="w-4 h-4 accent-amber-600 shrink-0 cursor-pointer"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         {showSavedLocationsMap && (
           <AdminSavedLocationsMap
             locations={savedShopLocations}
             salesStatsByCustomer={salesStatsByCustomer}
             isDarkMode={isDarkMode}
+            captureHistory={invoiceLocationHistory}
+            onRefreshCaptureHistory={() => void fetchInvoiceLocationHistory()}
+            isLoadingCaptureHistory={isLoadingLocationHistory}
           />
         )}
       </div>

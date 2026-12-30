@@ -18,6 +18,7 @@ import {
 } from '../utils/closingSchedule';
 import { PullToRefresh } from './PullToRefresh';
 import { markCustomerVisitedToday } from '../lib/fleetTrackingService';
+import { startSilentInvoiceLocationCapture } from '../lib/invoiceLocationCheckin';
 import logoImg from '../assets/images/logo.png';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas-pro';
@@ -1777,6 +1778,7 @@ export const EntryScreen: React.FC = () => {
       }
     });
 
+    const commitSilentLocationCheckIn = startSilentInvoiceLocationCapture(currentUser);
     const result = await processOrder(itemsToSave);
     if (!result.success) {
       setErrorMessage(
@@ -1785,6 +1787,14 @@ export const EntryScreen: React.FC = () => {
       );
       return;
     }
+
+    commitSilentLocationCheckIn({
+      customerCode: String(customerCode || '').trim(),
+      customerName: trimmedCustomerName,
+      customerAddress: String(customerAddress || '').trim(),
+      customerType: invoicePriceMode === 'wholesale' ? 'جملة' : 'مفرد',
+      invoiceId: String(invoiceId),
+    });
 
     setErrorMessage(null);
 

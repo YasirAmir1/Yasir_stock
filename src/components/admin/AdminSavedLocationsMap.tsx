@@ -5,7 +5,8 @@ import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { cleanFirestoreData } from '../../lib/firestoreUtils';
 import { formatShopLocationString, isShortOrExternalMapsUrl, parseShopLocationString, resolveShopLocationInput, saveCustomerCoordinates } from '../../lib/fleetTrackingService';
-import { RouteItem, ShopLocationRecord } from '../../types';
+import { cleanNormalizedShopCode, normalizeRepMatchKey } from '../../lib/invoiceLocationCheckin';
+import { InvoiceLocationHistoryRecord, RouteItem, ShopLocationRecord } from '../../types';
 import { formatWithCommas } from '../../utils/numberUtils';
 import { formatEnglishDateTime } from '../../utils/dateUtils';
 import {
@@ -23,6 +24,8 @@ import {
   Loader2,
   Copy,
   Check,
+  History,
+  Receipt,
 } from 'lucide-react';
 
 export interface CustomerSalesSummary {
@@ -36,6 +39,9 @@ interface AdminSavedLocationsMapProps {
   locations: ShopLocationRecord[];
   salesStatsByCustomer: Map<string, CustomerSalesSummary>;
   isDarkMode?: boolean;
+  captureHistory?: InvoiceLocationHistoryRecord[];
+  onRefreshCaptureHistory?: () => void;
+  isLoadingCaptureHistory?: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [34.69, 43.90]; // Saladin Governorate
@@ -83,6 +89,9 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
   locations,
   salesStatsByCustomer,
   isDarkMode = false,
+  captureHistory = [],
+  onRefreshCaptureHistory,
+  isLoadingCaptureHistory = false,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -271,6 +280,64 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
     return undefined;
   };
 
+  const captureHistoryByShop = useMemo(() => {
+    const byDocId = new Map<string, InvoiceLocationHistoryRecord[]>();
+    const byCode = new Map<string, InvoiceLocationHistoryRecord[]>();
+    const byName = new Map<string, InvoiceLocationHistoryRecord[]>();
+
+    const pushTo = (map: Map<string, InvoiceLocationHistoryRecord[]>, key: string, rec: InvoiceLocationHistoryRecord) => {
+      if (!key) return;
+      const list = map.get(key) || [];
+      if (!list.some((item) => item.id === rec.id)) {
+        list.push(rec);
+        map.set(key, list);
+      }
+    };
+
+    captureHistory.forEach((rec) => {
+      pushTo(byDocId, rec.shopLocationDocId, rec);
+      const codeKey = cleanNormalizedShopCode(rec.customerCode).toLowerCase();
+      if (codeKey) pushTo(byCode, codeKey, rec);
+      const nameKey = normalizeRepMatchKey(rec.customerName);
+      if (nameKey) pushTo(byName, nameKey, rec);
+    });
+
+    return { byDocId, byCode, byName };
+  }, [captureHistory]);
+
+  const getCapturesForLocation = (loc: ShopLocationRecord): InvoiceLocationHistoryRecord[] => {
+    const byId = captureHistoryByShop.byDocId.get(loc.id);
+    if (byId && byId.length > 0) return byId;
+    const codeKey = cleanNormalizedShopCode(loc.customerCode).toLowerCase();
+    if (codeKey) {
+      const byCode = captureHistoryByShop.byCode.get(codeKey);
+      if (byCode && byCode.length > 0) return byCode;
+    }
+    const nameKey = normalizeRepMatchKey(loc.customerName);
+    if (nameKey) {
+      return captureHistoryByShop.byName.get(nameKey) || [];
+    }
+    return [];
+  };
+
+  const filteredCaptureHistory = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const delFilterNorm = normalizeRepMatchKey(selectedDelegateFilter);
+    return captureHistory.filter((rec) => {
+      if (selectedDelegateFilter !== 'الكل') {
+        const repNorm = normalizeRepMatchKey(rec.repName);
+        if (repNorm !== delFilterNorm) return false;
+      }
+      if (!q) return true;
+      return (
+        (rec.customerName || '').toLowerCase().includes(q) ||
+        (rec.customerCode || '').toLowerCase().includes(q) ||
+        (rec.repName || '').toLowerCase().includes(q) ||
+        (rec.invoiceId || '').toLowerCase().includes(q)
+      );
+    });
+  }, [captureHistory, selectedDelegateFilter, searchTerm]);
+
   // Initialize Leaflet map instance
   useEffect(() => {
     const container = mapContainerRef.current;
@@ -366,6 +433,18 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
       popupNode.dir = 'rtl';
       popupNode.style.cssText =
         "font-family:'Cairo',sans-serif;min-width:230px;max-width:290px;text-align:right;line-height:1.55;";
+      const shopCaptures = getCapturesForLocation(loc);
+      const latestCapture = shopCaptures[0];
+      const latestCaptureHtml = latestCapture
+        ? `<div style="margin-top:7px;padding:6px 8px;border-radius:8px;background:#f0fdfa;border:1px solid #99f6e4;font-size:10.5px;color:#134e4a;">
+            <div style="font-weight:900;color:#0f766e;margin-bottom:2px;">التقاط الموقع عند الفاتورة (${shopCaptures.length}):</div>
+            <div>المندوب: <strong>${escapeHtml(latestCapture.repName)}</strong></div>
+            <div>الفاتورة: <span dir="ltr" style="font-family:monospace;">${escapeHtml(latestCapture.invoiceId)}</span></div>
+            <div>الدقة: <strong>${latestCapture.accuracyMeters !== null ? `±${escapeHtml(String(Math.round(latestCapture.accuracyMeters)))}م` : 'غير متوفرة'}</strong> • ${latestCapture.applied ? '<span style="color:#047857;font-weight:800;">تم التحديث</span>' : '<span style="color:#b45309;font-weight:800;">أُبقي السابق (دقة &ge; 100م)</span>'}</div>
+            <div>الوقت: <span dir="ltr">${escapeHtml(formatEnglishDateTime(latestCapture.isoTime, '-', false))}</span></div>
+          </div>`
+        : '';
+
       popupNode.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;">
           <strong style="font-size:13px;color:#0f172a;font-weight:900;">${escapeHtml(loc.customerName || 'محل')}</strong>
@@ -381,6 +460,7 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
           <div><strong>تاريخ الحفظ:</strong> <span dir="ltr">${escapeHtml(savedDateDisplay)}</span></div>
           <div><strong>الإحداثيات:</strong> <span dir="ltr" style="font-family:monospace;font-weight:700;">${escapeHtml(coordsStr)}</span>${loc.accuracyMeters ? ` (±${escapeHtml(String(loc.accuracyMeters))}م)` : ''}</div>
         </div>
+        ${latestCaptureHtml}
         ${
           stats
             ? `<div style="margin-top:7px;padding:6px 8px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:11px;color:#1e293b;">
@@ -429,7 +509,7 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
         fitAllFilteredPins();
       }, 150);
     }
-  }, [filteredLocations, selectedLocationId, salesStatsByCustomer]);
+  }, [filteredLocations, selectedLocationId, salesStatsByCustomer, captureHistoryByShop]);
 
   // Re-fit when delegate filter changes cleanly
   useEffect(() => {
@@ -626,6 +706,31 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
                         المبيعات: {stats.invoicesCount} فاتورة ({formatWithCommas(parseFloat(stats.totalWeightKg.toFixed(1)), true)} كجم)
                       </div>
                     )}
+
+                    {(() => {
+                      const shopCaptures = getCapturesForLocation(loc);
+                      const latest = shopCaptures[0];
+                      if (!latest) return null;
+                      return (
+                        <div className="text-[10px] rounded-lg px-2 py-1 bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800/60 text-teal-900 dark:text-teal-200 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1 font-black">
+                            <span className="inline-flex items-center gap-1">
+                              <Receipt className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+                              <span>فاتورة #{latest.invoiceId}</span>
+                            </span>
+                            <span dir="ltr" className="font-mono text-[9.5px]">
+                              {latest.accuracyMeters !== null ? `±${Math.round(latest.accuracyMeters)}m` : '-'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[9.5px] text-slate-600 dark:text-slate-300 font-bold">
+                            <span className="truncate">{latest.repName}</span>
+                            <span dir="ltr" className="shrink-0">
+                              {formatEnglishDateTime(latest.isoTime, '-', false)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800 text-[10.5px]">
@@ -666,6 +771,104 @@ export const AdminSavedLocationsMap: React.FC<AdminSavedLocationsMapProps> = ({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Admin-Only Invoice Check-In Location Capture History */}
+      {(captureHistory.length > 0 || onRefreshCaptureHistory) && (
+        <div
+          className={`rounded-2xl border p-3 space-y-2.5 ${
+            isDarkMode
+              ? 'bg-slate-950/60 border-slate-800 text-slate-100'
+              : 'bg-slate-50/90 border-slate-200 text-slate-800'
+          }`}
+        >
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-black text-teal-800 dark:text-teal-300">
+              <History className="w-4 h-4 shrink-0" />
+              <span>سجل التقاط مواقع الفواتير التلقائي (للأدمن فقط):</span>
+              <span className="px-2 py-0.5 rounded-lg bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[10px]">
+                {filteredCaptureHistory.length}
+              </span>
+            </div>
+
+            {onRefreshCaptureHistory && (
+              <button
+                type="button"
+                onClick={onRefreshCaptureHistory}
+                disabled={isLoadingCaptureHistory}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-60 text-white text-[10.5px] font-black cursor-pointer"
+              >
+                <RefreshCw className={`w-3 h-3 ${isLoadingCaptureHistory ? 'animate-spin' : ''}`} />
+                <span>تحديث السجل</span>
+              </button>
+            )}
+          </div>
+
+          {filteredCaptureHistory.length === 0 ? (
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 text-center py-2">
+              لا توجد سجلات التقاط تلقائي مطابقة للفلتر الحالي بعد.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[220px] overflow-y-auto pr-1">
+              {filteredCaptureHistory.slice(0, 60).map((rec) => {
+                const matchedLoc = validLocations.find(
+                  (l) =>
+                    l.id === rec.shopLocationDocId ||
+                    (rec.customerCode &&
+                      cleanNormalizedShopCode(l.customerCode).toLowerCase() ===
+                        cleanNormalizedShopCode(rec.customerCode).toLowerCase())
+                );
+                return (
+                  <div
+                    key={rec.id}
+                    onClick={() => {
+                      if (matchedLoc) {
+                        handleFocusLocation(matchedLoc);
+                      } else if (mapInstanceRef.current) {
+                        mapInstanceRef.current.setView([rec.latitude, rec.longitude], 16, { animate: true });
+                      }
+                    }}
+                    className={`p-2.5 rounded-xl border text-[11px] space-y-1 cursor-pointer transition-colors ${
+                      isDarkMode
+                        ? 'bg-slate-900/80 border-slate-800 hover:border-teal-600/60'
+                        : 'bg-white border-slate-200 hover:border-teal-400'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1.5">
+                      <span className="font-black text-slate-900 dark:text-white truncate">
+                        {rec.customerName}
+                      </span>
+                      <span
+                        className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9.5px] font-black border ${
+                          rec.applied
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                        }`}
+                      >
+                        {rec.applied ? 'تم الحفظ' : 'أُبقي السابق'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600 dark:text-slate-300 font-bold">
+                      <span>المندوب: {rec.repName}</span>
+                      <span dir="ltr" className="font-mono">
+                        #{rec.invoiceId}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                      <span dir="ltr" className="font-mono">
+                        {rec.latitude.toFixed(5)}, {rec.longitude.toFixed(5)}
+                        {rec.accuracyMeters !== null ? ` (±${Math.round(rec.accuracyMeters)}m)` : ''}
+                      </span>
+                      <span dir="ltr">{formatEnglishDateTime(rec.isoTime, '-', false)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

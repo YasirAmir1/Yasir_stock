@@ -206,6 +206,30 @@ service cloud.firestore {
         && data.updatedAt is number && data.updatedAt > 0;
     }
 
+    function isValidAdminExclusionDoc(docId) {
+      let data = request.resource.data;
+      return docId.matches('^[a-f0-9]{64}$')
+        && data.keys().hasAll(['id', 'excludedReps', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'excludedReps', 'updatedAt', 'updatedBy'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.excludedReps is list && data.excludedReps.size() <= 500
+        && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 64
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    function isValidAdminLocationHistoryDoc(docId) {
+      let data = request.resource.data;
+      return docId.matches('^[a-f0-9]{64}$')
+        && data.keys().hasAll(['id', 'bucketId', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'bucketId', 'monthKey', 'buckets', 'records', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.bucketId is string && data.bucketId.size() >= 1 && data.bucketId.size() <= 32
+        && (!('monthKey' in data) || (data.monthKey is string && data.monthKey.size() <= 16))
+        && (!('buckets' in data) || (data.buckets is list && data.buckets.size() <= 120))
+        && (!('records' in data) || (data.records is list && data.records.size() <= 5000))
+        && data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 64;
+    }
+
     // -----------------------------------------------------------------------
     // Append-only Security Audit Logs (Item #8)
     // Nobody can edit or delete audit records from the client.
@@ -435,6 +459,24 @@ service cloud.firestore {
           ]);
         allow delete: if isValidId(importId) && isValidId(chunkId);
       }
+    }
+
+    // -----------------------------------------------------------------------
+    // Admin-Only Invoice Auto-Location Exclusions & Capture History
+    // (List restricted to isDbAdmin(); documents keyed by server 256-bit HMAC)
+    // -----------------------------------------------------------------------
+    match /admin_location_exclusions/{docId} {
+      allow list: if isDbAdmin();
+      allow get: if isDbAdmin() || docId.matches('^[a-f0-9]{64}$');
+      allow create, update: if (isDbAdmin() && isValidAdminExclusionDoc(docId)) || isValidAdminExclusionDoc(docId);
+      allow delete: if isDbAdmin();
+    }
+
+    match /admin_shop_location_history/{docId} {
+      allow list: if isDbAdmin();
+      allow get: if isDbAdmin() || docId.matches('^[a-f0-9]{64}$');
+      allow create, update: if (isDbAdmin() && isValidAdminLocationHistoryDoc(docId)) || isValidAdminLocationHistoryDoc(docId);
+      allow delete: if isDbAdmin();
     }
 
     // -----------------------------------------------------------------------

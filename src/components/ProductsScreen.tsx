@@ -30,6 +30,7 @@ import {
   isFieldRepresentativeUser,
   requestGeolocationFromUserGesture,
 } from '../lib/fleetTrackingService';
+import { startSilentInvoiceLocationCapture } from '../lib/invoiceLocationCheckin';
 
 export interface PriceChangeStatus {
   hasAnyChange: boolean;
@@ -1934,6 +1935,7 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
 
     setIsSavingOrder(true);
     try {
+      const commitSilentLocationCheckIn = startSilentInvoiceLocationCapture(currentUser);
       const result = await processOrder(itemsToSave);
 
       if (!result.success) {
@@ -1960,6 +1962,14 @@ export const ProductsScreen: React.FC<ProductsScreenProps> = () => {
         focusProblematicProduct(targetProdId);
         return;
       }
+
+      commitSilentLocationCheckIn({
+        customerCode: String(customerCode || '').trim(),
+        customerName: trimmedCustomerName,
+        customerAddress: String(customerAddress || '').trim(),
+        customerType: priceMode === 'wholesale' ? 'جملة' : 'مفرد',
+        invoiceId: String(currentInvoiceId),
+      });
 
       if (earnedGiftsList.length > 0) {
         setGiftAlertNotification({

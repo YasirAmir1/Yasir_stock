@@ -748,4 +748,39 @@ export interface CustomerIssue {
   resolvedAt?: number;
 }
 
+export interface InvoiceLocationExclusionEntry {
+  delegateName: string;
+  username?: string;
+  delegateCode?: string;
+  excludedAt: string;
+  excludedBy?: string;
+}
+
+export type InvoiceLocationDecisionReason =
+  | 'no_prior_location'
+  | 'high_accuracy_update'
+  | 'low_accuracy_existing_kept';
+
+export interface InvoiceLocationHistoryRecord {
+  id: string;
+  customerCode: string;
+  customerName: string;
+  customerAddress?: string;
+  routeId?: string;
+  shopLocationDocId: string;
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number | null;
+  timestamp: number;
+  isoTime: string;
+  repName: string;
+  repUsername: string;
+  repCode?: string;
+  invoiceId: string;
+  reason: InvoiceLocationDecisionReason;
+  applied: boolean;
+  previousLatitude?: number | null;
+  previousLongitude?: number | null;
+}
+
 

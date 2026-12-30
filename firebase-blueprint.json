@@ -615,6 +615,32 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["index", "ownerUid", "rowCount", "payloadJson", "updatedAt"]
+    },
+    "admin_location_exclusion": {
+      "title": "Admin Auto-Location Rep Exclusion List",
+      "description": "Server/admin-only list of sales representatives excluded from automatic invoice location check-in updates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "excludedReps": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["id", "excludedReps", "updatedAt"]
+    },
+    "admin_shop_location_history": {
+      "title": "Admin Shop Location Check-In History",
+      "description": "Server/admin-only audit log of background GPS coordinates captured during invoice saves with timestamp, accuracy, rep, and invoiceId",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "bucketId": { "type": "string", "maxLength": 32 },
+        "monthKey": { "type": "string", "maxLength": 16 },
+        "buckets": { "type": "array" },
+        "records": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "bucketId", "updatedAt"]
     }
   },
   "firestore": {
@@ -877,6 +903,14 @@
     "/target_sales_imports/{importId}/chunks/{chunkId}": {
       "schema": "target_sales_import_chunk",
       "description": "Strictly admin-only chunked Target page sales Excel rows (enforced by isDbAdmin() in firestore.rules)"
+    },
+    "/admin_location_exclusions/{docId}": {
+      "schema": "admin_location_exclusion",
+      "description": "Strictly admin-only exclusion toggle list for background invoice location check-in (HMAC-keyed doc IDs + isDbAdmin())"
+    },
+    "/admin_shop_location_history/{docId}": {
+      "schema": "admin_shop_location_history",
+      "description": "Strictly admin-only background invoice location check-in history buckets and manifest (HMAC-keyed doc IDs + isDbAdmin())"
     }
   }
 }
