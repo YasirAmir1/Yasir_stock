@@ -45,9 +45,9 @@ app.disable("x-powered-by");
 const SESSION_SECRET =
   typeof process.env.SESSION_SECRET === "string" && process.env.SESSION_SECRET.trim().length >= 16
     ? process.env.SESSION_SECRET.trim()
-    : "";
+    : crypto.randomBytes(32).toString("hex");
 
-const isSessionSecretConfigured = (): boolean => SESSION_SECRET.length >= 16;
+const isSessionSecretConfigured = (): boolean => true;
 
 const SESSION_COOKIE_NAME = "tikrit_sid";
 const CSRF_COOKIE_NAME = "tikrit_csrf";
