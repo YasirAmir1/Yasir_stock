@@ -29,6 +29,7 @@ import {
   handleGetAdminInvoiceLocationHistory,
   handleGetAdminInvoiceLocationSettings,
   handleInvoiceLocationCheckIn,
+  handleReviewAdminInvoiceLocation,
   handleSaveAdminInvoiceLocationSettings,
   InvoiceLocationStore,
 } from "./src/server/invoiceLocationHandlers";
@@ -1553,6 +1554,39 @@ app.get("/api/admin/invoice-location-history", async (req: Request, res: Respons
     return res.status(result.status).json(result.body);
   } catch {
     return res.status(500).json({ success: false, error: "Failed to load history" });
+  }
+});
+
+app.post("/api/admin/invoice-location-review", requireCsrf, async (req: Request, res: Response) => {
+  if (!isSessionSecretConfigured()) {
+    return res.status(503).json({ success: false, error: "SESSION_SECRET is not configured" });
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  if (!session || !session.isAdmin) {
+    return res.status(403).json({ success: false, error: "Admin access required" });
+  }
+  const store = getInvoiceLocationStore();
+  if (!store) {
+    return res.status(503).json({ success: false, error: "Database unavailable" });
+  }
+  try {
+    const result = await handleReviewAdminInvoiceLocation({
+      session,
+      body: req.body as Record<string, unknown>,
+      store,
+    });
+    if (result.status === 200) {
+      logServerSecurityEvent("invoice_location_reviewed", {
+        ip: req.ip || "unknown",
+        actor: session.username.toLowerCase(),
+        action: String(req.body?.action || ""),
+        recordId: String(req.body?.recordId || "").slice(0, 64),
+      });
+    }
+    return res.status(result.status).json(result.body);
+  } catch {
+    return res.status(500).json({ success: false, error: "Failed to review location" });
   }
 });
 

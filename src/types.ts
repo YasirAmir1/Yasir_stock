@@ -761,6 +761,13 @@ export type InvoiceLocationDecisionReason =
   | 'high_accuracy_update'
   | 'low_accuracy_existing_kept';
 
+export type InvoiceLocationReviewStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'superseded'
+  | 'skipped_low_accuracy';
+
 export interface InvoiceLocationHistoryRecord {
   id: string;
   customerCode: string;
@@ -779,8 +786,12 @@ export interface InvoiceLocationHistoryRecord {
   invoiceId: string;
   reason: InvoiceLocationDecisionReason;
   applied: boolean;
+  reviewStatus?: InvoiceLocationReviewStatus;
+  reviewedAt?: string;
+  reviewedBy?: string;
   previousLatitude?: number | null;
   previousLongitude?: number | null;
 }
+
 
 

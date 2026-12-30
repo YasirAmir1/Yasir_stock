@@ -22,7 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { RouteItem, ShopLocationRecord } from '../types';
+import { InvoiceLocationHistoryRecord, RouteItem, ShopLocationRecord } from '../types';
 import { formatEnglishDateTime } from '../utils/dateUtils';
 import { isRouteLocationExempt, isRouteOverrideActive, isStandaloneLocationExemptActive } from '../utils/routeUtils';
 import { formatShopLocationString, parseCoordinate } from '../lib/fleetTrackingService';
@@ -111,6 +111,14 @@ interface AdminUnifiedRoutesSectionProps {
   onRequestDeleteLocation: (routeId: string) => void;
   onCancelDeleteLocation: () => void;
   onConfirmDeleteLocation: (r: UnifiedRouteItem, savedLoc?: ShopLocationRecord) => void;
+
+  // Pending invoice-captured location review (Admin-only)
+  getPendingInvoiceCaptureForRoute?: (r: UnifiedRouteItem) => InvoiceLocationHistoryRecord | undefined;
+  reviewingCaptureId?: string | null;
+  onReviewPendingCapture?: (
+    record: InvoiceLocationHistoryRecord,
+    action: 'approve' | 'reject'
+  ) => void;
 }
 
 const ORDERED_DAYS = ['', 'السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الاربعاء', 'الخميس'];
@@ -178,6 +186,9 @@ export const AdminUnifiedRoutesSection: React.FC<AdminUnifiedRoutesSectionProps>
   onRequestDeleteLocation,
   onCancelDeleteLocation,
   onConfirmDeleteLocation,
+  getPendingInvoiceCaptureForRoute,
+  reviewingCaptureId,
+  onReviewPendingCapture,
 }) => {
   const resolveRowLocationMeta = (r: UnifiedRouteItem) => {
     const standalone = r._standaloneSavedLoc;
@@ -190,7 +201,79 @@ export const AdminUnifiedRoutesSection: React.FC<AdminUnifiedRoutesSectionProps>
       savedLoc?.shopLocation ||
       (hasCoords ? formatShopLocationString(lat, lng) : '');
     const duplicatePeers = getDuplicatePeersForRoute(r, savedLoc);
-    return { savedLoc, hasCoords, locString, duplicatePeers, isStandalone: Boolean(standalone) };
+    const pendingCapture =
+      isStrictAdmin && getPendingInvoiceCaptureForRoute
+        ? getPendingInvoiceCaptureForRoute(r)
+        : undefined;
+    return {
+      savedLoc,
+      hasCoords,
+      locString,
+      duplicatePeers,
+      isStandalone: Boolean(standalone),
+      pendingCapture,
+    };
+  };
+
+  const renderPendingCaptureBox = (pendingCapture: InvoiceLocationHistoryRecord) => {
+    if (!isStrictAdmin || !onReviewPendingCapture) return null;
+    const isBusy = reviewingCaptureId === pendingCapture.id;
+    const coordsText = formatShopLocationString(pendingCapture.latitude, pendingCapture.longitude);
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`mt-1 px-1.5 py-1 rounded-md border border-dashed flex items-center justify-between gap-1.5 flex-wrap text-[9.5px] leading-tight ${
+          isDarkMode
+            ? 'bg-amber-950/35 border-amber-500/60 text-amber-200'
+            : 'bg-amber-50/90 border-amber-400 text-amber-950'
+        }`}
+      >
+        <div className="flex items-center gap-1 flex-wrap min-w-0">
+          <span className="font-black text-amber-700 dark:text-amber-300 whitespace-nowrap">
+            التقاط فاتورة:
+          </span>
+          <span dir="ltr" className="font-mono font-bold select-all whitespace-nowrap">
+            {coordsText}
+          </span>
+          {typeof pendingCapture.accuracyMeters === 'number' && (
+            <span className="font-mono tabular-nums text-amber-700/90 dark:text-amber-300/90 whitespace-nowrap">
+              (±{Math.round(pendingCapture.accuracyMeters)}م)
+            </span>
+          )}
+          {pendingCapture.repName && (
+            <span className="text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[110px]">
+              · {pendingCapture.repName}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            disabled={isBusy || Boolean(reviewingCaptureId)}
+            onClick={() => onReviewPendingCapture(pendingCapture, 'approve')}
+            className="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[9.5px] font-bold inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+            title="اعتماد وحفظ هذا الموقع للزبون"
+          >
+            {isBusy ? (
+              <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />
+            ) : (
+              <Check className="w-2.5 h-2.5 shrink-0" />
+            )}
+            <span>موافقة</span>
+          </button>
+          <button
+            type="button"
+            disabled={isBusy || Boolean(reviewingCaptureId)}
+            onClick={() => onReviewPendingCapture(pendingCapture, 'reject')}
+            className="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-[9.5px] font-bold inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+            title="رفض الموقع الملتقط"
+          >
+            <X className="w-2.5 h-2.5 shrink-0" />
+            <span>رفض</span>
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -614,7 +697,7 @@ export const AdminUnifiedRoutesSection: React.FC<AdminUnifiedRoutesSectionProps>
                     const totalWeightToday = summary?.totalWeightToday || 0;
                     const rowDebtStatus = getCustomerDebtBlockStatus(r.customerCode, r.customerName);
                     const phone = getCustomerPhone(r);
-                    const { savedLoc, hasCoords, locString, duplicatePeers, isStandalone } = resolveRowLocationMeta(r);
+                    const { savedLoc, hasCoords, locString, duplicatePeers, isStandalone, pendingCapture } = resolveRowLocationMeta(r);
                     const isEditing = editingLocationRouteId === r.id;
                     const isConfirmingDelete = confirmDeleteLocationRouteId === r.id;
 
@@ -766,6 +849,8 @@ export const AdminUnifiedRoutesSection: React.FC<AdminUnifiedRoutesSectionProps>
                             <span className="truncate">نفس إحداثيات: {duplicatePeers[0].customerName}</span>
                           </div>
                         )}
+
+                        {pendingCapture && renderPendingCaptureBox(pendingCapture)}
 
                         {/* Line 4: Redesigned Compact Mobile Action Dock */}
                         <div
@@ -1001,7 +1086,7 @@ export const AdminUnifiedRoutesSection: React.FC<AdminUnifiedRoutesSectionProps>
                       const totalWeightToday = summary?.totalWeightToday || 0;
                       const rowDebtStatus = getCustomerDebtBlockStatus(r.customerCode, r.customerName);
                       const phone = getCustomerPhone(r);
-                      const { savedLoc, hasCoords, locString, duplicatePeers, isStandalone } = resolveRowLocationMeta(r);
+                      const { savedLoc, hasCoords, locString, duplicatePeers, isStandalone, pendingCapture } = resolveRowLocationMeta(r);
                       const isEditing = editingLocationRouteId === r.id;
                       const isConfirmingDelete = confirmDeleteLocationRouteId === r.id;
                       const hasRowStatus =
@@ -1393,6 +1478,8 @@ export const AdminUnifiedRoutesSection: React.FC<AdminUnifiedRoutesSectionProps>
                                     )}
                                   </div>
                                 )}
+
+                                {pendingCapture && renderPendingCaptureBox(pendingCapture)}
                               </div>
                             )}
                           </td>

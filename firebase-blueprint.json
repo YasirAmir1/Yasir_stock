@@ -630,7 +630,7 @@
     },
     "admin_shop_location_history": {
       "title": "Admin Shop Location Check-In History",
-      "description": "Server/admin-only audit log of background GPS coordinates captured during invoice saves with timestamp, accuracy, rep, and invoiceId",
+      "description": "Server/admin-only audit log of background GPS coordinates captured during invoice saves with timestamp, accuracy, rep, invoiceId, and Admin reviewStatus (pending, approved, rejected, superseded, skipped_low_accuracy)",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },

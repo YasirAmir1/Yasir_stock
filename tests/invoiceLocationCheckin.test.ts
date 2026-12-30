@@ -12,6 +12,7 @@ import {
   handleGetAdminInvoiceLocationHistory,
   handleGetAdminInvoiceLocationSettings,
   handleInvoiceLocationCheckIn,
+  handleReviewAdminInvoiceLocation,
   handleSaveAdminInvoiceLocationSettings,
   InvoiceLocationStore,
   SessionActor,
@@ -158,6 +159,42 @@ function createMockStore(initial?: {
 
     async listHistoryRecords(limitCount) {
       return history.slice(0, limitCount);
+    },
+
+    async getHistoryRecordById(recordId) {
+      return history.find((r) => r.id === recordId) || null;
+    },
+
+    async reviewHistoryRecord({ recordId, status, reviewedAt, reviewedBy, supersedeMatchingPending }) {
+      const target = history.find((r) => r.id === recordId);
+      if (!target) return null;
+      const targetCleanCode = target.customerCode.trim().toLowerCase();
+      for (let i = 0; i < history.length; i++) {
+        const rec = history[i];
+        if (rec.id === recordId) {
+          history[i] = {
+            ...rec,
+            reviewStatus: status,
+            applied: status === "approved",
+            reviewedAt,
+            reviewedBy,
+          };
+        } else if (
+          supersedeMatchingPending &&
+          rec.reviewStatus === "pending" &&
+          (rec.shopLocationDocId === target.shopLocationDocId ||
+            (targetCleanCode !== "" && rec.customerCode.trim().toLowerCase() === targetCleanCode))
+        ) {
+          history[i] = {
+            ...rec,
+            reviewStatus: "superseded",
+            applied: false,
+            reviewedAt,
+            reviewedBy,
+          };
+        }
+      }
+      return history.find((r) => r.id === recordId) || null;
     },
   };
 }
@@ -341,7 +378,7 @@ test("Server check-in scenarios: high accuracy, low accuracy, already-located sh
     ],
   });
 
-  // Scenario A: Shop with NO location yet + low accuracy (160m) -> SHOULD save initial location
+  // Scenario A: Shop with NO location yet + low accuracy (160m) -> logged as 'pending' awaiting Admin review
   const resNewShop = await handleInvoiceLocationCheckIn({
     session: repSession,
     body: {
@@ -357,14 +394,9 @@ test("Server check-in scenarios: high accuracy, low accuracy, already-located sh
   });
   assert.equal(resNewShop.status, 200);
   assert.deepEqual(resNewShop.body, { ok: true }); // Opaque response to rep
-  const savedNewShop = store.shops.get("cust_300");
-  assert.ok(savedNewShop);
-  assert.equal(savedNewShop.latitude, 34.621);
-  assert.equal(savedNewShop.longitude, 43.691);
-  assert.equal("invoiceId" in savedNewShop, false);
-  assert.equal("history" in savedNewShop, false);
+  assert.equal(store.shops.get("cust_300"), undefined); // Not written officially until Admin approves
 
-  // Scenario B: Already-located shop (cust_200) + low accuracy (180m) -> DO NOT overwrite
+  // Scenario B: Already-located shop (cust_200) + low accuracy (180m) -> skipped_low_accuracy, DO NOT overwrite or queue pending
   const resExistingLowAcc = await handleInvoiceLocationCheckIn({
     session: repSession,
     body: {
@@ -383,7 +415,7 @@ test("Server check-in scenarios: high accuracy, low accuracy, already-located sh
   assert.equal(existingAfterLow?.latitude, 34.6); // Preserved!
   assert.equal(existingAfterLow?.longitude, 43.65);
 
-  // Scenario C: Already-located shop (cust_200) + high accuracy (22m < 100m) -> OVERWRITE
+  // Scenario C: Already-located shop (cust_200) + high accuracy (22m < 100m) -> queued as 'pending' for Admin review
   const resExistingHighAcc = await handleInvoiceLocationCheckIn({
     session: repSession,
     body: {
@@ -398,10 +430,7 @@ test("Server check-in scenarios: high accuracy, low accuracy, already-located sh
     store,
   });
   assert.equal(resExistingHighAcc.status, 200);
-  const existingAfterHigh = store.shops.get("cust_200");
-  assert.equal(existingAfterHigh?.latitude, 34.6055);
-  assert.equal(existingAfterHigh?.longitude, 43.6555);
-  assert.equal(store.routes.get("route_200")?.latitude, 34.6055);
+  assert.equal(store.shops.get("cust_200")?.latitude, 34.6); // Still preserved while pending Admin decision
 
   // Verify Admin history captured all 3 check-ins with timestamp, accuracy, rep, and invoiceId
   const adminHistoryRes = await handleGetAdminInvoiceLocationHistory({
@@ -415,13 +444,50 @@ test("Server check-in scenarios: high accuracy, low accuracy, already-located sh
   const recHigh = recs.find((r) => r.invoiceId === "INV_HIGH_03");
   const recLow = recs.find((r) => r.invoiceId === "INV_LOW_02");
   const recNew = recs.find((r) => r.invoiceId === "INV_NEW_01");
-  assert.equal(recHigh?.applied, true);
+  assert.equal(recHigh?.reviewStatus, "pending");
+  assert.equal(recHigh?.applied, false);
   assert.equal(recHigh?.accuracyMeters, 22);
   assert.equal(recHigh?.repName, "علي حسن");
+  assert.equal(recLow?.reviewStatus, "skipped_low_accuracy");
   assert.equal(recLow?.applied, false);
   assert.equal(recLow?.reason, "low_accuracy_existing_kept");
-  assert.equal(recNew?.applied, true);
+  assert.equal(recNew?.reviewStatus, "pending");
   assert.equal(recNew?.reason, "no_prior_location");
+
+  // Rep CANNOT approve or reject pending locations
+  const repReviewAttempt = await handleReviewAdminInvoiceLocation({
+    session: repSession,
+    body: { recordId: recNew?.id, action: "approve" },
+    store,
+  });
+  assert.equal(repReviewAttempt.status, 403);
+
+  // Admin APPROVES new shop location -> writes to rep_shop_locations without leaking invoiceId/history
+  const approveNewRes = await handleReviewAdminInvoiceLocation({
+    session: adminSession,
+    body: { recordId: recNew?.id, action: "approve" },
+    store,
+  });
+  assert.equal(approveNewRes.status, 200);
+  const savedNewShop = store.shops.get("cust_300");
+  assert.ok(savedNewShop);
+  assert.equal(savedNewShop.latitude, 34.621);
+  assert.equal(savedNewShop.longitude, 43.691);
+  assert.equal("invoiceId" in savedNewShop, false);
+  assert.equal("history" in savedNewShop, false);
+  assert.equal(store.routes.get("route_300")?.latitude, 34.621);
+  assert.equal(store.history.find((h) => h.id === recNew?.id)?.reviewStatus, "approved");
+
+  // Admin REJECTS update for cust_200 -> existing official shop coordinates remain untouched
+  const rejectHighRes = await handleReviewAdminInvoiceLocation({
+    session: adminSession,
+    body: { recordId: recHigh?.id, action: "reject" },
+    store,
+  });
+  assert.equal(rejectHighRes.status, 200);
+  assert.equal(store.shops.get("cust_200")?.latitude, 34.6);
+  assert.equal(store.shops.get("cust_200")?.longitude, 43.65);
+  assert.equal(store.history.find((h) => h.id === recHigh?.id)?.reviewStatus, "rejected");
 });
 
 test("Excluded rep skips entire feature + admin-only enforcement blocks reps on settings/history", async () => {

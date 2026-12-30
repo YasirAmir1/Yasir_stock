@@ -74,9 +74,18 @@ export interface InvoiceLocationStore {
     repCode: string;
     timestamp: number;
     isoTime: string;
+    updatedByOverride?: string;
   }): Promise<void>;
   appendHistoryRecord(record: InvoiceLocationHistoryRecord): Promise<void>;
   listHistoryRecords(limitCount: number): Promise<InvoiceLocationHistoryRecord[]>;
+  getHistoryRecordById(recordId: string): Promise<InvoiceLocationHistoryRecord | null>;
+  reviewHistoryRecord(params: {
+    recordId: string;
+    status: "approved" | "rejected";
+    reviewedAt: string;
+    reviewedBy: string;
+    supersedeMatchingPending?: boolean;
+  }): Promise<InvoiceLocationHistoryRecord | null>;
 }
 
 const deriveHmacDocId = (sessionSecret: string, scopeKey: string): string => {
@@ -326,6 +335,7 @@ export const createFirestoreInvoiceLocationStore = (
         repCode,
         timestamp,
         isoTime,
+        updatedByOverride,
       } = params;
 
       const lat = Number(latitude.toFixed(6));
@@ -333,6 +343,7 @@ export const createFirestoreInvoiceLocationStore = (
       const shopLocation = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
       const cleanCode = cleanNormalizedShopCode(customerCode);
       const todayStr = isoTime.slice(0, 10);
+      const actorUpdatedBy = updatedByOverride || repName;
 
       // Update standard fields ONLY on rep_shop_locations & routes (never leak history/invoiceId to reps)
       const updatePayload = stripUndefinedShallow({
@@ -341,7 +352,7 @@ export const createFirestoreInvoiceLocationStore = (
         shopLocation,
         accuracyMeters: accuracyMeters !== null ? accuracyMeters : undefined,
         updatedAt: isoTime,
-        updatedBy: repName,
+        updatedBy: actorUpdatedBy,
       });
 
       const writeTasks: Promise<unknown>[] = [];
@@ -397,7 +408,7 @@ export const createFirestoreInvoiceLocationStore = (
               ? existing.dateString
               : todayStr,
           updatedAt: isoTime,
-          updatedBy: repName,
+          updatedBy: actorUpdatedBy,
         });
         writeTasks.push(
           fsSetDoc(fsDoc(db, "rep_shop_locations", lookup.shopLocationDocId), createPayload, {
@@ -413,7 +424,7 @@ export const createFirestoreInvoiceLocationStore = (
         locationClearedAt: 0,
         repLocationSaved: true,
         updatedAt: timestamp,
-        updatedBy: repName,
+        updatedBy: actorUpdatedBy,
       };
       for (const routeDocId of lookup.matchedRouteDocIds) {
         writeTasks.push(fsUpdateDoc(fsDoc(db, "routes", routeDocId), routeCoordPayload));
@@ -505,6 +516,115 @@ export const createFirestoreInvoiceLocationStore = (
 
       return collected.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     },
+
+    async getHistoryRecordById(recordId) {
+      if (!recordId) return null;
+      const manifestRef = fsDoc(db, "admin_shop_location_history", historyManifestDocId);
+      const manifestSnap = await fsGetDoc(manifestRef);
+      const currentMonthKey = new Date().toISOString().slice(0, 7);
+      const buckets: string[] =
+        manifestSnap.exists() && Array.isArray(manifestSnap.data()?.buckets)
+          ? manifestSnap.data().buckets.filter((b: unknown): b is string => typeof b === "string")
+          : [currentMonthKey];
+      const sortedBuckets = Array.from(new Set(buckets)).sort((a, b) => b.localeCompare(a));
+
+      for (const monthKey of sortedBuckets) {
+        const bucketDocId = deriveHmacDocId(sessionSecret, `admin_history_bucket_${monthKey}`);
+        const snap = await fsGetDoc(fsDoc(db, "admin_shop_location_history", bucketDocId));
+        if (snap.exists() && Array.isArray(snap.data()?.records)) {
+          const found = (snap.data().records as InvoiceLocationHistoryRecord[]).find(
+            (r) => r && r.id === recordId
+          );
+          if (found) return found;
+        }
+      }
+      return null;
+    },
+
+    async reviewHistoryRecord(params) {
+      const { recordId, status, reviewedAt, reviewedBy, supersedeMatchingPending } = params;
+      if (!recordId) return null;
+
+      const manifestRef = fsDoc(db, "admin_shop_location_history", historyManifestDocId);
+      const manifestSnap = await fsGetDoc(manifestRef);
+      const currentMonthKey = new Date().toISOString().slice(0, 7);
+      const buckets: string[] =
+        manifestSnap.exists() && Array.isArray(manifestSnap.data()?.buckets)
+          ? manifestSnap.data().buckets.filter((b: unknown): b is string => typeof b === "string")
+          : [currentMonthKey];
+      const sortedBuckets = Array.from(new Set(buckets)).sort((a, b) => b.localeCompare(a));
+
+      const loadedBuckets: Array<{
+        monthKey: string;
+        bucketDocId: string;
+        records: InvoiceLocationHistoryRecord[];
+      }> = [];
+      let targetRecord: InvoiceLocationHistoryRecord | null = null;
+
+      for (const monthKey of sortedBuckets) {
+        const bucketDocId = deriveHmacDocId(sessionSecret, `admin_history_bucket_${monthKey}`);
+        const snap = await fsGetDoc(fsDoc(db, "admin_shop_location_history", bucketDocId));
+        if (!snap.exists() || !Array.isArray(snap.data()?.records)) continue;
+        const recs = snap.data().records as InvoiceLocationHistoryRecord[];
+        loadedBuckets.push({ monthKey, bucketDocId, records: recs });
+        if (!targetRecord) {
+          const found = recs.find((r) => r && r.id === recordId);
+          if (found) targetRecord = found;
+        }
+      }
+
+      if (!targetRecord) return null;
+
+      const targetCleanCode = cleanNormalizedShopCode(targetRecord.customerCode).toLowerCase();
+      let updatedTarget: InvoiceLocationHistoryRecord | null = null;
+
+      for (const bucket of loadedBuckets) {
+        let changed = false;
+        const nextRecords = bucket.records.map((rec) => {
+          if (!rec || !rec.id) return rec;
+          if (rec.id === recordId) {
+            changed = true;
+            updatedTarget = stripUndefinedShallow({
+              ...rec,
+              reviewStatus: status,
+              applied: status === "approved",
+              reviewedAt,
+              reviewedBy,
+            } as unknown as Record<string, unknown>) as unknown as InvoiceLocationHistoryRecord;
+            return updatedTarget;
+          }
+          if (
+            supersedeMatchingPending &&
+            rec.reviewStatus === "pending" &&
+            (rec.shopLocationDocId === targetRecord.shopLocationDocId ||
+              (targetCleanCode !== "" &&
+                cleanNormalizedShopCode(rec.customerCode).toLowerCase() === targetCleanCode))
+          ) {
+            changed = true;
+            return stripUndefinedShallow({
+              ...rec,
+              reviewStatus: "superseded",
+              applied: false,
+              reviewedAt,
+              reviewedBy,
+            } as unknown as Record<string, unknown>) as unknown as InvoiceLocationHistoryRecord;
+          }
+          return rec;
+        });
+
+        if (changed) {
+          await fsSetDoc(fsDoc(db, "admin_shop_location_history", bucket.bucketDocId), {
+            id: `bucket_${bucket.monthKey}`,
+            bucketId: `bucket_${bucket.monthKey}`,
+            monthKey: bucket.monthKey,
+            records: nextRecords,
+            updatedAt: reviewedAt,
+          });
+        }
+      }
+
+      return updatedTarget;
+    },
   };
 };
 
@@ -588,22 +708,9 @@ export const handleInvoiceLocationCheckIn = async (params: {
     accuracyMeters,
   });
 
-  if (decision.shouldUpdateShop) {
-    await store.upsertShopLocationCoordinates({
-      lookup,
-      customerCode,
-      customerName,
-      customerAddress,
-      customerType,
-      latitude,
-      longitude,
-      accuracyMeters,
-      repName: session.name,
-      repCode: session.delegateCode || "",
-      timestamp,
-      isoTime,
-    });
-  }
+  // Eligible captures wait as 'pending' for Admin Approve/Reject inside RoutesScreen;
+  // low-accuracy captures on already-located shops remain logged without queueing a pending overwrite.
+  const reviewStatus = decision.shouldUpdateShop ? "pending" : "skipped_low_accuracy";
 
   const historyRecord: InvoiceLocationHistoryRecord = {
     id: `chk_${timestamp}_${crypto.randomBytes(6).toString("hex")}`,
@@ -622,7 +729,8 @@ export const handleInvoiceLocationCheckIn = async (params: {
     repCode: session.delegateCode || undefined,
     invoiceId,
     reason: decision.reason,
-    applied: decision.shouldUpdateShop,
+    applied: false,
+    reviewStatus,
     previousLatitude: lookup.latitude,
     previousLongitude: lookup.longitude,
   };
@@ -631,6 +739,91 @@ export const handleInvoiceLocationCheckIn = async (params: {
 
   // Never expose exclusion status, history, or decision details back to rep caller
   return { status: 200, body: { ok: true } };
+};
+
+export const handleReviewAdminInvoiceLocation = async (params: {
+  session: SessionActor | null;
+  body: Record<string, unknown> | undefined;
+  store: InvoiceLocationStore;
+}): Promise<HandlerResponse> => {
+  const { session, body, store } = params;
+  if (!session || !session.isAdmin) {
+    return { status: 403, body: { success: false, error: "Admin access required" } };
+  }
+
+  const recordId =
+    typeof body?.recordId === "string" ? body.recordId.trim().slice(0, 128) : "";
+  const action =
+    body?.action === "approve" ? "approve" : body?.action === "reject" ? "reject" : null;
+
+  if (!recordId || !action) {
+    return { status: 400, body: { success: false, error: "Invalid review request" } };
+  }
+
+  const existing = await store.getHistoryRecordById(recordId);
+  if (!existing) {
+    return { status: 404, body: { success: false, error: "Capture record not found" } };
+  }
+
+  if (!isValidCoordinatePair(existing.latitude, existing.longitude)) {
+    return { status: 400, body: { success: false, error: "Invalid capture coordinates" } };
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const reviewerName = session.name || session.username || "الأدمن";
+
+  if (action === "approve") {
+    const lookup = await store.findExistingShopLocation({
+      customerCode: existing.customerCode,
+      customerName: existing.customerName,
+    });
+    if (!lookup.routeId && existing.routeId) {
+      lookup.routeId = existing.routeId;
+    }
+    if (!lookup.shopLocationDocId && existing.shopLocationDocId) {
+      lookup.shopLocationDocId = existing.shopLocationDocId;
+    }
+
+    await store.upsertShopLocationCoordinates({
+      lookup,
+      customerCode: existing.customerCode,
+      customerName: existing.customerName,
+      customerAddress: existing.customerAddress || "",
+      customerType: "مفرد",
+      latitude: existing.latitude,
+      longitude: existing.longitude,
+      accuracyMeters: existing.accuracyMeters,
+      repName: existing.repName || reviewerName,
+      repCode: existing.repCode || "",
+      timestamp: existing.timestamp || nowMs,
+      isoTime: existing.isoTime || nowIso,
+      updatedByOverride: reviewerName,
+    });
+  }
+
+  const updated = await store.reviewHistoryRecord({
+    recordId,
+    status: action === "approve" ? "approved" : "rejected",
+    reviewedAt: nowIso,
+    reviewedBy: reviewerName,
+    supersedeMatchingPending: true,
+  });
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      action,
+      record: updated || {
+        ...existing,
+        reviewStatus: action === "approve" ? "approved" : "rejected",
+        applied: action === "approve",
+        reviewedAt: nowIso,
+        reviewedBy: reviewerName,
+      },
+    },
+  };
 };
 
 export const handleGetAdminInvoiceLocationSettings = async (params: {

@@ -4,7 +4,9 @@ import { db } from '../lib/firebase';
 import { logFirestoreErrorGracefully, isGlobalQuotaExceeded, cleanFirestoreData } from '../lib/firestoreUtils';
 import { collection, query, where, orderBy, limit, updateDoc, doc, writeBatch, getDocs, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { safeOnSnapshot, sharedOnSnapshot } from '../lib/firestoreUtils';
-import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest, ExpiredProductRequest } from '../types';
+import { RouteItem, DebtItem, SalesEntry, DamagedProductItem, DamagedProductStatus, CustomerInfoNote, CUSTOMER_INFO_OPTIONS, ShopLocationRecord, NewCustomerDefinition, UnsuccessfulVisit, EndOfDayUnvisitedShop, DailyUnvisitedSnapshot, ProteinProductRequest, ExpiredProductRequest, InvoiceLocationHistoryRecord } from '../types';
+import { cleanNormalizedShopCode, getCanonicalShopLocationDocId, normalizeRepMatchKey } from '../lib/invoiceLocationCheckin';
+import { csrfHeaders } from '../utils/csrf';
 import { parseArabicDigits } from '../utils/numberUtils';
 import { CheckCircle2, Circle, AlertCircle, AlertTriangle, ArrowUp, ArrowRight, Upload, CheckSquare, Square, ShoppingBag, MapPin, Phone, User, CreditCard, Save, Search, X, FileSpreadsheet, Download, Calendar, Users, XCircle, ChevronDown, ChevronUp, ChevronLeft, Clock, Pause, Play, MessageCircle, FileText, Trash2, Send, Plus, PlusCircle, Lock, Unlock, ShieldCheck, RotateCcw, Edit3, Navigation, Loader2, ExternalLink, Crosshair, Copy, Check, Store, PackagePlus, CalendarX2 } from 'lucide-react';
 import { getFormattedWeekday, formatEnglishDate, formatEnglishDateTime } from '../utils/dateUtils';
@@ -245,6 +247,9 @@ export const RoutesScreen: React.FC = () => {
   const [confirmDeleteShopLocId, setConfirmDeleteShopLocId] = useState<string | null>(null);
   const [editingSavedLocationRecord, setEditingSavedLocationRecord] = useState<ShopLocationRecord | null>(null);
   const [copiedCoordKey, setCopiedCoordKey] = useState<string | null>(null);
+  const [pendingInvoiceCaptures, setPendingInvoiceCaptures] = useState<InvoiceLocationHistoryRecord[]>([]);
+  const [reviewingCaptureId, setReviewingCaptureId] = useState<string | null>(null);
+  const lastPendingCaptureFetchRef = useRef<number>(0);
 
   // New Customer Definition (تعريف جديد) modal & submissions state
   const [showNewCustomerDefModal, setShowNewCustomerDefModal] = useState<boolean>(false);
@@ -570,6 +575,49 @@ export const RoutesScreen: React.FC = () => {
     return () => unsubUnvisited();
   }, [isStrictAdmin]);
 
+  // Admin-only fetch of pending invoice-captured shop locations for inline Approve/Reject review
+  useEffect(() => {
+    if (!isStrictAdmin || !currentUser?.isAdmin) {
+      setPendingInvoiceCaptures([]);
+      return;
+    }
+    let active = true;
+    const loadPendingCaptures = async () => {
+      lastPendingCaptureFetchRef.current = Date.now();
+      try {
+        const res = await fetch('/api/admin/invoice-location-history?limit=250', {
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.success && Array.isArray(data.records)) {
+          const onlyPending = (data.records as InvoiceLocationHistoryRecord[]).filter(
+            (r) => r && r.reviewStatus === 'pending'
+          );
+          setPendingInvoiceCaptures(onlyPending);
+        }
+      } catch {
+        // Silent fallback if admin session or server endpoint is unavailable
+      }
+    };
+    void loadPendingCaptures();
+
+    const handleWindowFocus = () => {
+      if (Date.now() - lastPendingCaptureFetchRef.current > 20000) {
+        void loadPendingCaptures();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleWindowFocus);
+    }
+    return () => {
+      active = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleWindowFocus);
+      }
+    };
+  }, [isStrictAdmin, currentUser?.isAdmin]);
+
   const handleDeleteUnsuccessfulVisit = async (visitId: string) => {
     if (!visitId) return;
     try {
@@ -708,6 +756,207 @@ export const RoutesScreen: React.FC = () => {
     }
     if (route.id && savedShopLocationsLookup.byRouteId.has(route.id)) return savedShopLocationsLookup.byRouteId.get(route.id);
     return undefined;
+  };
+
+  const pendingInvoiceCapturesLookup = useMemo(() => {
+    const byDocId = new Map<string, InvoiceLocationHistoryRecord>();
+    const byCode = new Map<string, InvoiceLocationHistoryRecord>();
+    const byRouteId = new Map<string, InvoiceLocationHistoryRecord>();
+    const byName = new Map<string, InvoiceLocationHistoryRecord>();
+
+    const sorted = [...pendingInvoiceCaptures].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    sorted.forEach((rec) => {
+      if (rec.reviewStatus !== 'pending') return;
+      if (rec.shopLocationDocId && !byDocId.has(rec.shopLocationDocId)) {
+        byDocId.set(rec.shopLocationDocId, rec);
+      }
+      const cleanCode = cleanNormalizedShopCode(rec.customerCode).toLowerCase();
+      if (cleanCode && !byCode.has(cleanCode)) {
+        byCode.set(cleanCode, rec);
+      }
+      if (rec.routeId && !byRouteId.has(rec.routeId)) {
+        byRouteId.set(rec.routeId, rec);
+      }
+      const cleanName = normalizeRepMatchKey(rec.customerName);
+      if (cleanName && !byName.has(cleanName)) {
+        byName.set(cleanName, rec);
+      }
+    });
+
+    return { byDocId, byCode, byRouteId, byName };
+  }, [pendingInvoiceCaptures]);
+
+  const getPendingInvoiceCaptureForRoute = (route: RouteItem): InvoiceLocationHistoryRecord | undefined => {
+    if (!isStrictAdmin || pendingInvoiceCaptures.length === 0) return undefined;
+    const cleanCode = cleanNormalizedShopCode(route.customerCode).toLowerCase();
+    if (cleanCode && pendingInvoiceCapturesLookup.byCode.has(cleanCode)) {
+      return pendingInvoiceCapturesLookup.byCode.get(cleanCode);
+    }
+    const canonicalId = getCanonicalShopLocationDocId(route.customerCode, route.id, route.customerName);
+    if (canonicalId && pendingInvoiceCapturesLookup.byDocId.has(canonicalId)) {
+      return pendingInvoiceCapturesLookup.byDocId.get(canonicalId);
+    }
+    if (route.id && pendingInvoiceCapturesLookup.byRouteId.has(route.id)) {
+      return pendingInvoiceCapturesLookup.byRouteId.get(route.id);
+    }
+    if (!cleanCode) {
+      const cleanName = normalizeRepMatchKey(route.customerName);
+      if (cleanName && pendingInvoiceCapturesLookup.byName.has(cleanName)) {
+        return pendingInvoiceCapturesLookup.byName.get(cleanName);
+      }
+    }
+    return undefined;
+  };
+
+  const handleReviewPendingInvoiceCapture = async (
+    record: InvoiceLocationHistoryRecord,
+    action: 'approve' | 'reject'
+  ) => {
+    if (!isStrictAdmin || !currentUser?.isAdmin || reviewingCaptureId) return;
+    setReviewingCaptureId(record.id);
+    try {
+      const headers = await csrfHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/invoice-location-review', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ recordId: record.id, action }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        addToast({
+          title: 'تعذر إتمام الإجراء',
+          message:
+            res.status === 403 || res.status === 503
+              ? 'يرجى التأكد من تفعيل جلسة الأدمن وإعدادات الخادم ثم المحاولة مرة أخرى.'
+              : data?.error || 'حدث خطأ أثناء مراجعة الموقع الملتقط.',
+          type: 'reminder',
+        });
+        return;
+      }
+
+      const targetCleanCode = cleanNormalizedShopCode(record.customerCode).toLowerCase();
+      setPendingInvoiceCaptures((prev) =>
+        prev.filter((item) => {
+          if (item.id === record.id) return false;
+          if (record.shopLocationDocId && item.shopLocationDocId === record.shopLocationDocId) return false;
+          if (targetCleanCode && cleanNormalizedShopCode(item.customerCode).toLowerCase() === targetCleanCode) {
+            return false;
+          }
+          return true;
+        })
+      );
+
+      if (action === 'approve') {
+        const nLat = Number(record.latitude.toFixed(6));
+        const nLng = Number(record.longitude.toFixed(6));
+        const locString = formatShopLocationString(nLat, nLng);
+        const nowIso = new Date().toISOString();
+        const actorName = currentUser?.name || 'الأدمن';
+        const docId =
+          record.shopLocationDocId ||
+          getCanonicalShopLocationDocId(record.customerCode, record.routeId, record.customerName);
+
+        const nextShopLoc: ShopLocationRecord = {
+          id: docId,
+          routeId: record.routeId || docId,
+          customerCode: record.customerCode || '',
+          customerName: record.customerName,
+          customerAddress: record.customerAddress || '',
+          customerType: 'مفرد',
+          delegateName: record.repName || '',
+          delegateCode: record.repCode || '',
+          latitude: nLat,
+          longitude: nLng,
+          shopLocation: locString,
+          accuracyMeters: record.accuracyMeters ?? undefined,
+          savedBy: record.repName || actorName,
+          savedAt: record.isoTime || nowIso,
+          timestamp: record.timestamp || Date.now(),
+          dateString: (record.isoTime || nowIso).slice(0, 10),
+          updatedAt: nowIso,
+          updatedBy: actorName,
+        };
+
+        setSavedShopLocations((prev) => {
+          const existingIdx = prev.findIndex(
+            (s) =>
+              s.id === docId ||
+              (targetCleanCode !== '' && cleanNormalizedShopCode(s.customerCode).toLowerCase() === targetCleanCode)
+          );
+          if (existingIdx >= 0) {
+            const copy = [...prev];
+            copy[existingIdx] = {
+              ...copy[existingIdx],
+              latitude: nLat,
+              longitude: nLng,
+              shopLocation: locString,
+              accuracyMeters: record.accuracyMeters ?? copy[existingIdx].accuracyMeters,
+              updatedAt: nowIso,
+              updatedBy: actorName,
+            };
+            return copy;
+          }
+          return [nextShopLoc, ...prev];
+        });
+
+        setRoutes((prev) =>
+          prev.map((item) => {
+            const matchesCode =
+              targetCleanCode !== '' && cleanNormalizedShopCode(item.customerCode).toLowerCase() === targetCleanCode;
+            const matchesRouteId = Boolean(record.routeId && item.id === record.routeId);
+            if (!matchesCode && !matchesRouteId) return item;
+            return {
+              ...item,
+              latitude: nLat,
+              longitude: nLng,
+              shopLocation: locString,
+              repLocationSaved: true,
+              locationClearedAt: 0,
+              updatedAt: Date.now(),
+              updatedBy: actorName,
+            };
+          })
+        );
+
+        cacheShopCoordinatesLocally([
+          {
+            id: record.routeId || docId,
+            customerCode: record.customerCode || '',
+            customerName: record.customerName,
+            customerAddress: record.customerAddress || '',
+            customerType: 'مفرد',
+            path: '',
+            delegateName: record.repName || '',
+            latitude: nLat,
+            longitude: nLng,
+            shopLocation: locString,
+            repLocationSaved: true,
+            locationClearedAt: 0,
+          },
+        ]);
+
+        addToast({
+          title: 'تمت الموافقة على موقع المحل ✅',
+          message: `تم اعتماد وتثبيت موقع (${record.customerName}) بنجاح.`,
+          type: 'success',
+        });
+      } else {
+        addToast({
+          title: 'تم رفض الموقع الملتقط',
+          message: `تم تجاهل الموقع الملتقط لـ (${record.customerName}) والإبقاء على الوضع السابق.`,
+          type: 'info',
+        });
+      }
+    } catch {
+      addToast({
+        title: 'خطأ في الاتصال',
+        message: 'تعذر إرسال قرار المراجعة إلى الخادم.',
+        type: 'reminder',
+      });
+    } finally {
+      setReviewingCaptureId(null);
+    }
   };
 
   // Merge permanently saved rep_shop_locations into routes so map & geofence always rely on pinned shop coordinates
@@ -6191,6 +6440,9 @@ ${debt.customerAddress ? `📍 *عنوان الزبون:* ${debt.customerAddress
               await handleDeleteInlineLocation(r);
             }
           }}
+          getPendingInvoiceCaptureForRoute={getPendingInvoiceCaptureForRoute}
+          reviewingCaptureId={reviewingCaptureId}
+          onReviewPendingCapture={handleReviewPendingInvoiceCapture}
         />
       ) : (
         <>
