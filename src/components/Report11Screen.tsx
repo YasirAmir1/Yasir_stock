@@ -5840,52 +5840,50 @@ export const Report11Screen: React.FC = () => {
         const totalExtraPct = totalExtraTarget > 0 ? (totalExtraActual / totalExtraTarget) * 100 : 0;
         const totalExtraDiff = Math.round(totalExtraActual - totalExtraTarget);
 
-        const sectionCardCls = `rounded-2xl border overflow-hidden ${
+        const sectionCardCls = `rounded-xl border overflow-hidden ${
           isDarkMode
             ? 'bg-slate-900 border-slate-800 text-slate-100'
             : 'bg-white border-slate-200 text-slate-900'
         }`;
-        const sectionHeaderCls = `px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b ${
+        const sectionHeaderCls = `px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 border-b ${
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50/70 border-slate-200'
         }`;
         const iconBoxCls =
-          'w-8 h-8 rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0';
+          'w-6 h-6 rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center shrink-0';
 
         return (
-          <div className="space-y-4" dir="rtl">
+          <div className="space-y-2.5" dir="rtl">
             {/* Section A: التاركت الديناري الشهري */}
             <div className={sectionCardCls}>
               <div className={sectionHeaderCls}>
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <div className={iconBoxCls}>
-                    <Coins className="w-4 h-4" />
+                    <Coins className="w-3.5 h-3.5" />
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                      1. التاركت الديناري الشهري للمندوبين
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {iqdSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
-                    </p>
-                  </div>
+                  <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">
+                    1. التاركت الديناري الشهري للمندوبين
+                  </h4>
                 </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {iqdSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
+                </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-center border-collapse min-w-[600px]">
+                <table className="w-full text-[11.5px] text-center border-collapse min-w-[600px]">
                   <thead>
-                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700">
-                      <th className="py-2.5 px-3 w-10 font-semibold">#</th>
-                      <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">المندوب</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700 text-[11px]">
+                      <th className="py-1.5 px-2.5 w-9 font-semibold">#</th>
+                      <th className="py-1.5 px-2.5 text-right font-semibold whitespace-nowrap">المندوب</th>
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
                         التاركت الديناري (د.ع)
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap bg-emerald-950/70">
                         المبيعات النقدية (د.ع)
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
                         المتبقي / الفائض
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap bg-emerald-950/70">
                         نسبة الإنجاز
                       </th>
                     </tr>
@@ -5897,31 +5895,31 @@ export const Report11Screen: React.FC = () => {
                       return (
                         <tr
                           key={d.delegateName}
-                          className={`transition-colors ${
+                          className={`transition-colors leading-tight ${
                             idx % 2 === 0
                               ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                               : 'bg-slate-50/70 dark:bg-slate-800/25 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                           }`}
                         >
-                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          <td className="py-1 px-2.5 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="py-1 px-2.5 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {d.delegateName}
                           </td>
-                          <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                          <td className={`py-1 px-2.5 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                             {formatWithCommas(Math.round(d.iqdTarget), true)}
                           </td>
-                          <td className="py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
+                          <td className="py-1 px-2.5 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
                             {formatWithCommas(Math.round(d.iqdSales), true)}
                           </td>
-                          <td className={`py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                          <td className={`py-1 px-2.5 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                             {diff >= 0 ? `فائض +${formatWithCommas(diff, true)}` : `متبقي ${formatWithCommas(Math.abs(diff), true)}`}
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
-                            <div className="inline-flex flex-col items-center gap-1 min-w-[74px]">
-                              <span className={`tabular-nums font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
-                                {d.iqdPct.toFixed(0)}%{done ? ' · مكتمل' : ''}
+                          <td className="py-1 px-2.5 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
+                            <div className="inline-flex items-center justify-center gap-2">
+                              <span className={`tabular-nums font-bold min-w-[42px] text-left ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {d.iqdPct.toFixed(0)}%
                               </span>
-                              <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div className="w-14 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                                 <div
                                   className={`h-full rounded-full ${done ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-slate-700 dark:bg-slate-300'}`}
                                   style={{ width: `${Math.min(100, Math.max(0, d.iqdPct))}%` }}
@@ -5934,18 +5932,18 @@ export const Report11Screen: React.FC = () => {
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white">
-                      <td colSpan={2} className="py-2.5 px-3 text-right">الإجمالي ({iqdSorted.length} مندوب)</td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
+                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white leading-tight">
+                      <td colSpan={2} className="py-1.5 px-2.5 text-right">الإجمالي ({iqdSorted.length} مندوب)</td>
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
                         {formatWithCommas(Math.round(totalIqdTarget), true)}
                       </td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
                         {formatWithCommas(Math.round(totalIqdSales), true)}
                       </td>
-                      <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalIqdDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                      <td className={`py-1.5 px-2.5 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalIqdDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
                         {totalIqdDiff >= 0 ? `فائض +${formatWithCommas(totalIqdDiff, true)}` : `متبقي ${formatWithCommas(Math.abs(totalIqdDiff), true)}`}
                       </td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
                         {totalIqdPct.toFixed(0)}%
                       </td>
                     </tr>
@@ -5957,36 +5955,34 @@ export const Report11Screen: React.FC = () => {
             {/* Section B: تغطية المحلات (فعلي / مطلوب) */}
             <div className={sectionCardCls}>
               <div className={sectionHeaderCls}>
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <div className={iconBoxCls}>
-                    <Store className="w-4 h-4" />
+                    <Store className="w-3.5 h-3.5" />
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                      2. تغطية المحلات للمندوبين (فعلي / مطلوب)
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {shopsSorted.length} مندوب · مرتب من الأعلى نسبة تغطية
-                    </p>
-                  </div>
+                  <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">
+                    2. تغطية المحلات للمندوبين (فعلي / مطلوب)
+                  </h4>
                 </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {shopsSorted.length} مندوب · مرتب من الأعلى نسبة تغطية
+                </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-center border-collapse min-w-[560px]">
+                <table className="w-full text-[11.5px] text-center border-collapse min-w-[560px]">
                   <thead>
-                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700">
-                      <th className="py-2.5 px-3 w-10 font-semibold">#</th>
-                      <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">المندوب</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700 text-[11px]">
+                      <th className="py-1.5 px-2.5 w-9 font-semibold">#</th>
+                      <th className="py-1.5 px-2.5 text-right font-semibold whitespace-nowrap">المندوب</th>
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
                         المطلوب (محل)
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap bg-emerald-950/70">
                         الفعلي (محل)
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
                         المتبقي / الفائض
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap bg-emerald-950/70">
                         نسبة التغطية
                       </th>
                     </tr>
@@ -5998,31 +5994,31 @@ export const Report11Screen: React.FC = () => {
                       return (
                         <tr
                           key={d.delegateName}
-                          className={`transition-colors ${
+                          className={`transition-colors leading-tight ${
                             idx % 2 === 0
                               ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                               : 'bg-slate-50/70 dark:bg-slate-800/25 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                           }`}
                         >
-                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          <td className="py-1 px-2.5 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="py-1 px-2.5 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {d.delegateName}
                           </td>
-                          <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                          <td className={`py-1 px-2.5 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                             {d.shopsTarget}
                           </td>
-                          <td className="py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
+                          <td className="py-1 px-2.5 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
                             {d.shopsActual}
                           </td>
-                          <td className={`py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                          <td className={`py-1 px-2.5 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                             {diff >= 0 ? `فائض +${diff}` : `متبقي ${Math.abs(diff)}`}
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
-                            <div className="inline-flex flex-col items-center gap-1 min-w-[74px]">
-                              <span className={`tabular-nums font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
-                                {d.shopsPct.toFixed(0)}%{done ? ' · مكتمل' : ''}
+                          <td className="py-1 px-2.5 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
+                            <div className="inline-flex items-center justify-center gap-2">
+                              <span className={`tabular-nums font-bold min-w-[42px] text-left ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {d.shopsPct.toFixed(0)}%
                               </span>
-                              <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div className="w-14 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                                 <div
                                   className={`h-full rounded-full ${done ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-slate-700 dark:bg-slate-300'}`}
                                   style={{ width: `${Math.min(100, Math.max(0, d.shopsPct))}%` }}
@@ -6035,18 +6031,18 @@ export const Report11Screen: React.FC = () => {
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white">
-                      <td colSpan={2} className="py-2.5 px-3 text-right">الإجمالي ({shopsSorted.length} مندوب)</td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
+                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white leading-tight">
+                      <td colSpan={2} className="py-1.5 px-2.5 text-right">الإجمالي ({shopsSorted.length} مندوب)</td>
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
                         {totalShopsTarget}
                       </td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
                         {totalShopsActual}
                       </td>
-                      <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalShopsDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                      <td className={`py-1.5 px-2.5 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalShopsDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
                         {totalShopsDiff >= 0 ? `فائض +${totalShopsDiff}` : `متبقي ${Math.abs(totalShopsDiff)}`}
                       </td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
                         {totalShopsPct.toFixed(0)}%
                       </td>
                     </tr>
@@ -6058,37 +6054,35 @@ export const Report11Screen: React.FC = () => {
             {/* Section C: الصنف التأكيدي (زبائن) */}
             <div className={sectionCardCls}>
               <div className={sectionHeaderCls}>
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <div className={iconBoxCls}>
-                    <PackagePlus className="w-4 h-4" />
+                    <PackagePlus className="w-3.5 h-3.5" />
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                      3. الصنف التأكيدي للمندوبين (زبائن)
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {extraTargetsStats.extraProdName ? `الصنف: ${extraTargetsStats.extraProdName} · ` : ''}
-                      {extraSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
-                    </p>
-                  </div>
+                  <h4 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-none whitespace-nowrap">
+                    3. الصنف التأكيدي للمندوبين (زبائن)
+                  </h4>
                 </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[340px]">
+                  {extraTargetsStats.extraProdName ? `${extraTargetsStats.extraProdName} · ` : ''}
+                  {extraSorted.length} مندوب · مرتب من الأعلى نسبة إنجاز
+                </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-center border-collapse min-w-[560px]">
+                <table className="w-full text-[11.5px] text-center border-collapse min-w-[560px]">
                   <thead>
-                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700">
-                      <th className="py-2.5 px-3 w-10 font-semibold">#</th>
-                      <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">المندوب</th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                    <tr className="bg-slate-900 dark:bg-slate-800 text-white border-b border-slate-700 text-[11px]">
+                      <th className="py-1.5 px-2.5 w-9 font-semibold">#</th>
+                      <th className="py-1.5 px-2.5 text-right font-semibold whitespace-nowrap">المندوب</th>
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
                         التاركت (زبون)
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap bg-emerald-950/70">
                         تم البيع (زبون)
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap border-r border-slate-700 bg-slate-800/80">
                         المتبقي / الفائض
                       </th>
-                      <th className="py-2.5 px-3 font-semibold whitespace-nowrap bg-emerald-950/70">
+                      <th className="py-1.5 px-2.5 font-semibold whitespace-nowrap bg-emerald-950/70">
                         نسبة الإنجاز
                       </th>
                     </tr>
@@ -6100,31 +6094,31 @@ export const Report11Screen: React.FC = () => {
                       return (
                         <tr
                           key={d.delegateName}
-                          className={`transition-colors ${
+                          className={`transition-colors leading-tight ${
                             idx % 2 === 0
                               ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                               : 'bg-slate-50/70 dark:bg-slate-800/25 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                           }`}
                         >
-                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          <td className="py-1 px-2.5 text-slate-500 dark:text-slate-400 tabular-nums">{idx + 1}</td>
+                          <td className="py-1 px-2.5 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {d.delegateName}
                           </td>
-                          <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                          <td className={`py-1 px-2.5 tabular-nums whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                             {d.extraCustTarget}
                           </td>
-                          <td className="py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
+                          <td className="py-1 px-2.5 tabular-nums font-semibold whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
                             {d.extraCustActual}
                           </td>
-                          <td className={`py-2.5 px-3 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                          <td className={`py-1 px-2.5 tabular-nums font-semibold whitespace-nowrap border-r ${isDarkMode ? 'border-slate-800' : 'border-slate-200'} ${diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                             {diff >= 0 ? `فائض +${diff}` : `متبقي ${Math.abs(diff)}`}
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
-                            <div className="inline-flex flex-col items-center gap-1 min-w-[74px]">
-                              <span className={`tabular-nums font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
-                                {d.extraCustPct.toFixed(0)}%{done ? ' · مكتمل' : ''}
+                          <td className="py-1 px-2.5 whitespace-nowrap bg-emerald-50/45 dark:bg-emerald-950/20">
+                            <div className="inline-flex items-center justify-center gap-2">
+                              <span className={`tabular-nums font-bold min-w-[42px] text-left ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {d.extraCustPct.toFixed(0)}%
                               </span>
-                              <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div className="w-14 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                                 <div
                                   className={`h-full rounded-full ${done ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-slate-700 dark:bg-slate-300'}`}
                                   style={{ width: `${Math.min(100, Math.max(0, d.extraCustPct))}%` }}
@@ -6137,18 +6131,18 @@ export const Report11Screen: React.FC = () => {
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white">
-                      <td colSpan={2} className="py-2.5 px-3 text-right">الإجمالي ({extraSorted.length} مندوب)</td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
+                    <tr className="font-bold border-t-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white leading-tight">
+                      <td colSpan={2} className="py-1.5 px-2.5 text-right">الإجمالي ({extraSorted.length} مندوب)</td>
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600">
                         {totalExtraTarget}
                       </td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
                         {totalExtraActual}
                       </td>
-                      <td className={`py-2.5 px-3 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalExtraDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                      <td className={`py-1.5 px-2.5 tabular-nums whitespace-nowrap border-r border-slate-300 dark:border-slate-600 ${totalExtraDiff >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
                         {totalExtraDiff >= 0 ? `فائض +${totalExtraDiff}` : `متبقي ${Math.abs(totalExtraDiff)}`}
                       </td>
-                      <td className="py-2.5 px-3 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
+                      <td className="py-1.5 px-2.5 tabular-nums whitespace-nowrap bg-emerald-100/75 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200">
                         {totalExtraPct.toFixed(0)}%
                       </td>
                     </tr>
