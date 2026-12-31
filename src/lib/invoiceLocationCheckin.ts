@@ -226,16 +226,19 @@ export const canReadAlreadyGrantedLocation = async (deps?: SilentGpsDeps): Promi
     (typeof navigator !== 'undefined' && Boolean(navigator.geolocation?.getCurrentPosition));
   if (!hasGeoFn) return false;
 
+  const lastStatus = (deps?.getLastKnownStatus ?? defaultGetLastKnownStatus)();
+  if (lastStatus === 'active') {
+    return true;
+  }
+
   const permState = await (deps?.queryPermission ?? defaultQueryPermission)();
   if (permState === 'granted') {
     return true;
   }
-  if (permState === 'denied' || permState === 'prompt') {
+  if (permState === 'denied') {
     return false;
   }
 
-  // Permissions API unsupported (e.g. older iOS Safari): only proceed if live tracker already proved active permission
-  const lastStatus = (deps?.getLastKnownStatus ?? defaultGetLastKnownStatus)();
   return lastStatus === 'active';
 };
 
