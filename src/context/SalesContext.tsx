@@ -251,7 +251,8 @@ export const getBaghdadDateAndSeconds = (): { todayStr: string; timeStr: string;
     const todayStr = `${y}-${m}-${d}`;
 
     const timeParts = new Intl.DateTimeFormat('en-US', timeOpts).formatToParts(now);
-    const hour = parseInt(timeParts.find(p => p.type === 'hour')?.value || '0', 10);
+    const parsedHour = parseInt(timeParts.find(p => p.type === 'hour')?.value || '0', 10);
+    const hour = Number.isFinite(parsedHour) ? parsedHour % 24 : 0;
     const minute = parseInt(timeParts.find(p => p.type === 'minute')?.value || '0', 10);
     const second = parseInt(timeParts.find(p => p.type === 'second')?.value || '0', 10);
 

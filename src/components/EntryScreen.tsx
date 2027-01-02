@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useSales, DEFAULT_CATEGORIES_LIST, normalizeArabicText } from '../context/SalesContext';
+import { useSales, DEFAULT_CATEGORIES_LIST, normalizeArabicText, getBaghdadDateAndSeconds } from '../context/SalesContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { db } from '../lib/firebase';
 import { collection, query, where, doc, setDoc } from 'firebase/firestore';
@@ -156,6 +156,10 @@ export const EntryScreen: React.FC = () => {
   );
   const [targetAutoLockTime, setTargetAutoLockTime] = useState<string>('21:00');
   const [isPastClosing, setIsPastClosing] = useState<boolean>(false);
+  const [isPastDiscountCutoff, setIsPastDiscountCutoff] = useState<boolean>(() => {
+    const { hour } = getBaghdadDateAndSeconds();
+    return (hour % 24) >= 13;
+  });
 
   const [delegateCustomTimes, setDelegateCustomTimes] = useState<Record<string, { customTime: string; durationMinutes?: number; expireAtTimestamp?: number; active: boolean }>>({});
 
@@ -206,6 +210,9 @@ export const EntryScreen: React.FC = () => {
   useEffect(() => {
     const checkClosing = () => {
       try {
+        const { hour: baghdadHour } = getBaghdadDateAndSeconds();
+        setIsPastDiscountCutoff((baghdadHour % 24) >= 13);
+
         const delName = currentUser?.name || currentUser?.delegateName || '';
         const customInfo = delName ? delegateCustomTimes[delName] : null;
         const effective = getEffectiveClosingForDate(weeklySchedule);
@@ -290,6 +297,8 @@ export const EntryScreen: React.FC = () => {
     !isDataEntryUser &&
     (currentUser?.isAdmin || currentUser?.role === 'admin' || currentUser?.name === 'الأدمن')
   );
+  const canAlwaysSeeDiscountButton = Boolean(isStrictAdmin || isDataEntryUser);
+  const isDiscountButtonTimeAllowed = canAlwaysSeeDiscountButton || !isPastDiscountCutoff;
 
   // Admin-configured range-based retail invoice discount preview settings (Firestore synced, preview-only for delegates)
   const RETAIL_DISCOUNT_PREVIEW_CACHE_KEY = 'app_retail_discount_preview_cfg_v1';
@@ -396,6 +405,12 @@ export const EntryScreen: React.FC = () => {
       window.removeEventListener('resize', handleClose);
     };
   }, [discountPickerModalData]);
+
+  useEffect(() => {
+    if (!isDiscountButtonTimeAllowed && discountPickerModalData) {
+      setDiscountPickerModalData(null);
+    }
+  }, [isDiscountButtonTimeAllowed, discountPickerModalData]);
 
   useEffect(() => {
     const unsub = safeOnSnapshot(
@@ -2089,6 +2104,244 @@ export const EntryScreen: React.FC = () => {
         setShowCustomExportModal(false);
     };
 
+    const handleExportDiscountInvoicesExcel = () => {
+        if (!canAlwaysSeeDiscountButton) return;
+
+        // Group ALL delegates' saved entries (ignoring UI search/delegate/priceMode filters)
+        const allInvoiceGroups: Record<string, {
+            delegateName: string;
+            customerName: string;
+            priceMode: 'retail' | 'wholesale';
+            uiKey: string;
+            plainKey: string;
+            entries: SalesEntry[];
+        }> = {};
+
+        safeSavedEntries.forEach((entry) => {
+            if (entry.status === 'cancelled') return;
+            const delegate = (entry.delegateName || 'غير محدد').trim();
+            const cName = (entry.customerName || 'بدون اسم زبون').trim();
+            const isWholesaleEntry = Boolean(
+                entry.priceMode === 'wholesale' ||
+                (entry.priceMode as unknown as string) === 'جملة' ||
+                entry.customerType === 'جملة'
+            );
+            const mode: 'retail' | 'wholesale' = isWholesaleEntry ? 'wholesale' : 'retail';
+            const plainKey = `${cName}__${mode}`;
+            const adminGroupKey = `${delegate} | الزبون: ${plainKey}`;
+
+            if (!allInvoiceGroups[adminGroupKey]) {
+                allInvoiceGroups[adminGroupKey] = {
+                    delegateName: delegate,
+                    customerName: cName,
+                    priceMode: mode,
+                    uiKey: adminGroupKey,
+                    plainKey,
+                    entries: [],
+                };
+            }
+            allInvoiceGroups[adminGroupKey].entries.push(entry);
+        });
+
+        const qualifyingInvoices: Array<{
+            delegateName: string;
+            customerName: string;
+            customerCode: string;
+            customerPhone: string;
+            dateString: string;
+            timeString: string;
+            timestamp: number;
+            rangeHint: string;
+            applicablePercents: number[];
+            selectedPreviewPct: number;
+            totalWeightKg: number;
+            totalInvoiceAmount: number;
+            previewDiscountAmount: number;
+            netAfterDiscount: number;
+            itemsCount: number;
+            entries: SalesEntry[];
+        }> = [];
+
+        Object.values(allInvoiceGroups).forEach((grp) => {
+            // Strictly exclude wholesale invoices and item-level discounts;
+            // only include retail invoices that qualify for the red "خصم" button.
+            if (grp.priceMode === 'wholesale') return;
+
+            const nonGiftEntries = grp.entries.filter((e) => !e.isGift);
+            if (nonGiftEntries.length === 0) return;
+
+            let totalInvoiceAmount = 0;
+            let totalWeightKg = 0;
+
+            nonGiftEntries.forEach((e) => {
+                const prod = productsList.find((p) => p.productName === e.productName);
+                const priceInfo = getEffectiveEntryPriceInfo(e, prod, grp.priceMode);
+                const qty = Number(e.quantity) || 0;
+                totalInvoiceAmount += priceInfo.effectiveUnitPrice * qty;
+                totalWeightKg += Number(e.totalWeightKg) || 0;
+            });
+
+            const matchingTiers = retailDiscountTiers.filter(
+                (t) =>
+                    t.discountPercents.length > 0 &&
+                    totalInvoiceAmount >= t.minAmount &&
+                    (t.maxAmount === null || totalInvoiceAmount <= t.maxAmount)
+            );
+            const applicablePercents = Array.from(
+                new Set<number>(matchingTiers.flatMap((t) => t.discountPercents))
+            ).sort((a, b) => a - b);
+
+            if (applicablePercents.length === 0) return;
+
+            const rawPreview = Number(
+                previewDiscountByInvoice[grp.uiKey] ?? previewDiscountByInvoice[grp.plainKey] ?? 0
+            );
+            const selectedPreviewPct = applicablePercents.includes(rawPreview) ? rawPreview : 0;
+            const previewDiscountAmount =
+                selectedPreviewPct > 0
+                    ? Math.max(0, Math.round(totalInvoiceAmount - Math.round(totalInvoiceAmount * (1 - selectedPreviewPct / 100))))
+                    : 0;
+            const netAfterDiscount = Math.max(0, Math.round(totalInvoiceAmount - previewDiscountAmount));
+
+            const firstEntry = nonGiftEntries[0] || grp.entries[0];
+            const ts = firstEntry?.timestamp || 0;
+            const dateString = firstEntry?.dateString || (ts ? new Date(ts).toISOString().split('T')[0] : getBaghdadDateAndSeconds().todayStr);
+            const timeString = ts
+                ? new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Baghdad' })
+                : '---';
+
+            qualifyingInvoices.push({
+                delegateName: grp.delegateName,
+                customerName: grp.customerName,
+                customerCode: String(firstEntry?.customerCode || '').trim() || '---',
+                customerPhone: getCustomerPhoneForInvoice(grp.entries, grp.customerName) || '---',
+                dateString,
+                timeString,
+                timestamp: ts,
+                rangeHint: matchingTiers.map((t) => formatTierRangeLabel(t.minAmount, t.maxAmount)).join(' | ') || '---',
+                applicablePercents,
+                selectedPreviewPct,
+                totalWeightKg: Number(totalWeightKg.toFixed(2)),
+                totalInvoiceAmount: Math.round(totalInvoiceAmount),
+                previewDiscountAmount,
+                netAfterDiscount,
+                itemsCount: nonGiftEntries.length,
+                entries: nonGiftEntries,
+            });
+        });
+
+        if (qualifyingInvoices.length === 0) {
+            addToast?.({
+                title: 'لا توجد فواتير زر خصم',
+                message: 'لا توجد فواتير يظهر عليها زر «خصم» حالياً لجميع المندوبين.',
+                type: 'info',
+            });
+            return;
+        }
+
+        qualifyingInvoices.sort((a, b) => {
+            const delCmp = a.delegateName.localeCompare(b.delegateName, 'ar');
+            if (delCmp !== 0) return delCmp;
+            const codeA = a.customerCode !== '---' ? a.customerCode : a.customerName;
+            const codeB = b.customerCode !== '---' ? b.customerCode : b.customerName;
+            const custCmp = codeA.localeCompare(codeB, 'ar', { numeric: true });
+            if (custCmp !== 0) return custCmp;
+            return a.timestamp - b.timestamp;
+        });
+
+        // Main sheet: each invoice stacked vertically with a blank row between invoices,
+        // leading with: اسم الزبون | كود الزبون | كود المنتج | نسبة الخصم
+        const detailHeaders = [
+            'اسم الزبون',
+            'كود الزبون',
+            'كود المنتج',
+            'نسبة الخصم',
+            'اسم المنتج',
+            'الكمية (قطع)',
+            'السعر (د.ع)',
+            'الإجمالي (د.ع)',
+            'اسم المندوب',
+            'رقم الهاتف',
+            'مبلغ الفاتورة (د.ع)',
+            'تاريخ ووقت الفاتورة',
+        ];
+        const detailRows: any[] = [detailHeaders];
+
+        qualifyingInvoices.forEach((inv, idx) => {
+            if (idx > 0) {
+                detailRows.push(Array(detailHeaders.length).fill(''));
+            }
+            const discountPctLabel =
+                inv.selectedPreviewPct > 0
+                    ? `${inv.selectedPreviewPct}%`
+                    : inv.applicablePercents.map((p) => `${p}%`).join(', ');
+
+            inv.entries.forEach((e) => {
+                const prod = productsList.find((p) => p.productName === e.productName);
+                const unitPrice = getEffectiveEntryPriceInfo(e, prod, 'retail').effectiveUnitPrice;
+                const qty = Number(e.quantity) || 0;
+                detailRows.push([
+                    inv.customerName,
+                    inv.customerCode,
+                    getProductCode(e.productName) || '---',
+                    discountPctLabel,
+                    e.productName,
+                    qty,
+                    Math.round(unitPrice),
+                    Math.round(unitPrice * qty),
+                    inv.delegateName,
+                    inv.customerPhone,
+                    inv.totalInvoiceAmount,
+                    e.timestamp ? new Date(e.timestamp).toLocaleString('en-GB', { timeZone: 'Asia/Baghdad' }) : inv.dateString,
+                ]);
+            });
+        });
+
+        const summaryRows = qualifyingInvoices.map((inv) => ({
+            'اسم الزبون': inv.customerName,
+            'كود الزبون': inv.customerCode,
+            'نسبة الخصم': inv.selectedPreviewPct > 0
+                ? `${inv.selectedPreviewPct}%`
+                : inv.applicablePercents.map((p) => `${p}%`).join(', '),
+            'اسم المندوب': inv.delegateName,
+            'رقم الهاتف': inv.customerPhone,
+            'السقف المؤهل': inv.rangeHint,
+            'عدد الأصناف': inv.itemsCount,
+            'الوزن الكلي (كجم)': inv.totalWeightKg,
+            'مبلغ الفاتورة (د.ع)': inv.totalInvoiceAmount,
+            'قيمة الخصم (د.ع)': inv.previewDiscountAmount,
+            'الصافي بعد الخصم (د.ع)': inv.netAfterDiscount,
+            'تاريخ الفاتورة': inv.dateString,
+            'وقت الفاتورة': inv.timeString,
+        }));
+
+        const workbook = XLSX.utils.book_new();
+        const detailSheet = XLSX.utils.aoa_to_sheet(detailRows);
+        detailSheet['!cols'] = [
+            { wch: 24 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 26 },
+            { wch: 11 }, { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 15 },
+            { wch: 16 }, { wch: 20 },
+        ];
+        const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+        summarySheet['!cols'] = [
+            { wch: 24 }, { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 15 },
+            { wch: 20 }, { wch: 11 }, { wch: 14 }, { wch: 16 }, { wch: 15 },
+            { wch: 17 }, { wch: 13 }, { wch: 11 },
+        ];
+
+        XLSX.utils.book_append_sheet(workbook, detailSheet, 'تفاصيل_فواتير_الخصم');
+        XLSX.utils.book_append_sheet(workbook, summarySheet, 'ملخص_الفواتير');
+
+        const todayStr = getBaghdadDateAndSeconds().todayStr;
+        XLSX.writeFile(workbook, `فواتير_زر_الخصم_${todayStr}.xlsx`);
+
+        addToast?.({
+            title: 'تم تصدير فواتير الخصم ✓',
+            message: `تم تحميل ملف Excel يحتوي على ${qualifyingInvoices.length} فاتورة مؤهلة لزر «خصم» (بدون خصم الأصناف).`,
+            type: 'success',
+        });
+    };
+
   const isProductFilterActive = Boolean(
     (selectedProductFilter && selectedProductFilter !== 'الكل') ||
     debouncedProductSearchTerm.trim() !== ''
@@ -3002,8 +3255,8 @@ export const EntryScreen: React.FC = () => {
                 </button>
               </div>
 
-              {/* Admin Exports & Retail Discount Preview Settings (Admin ONLY) */}
-              {currentUser?.isAdmin && (
+              {/* Admin & Data Entry Exports & Retail Discount Preview Settings */}
+              {(currentUser?.isAdmin || canAlwaysSeeDiscountButton) && (
                 <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                   {isStrictAdmin && (
                     <button
@@ -3041,6 +3294,18 @@ export const EntryScreen: React.FC = () => {
                     <span className="hidden sm:inline">تصدير مخصص</span>
                     <span className="sm:hidden">مخصص</span>
                   </button>
+                  {canAlwaysSeeDiscountButton && (
+                    <button
+                      type="button"
+                      onClick={handleExportDiscountInvoicesExcel}
+                      className="min-h-[32px] sm:min-h-[36px] px-2 sm:px-3 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-800 dark:text-rose-200 rounded-lg border border-rose-200 dark:border-rose-800 flex items-center gap-1 text-[11px] sm:text-xs font-black transition-colors whitespace-nowrap cursor-pointer"
+                      title="تحميل Excel لجميع الفواتير المؤهلة لزر «خصم» لجميع المندوبين (بدون خصم الأصناف)"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden sm:inline">خصومات</span>
+                      <span className="sm:hidden">خصومات</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -3744,7 +4009,8 @@ export const EntryScreen: React.FC = () => {
                 const applicableRangeHint = matchingDiscountTiers
                   .map((t) => formatTierRangeLabel(t.minAmount, t.maxAmount))
                   .join(' | ');
-                const isEligibleForRetailDiscountPreview = applicableDiscountPercents.length > 0;
+                const isEligibleForRetailDiscountPreview =
+                  applicableDiscountPercents.length > 0 && isDiscountButtonTimeAllowed;
                 const rawPreviewPct = Number(previewDiscountByInvoice[customerName] || 0);
                 const activePreviewDiscountPct =
                   isEligibleForRetailDiscountPreview && applicableDiscountPercents.includes(rawPreviewPct)
@@ -4843,7 +5109,15 @@ export const EntryScreen: React.FC = () => {
             </div>
 
             <p className="text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
-              يمكنك الآن الضغط على زر <span className="font-black text-red-600 dark:text-red-400">«خصم»</span> الأحمر في أعلى الفاتورة لاختيار النسبة وإرسال الطلب لرأفت عبر واتساب.
+              {isDiscountButtonTimeAllowed ? (
+                <>
+                  يمكنك الآن الضغط على زر <span className="font-black text-red-600 dark:text-red-400">«خصم»</span> الأحمر في أعلى الفاتورة لاختيار النسبة وإرسال الطلب لرأفت عبر واتساب.
+                </>
+              ) : (
+                <>
+                  تم حفظ الفاتورة بعد الساعة 1:00 ظهراً، لذا يختفي زر <span className="font-black text-red-600 dark:text-red-400">«خصم»</span> من أعلى الفواتير للمندوبين ويبقى متاحاً للأدمن ومدخل البيانات فقط.
+                </>
+              )}
             </p>
 
             <button
@@ -4858,7 +5132,7 @@ export const EntryScreen: React.FC = () => {
       )}
 
       {/* Floating Discount Dropdown Menu anchored beneath the 'خصم' button */}
-      {discountPickerModalData && (
+      {discountPickerModalData && isDiscountButtonTimeAllowed && (
         <>
           <div
             className="fixed inset-0 z-[139]"
